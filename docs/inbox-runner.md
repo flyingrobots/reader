@@ -1,5 +1,10 @@
 # Deterministic inbox processing
 
+[ADR 0001](decisions/0001-private-vault-intake.md) records the accepted,
+not-yet-implemented changes to repair catalog dates, admit private submissions
+and distinguish filing permission from cloud-processing consent. The procedures
+below describe the existing implementation.
+
 The `reader inbox` executable is the entry point. It starts the deterministic
 script without requiring a skill or an agent session. Reader's **You got mail**
 and Obsidian's **Process inbox** call the same supervisor; the optional

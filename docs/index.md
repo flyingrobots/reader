@@ -11,6 +11,7 @@ This corpus describes how Reader works: its architecture, contracts, capabilitie
 - [Shared highlights and discussion](annotations.md) — source anchors, replies, persistence, and CLI/MCP tools.
 - [Portable local links](portable-links.md) — source-preserving GitHub and local-asset repairs.
 - [Deterministic inbox runner](inbox-runner.md) — explicit Obsidian launch, deterministic controls, librarian judgment, and recovery.
+- [ADR 0001: Private-vault intake](decisions/0001-private-vault-intake.md) — accepted rationale for date repair, private filing and separate cloud consent; implementation pending.
 - [Obsidian Reader sidebar](obsidian-plugin.md) — relationships, dates, filtering, library search, read-aloud, installation, and recovery.
 - [Demo vault](demo.md) — `reader demo`: a disposable example vault with public-domain texts, scripted voices and every feature seeded.
 - [Library website](web.md) — local dashboard, Vim navigation, two-page reading, automatic bookmarks and shared margins.
