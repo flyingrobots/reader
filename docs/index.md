@@ -15,6 +15,8 @@ This corpus describes how Reader works: its architecture, contracts, capabilitie
 - [Obsidian Reader sidebar](obsidian-plugin.md) — relationships, dates, filtering, library search, read-aloud, installation, and recovery.
 - [Demo vault](demo.md) — `reader demo`: a disposable example vault with public-domain texts, scripted voices and every feature seeded.
 - [Library website](web.md) — local dashboard, Vim navigation, two-page reading, automatic bookmarks and shared margins.
+- [Managed container runtime primitives](container-runtime.md) — storage ownership, supervision, accounting and current integration boundary.
+- [GitHub devcontainer discovery](devcontainer-discovery.md) — pinned read-only configuration discovery, error boundaries and current runner limitations.
 - [Stray work report](stray-work.md) — finished work not yet on `origin/main`, and which branches and worktrees can safely go.
 - [Library charts](library-charts.md) — arrival calendar, reading by topic, and zoomable shelves.
 - [Admin documentation](admin-documentation.md) — the Docs sheet, page references, heading links and saved positions.
@@ -24,6 +26,7 @@ This corpus describes how Reader works: its architecture, contracts, capabilitie
 - [Library search](search.md) — CLI/MCP search, source reading, indexing, local model setup, and recovery.
 - [Versioned document metadata](metadata.md) — frontmatter schema, Obsidian placeholders, SQL mirror, migration, and validation.
 - [Capabilities and boundaries](capabilities.md) — supported behavior and operational limits.
+- [Filing issues](issues.md) — issue types, templates, Taskalisk frontmatter and the dependency graph.
 - [Running tests in the sandbox](testing.md) — `scripts/test_jail.py`: what every test run may read, write, reach and start, the canaries that prove it, and the updater's sandboxed smoke step.
 - [Librarian instructions](../AGENTS.md) — the standing agent mandate.
 

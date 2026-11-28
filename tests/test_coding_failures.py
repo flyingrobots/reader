@@ -232,7 +232,7 @@ def test_stop_kills_the_agent_process_group_and_keeps_the_worktree(world):
         time.sleep(0.05)
     [call] = w.calls()
     stopped = w.jobs.dispatch({'action': 'stop', 'id': admitted['id']})
-    assert stopped['stopped']
+    assert stopped['stopping'] and not stopped['stopped']
     run = w.wait(admitted['id'])
     assert run['outcome'] == 'cancelled' and not alive(call['pid'])
     assert os.path.isdir(run['git']['worktree']) and run['pr'] is None
@@ -366,7 +366,8 @@ def test_an_archive_write_failure_stops_the_job_before_publication(world, monkey
 
 
 @pytest.mark.parametrize('change', [{'repository': 'other/repo'}, {'base': 'release'}, {'head_repository': 'other/fork'},
-                                    {'state': 'closed'}, {'body': 'no issue link'}])
+                                    {'state': 'closed'}, {'body': 'no issue link'},
+                                    {'body': 'Closes #277\nFixes #1'}, {'body': 'Closes #277\nFixes other/repo#3'}])
 def test_restart_recovery_accepts_only_a_pull_request_that_reads_back_as_the_jobs(world, monkeypatch, change):
     w = world()
     head = w.base_sha
@@ -469,7 +470,7 @@ def test_shutdown_keeps_job_ownership_until_the_worker_has_stopped(world, monkey
         assert release.wait(30)
         return viewer()
     monkeypatch.setattr(w.github, 'viewer', blocked)
-    w.jobs.submit(w.request())
+    admitted = w.jobs.submit(w.request())
     assert entered.wait(10)
     other = w.make()
     try:
@@ -479,6 +480,49 @@ def test_shutdown_keeps_job_ownership_until_the_worker_has_stopped(world, monkey
         release.set()
         w.jobs.worker.join(timeout=10)
         other.close()
+    run = w.jobs.store.load(admitted['id'])  # Nobody pressed Stop: the record must not say so.
+    assert (run['outcome'], run['message']) == ('interrupted', 'Reader stopped before this job finished; it was not restarted.')
+
+
+def test_a_stop_pressed_before_shutdown_stays_the_users_stop(world, monkeypatch):
+    import threading
+    w = world()
+    entered, release = threading.Event(), threading.Event()
+    viewer = w.github.viewer
+
+    def blocked():
+        entered.set()
+        assert release.wait(30)
+        return viewer()
+    monkeypatch.setattr(w.github, 'viewer', blocked)
+    admitted = w.jobs.submit(w.request())
+    assert entered.wait(10)
+    w.jobs.stop(admitted['id'])
+    w.jobs.close()
+    release.set()
+    w.jobs.worker.join(timeout=20)
+    run = w.jobs.store.load(admitted['id'])
+    assert run['outcome'] == 'cancelled' and run['message'].startswith('Stopped by you'), (run['outcome'], run['message'])
+
+
+def test_server_shutdown_is_not_recorded_as_the_users_stop(world, monkeypatch):  # Moriarty probe m2 (#171).
+    import threading
+    w = world()
+    entered, release = threading.Event(), threading.Event()
+    viewer = w.github.viewer
+
+    def blocked():
+        entered.set()
+        assert release.wait(30)
+        return viewer()
+    monkeypatch.setattr(w.github, 'viewer', blocked)
+    admitted = w.jobs.submit(w.request())
+    assert entered.wait(10)
+    w.jobs.close()  # Reader is quitting; nobody pressed Stop.
+    release.set()
+    w.jobs.worker.join(timeout=20)
+    run = w.jobs.store.load(admitted['id'])
+    assert not (run['outcome'] == 'cancelled' and 'Stopped by you' in run['message']), (run['outcome'], run['message'])
 
 
 def test_a_failed_recovery_releases_ownership_so_the_next_owner_starts_a_worker(world, monkeypatch):
@@ -498,3 +542,232 @@ def test_a_failed_recovery_releases_ownership_so_the_next_owner_starts_a_worker(
     with pytest.raises(OSError, match='recovery write failure'):
         jobs.own()
     assert jobs.own() and jobs.worker and jobs.worker.is_alive()
+
+
+def test_request_directory_sync_failure_retains_an_idempotent_failed_admission(world, monkeypatch):
+    import os,stat
+    from pathlib import Path
+    w=world()
+    requests=w.jobs.store.folder('requests').resolve()
+    original=os.fsync
+    failed=False
+    def sync(fd):
+        nonlocal failed
+        if not failed and stat.S_ISDIR(os.fstat(fd).st_mode) and Path(os.readlink('/proc/self/fd/'+str(fd)))==requests:
+            failed=True
+            raise OSError(5,'request directory sync refused')
+        return original(fd)
+    monkeypatch.setattr(os,'fsync',sync)
+    request=w.request()
+    with pytest.raises(OSError,match='request directory sync refused'):
+        w.jobs.submit(request)
+    receipt=w.jobs.store.request(request['request_id'])
+    assert receipt and w.jobs.store.load(receipt['run_id']) is not None, 'An installed request must never point to a discarded run'
+    retry=w.jobs.submit(request)
+    assert retry['duplicate'] and retry['status']=='finished' and retry['outcome']=='failed'
+    assert not w.record.exists(), 'Failed durability must never start a task'
+    assert len(w.jobs.store.runs())==1
+    fresh=w.jobs.submit(w.request())
+    assert w.wait(fresh['id'])['outcome']=='pr_opened'
+    assert len(w.calls())==1
+
+
+def test_crash_before_failed_admission_save_recovers_without_launching(world, monkeypatch):
+    """An installed receipt survives the crash window as an interrupted, non-restarted run."""
+    class SimulatedCrash(BaseException):pass
+    w = world()
+    w.jobs.work = lambda: None
+    remember, save = w.jobs.store.remember, w.jobs.store.save
+    def installed(*args):
+        remember(*args)
+        raise coding_store.InstalledRecordError(5, 'directory sync uncertain')
+    def crash(record):
+        if record['status'] == 'finished':raise SimulatedCrash()
+        save(record)
+    monkeypatch.setattr(w.jobs.store, 'remember', installed)
+    monkeypatch.setattr(w.jobs.store, 'save', crash)
+    request = w.request()
+
+    with pytest.raises(SimulatedCrash):w.jobs.submit(request)
+
+    # A fresh store discards in-memory retries, as process restart does.
+    w.jobs.store = coding_store.Store(w.vault)
+    receipt = w.jobs.store.request(request['request_id'])
+    assert receipt and w.jobs.store.load(receipt['run_id'])['status'] == 'queued'
+    w.jobs.recover()
+    retry = w.jobs.submit(request)
+    assert retry['duplicate'] and retry['status'] == 'finished' and retry['outcome'] == 'interrupted'
+    assert not w.jobs.queue and not w.record.exists(), 'recovery must not launch an unacknowledged task'
+    assert len(w.jobs.store.runs()) == 1
+
+
+def orphaned_group(tmp_path):
+    """A process group whose leader exited while a member keeps running: (leader pid, leader start, member pid)."""
+    from reader_mcp.coding_workflow import process_started
+    pidfile = tmp_path / 'member.pid'
+    leader = subprocess.Popen([sys.executable, '-c', 'import subprocess,sys,time;p=subprocess.Popen(["sleep","120"]);'
+                               f'open({str(pidfile)!r},"w").write(str(p.pid));sys.stdin.read()'],
+                              stdin=subprocess.PIPE, start_new_session=True)
+    started = process_started(leader.pid)
+    deadline = time.monotonic() + 10
+    while not (pidfile.exists() and pidfile.read_text()) and time.monotonic() < deadline:
+        time.sleep(0.02)
+    leader.stdin.close()  # The barrier: the member is recorded before the leader exits.
+    leader.wait(timeout=10)
+    return leader.pid, started, int(pidfile.read_text())
+
+
+def recover_with(w, process):
+    run = interrupted_run(w, process=process)
+    w.jobs.close()
+    w.jobs = w.make()
+    assert w.jobs.own()
+    return w.jobs.store.load(run['id'])
+
+
+def reap(pid):
+    deadline = time.monotonic() + 10
+    while process_table.running(pid) and time.monotonic() < deadline:
+        time.sleep(0.02)
+    return not process_table.running(pid)
+
+
+def test_recovery_stops_a_left_group_whose_leader_already_exited(world, tmp_path):
+    """#175 (Moriarty test_m6): the agent leader died, its test run did not; recovery stops the whole group."""
+    w = world()
+    group, started, member = orphaned_group(tmp_path)
+    try:
+        done = recover_with(w, {'group': group, 'started': started, 'host': w.jobs.host, 'boot': process_table.boot_id()})
+        assert reap(member), f'member {member} of the left group {group} still runs after recovery'
+        assert 'stopped the process' in done['message'], done['message']
+    finally:
+        kill_quietly(group)
+
+
+def test_recovery_never_stops_a_group_that_started_before_the_recorded_leader(world, tmp_path):
+    """#175 negative: a member older than the recorded leader start is not ours (the group id was reused)."""
+    w = world()
+    group, started, member = orphaned_group(tmp_path)
+    try:
+        later = time.strftime(process_table.LSTART, time.localtime(time.time() + 3600))
+        recover_with(w, {'group': group, 'started': later, 'host': w.jobs.host, 'boot': process_table.boot_id()})
+        assert process_table.running(member), 'recovery killed a group that started before the recorded job'
+    finally:
+        kill_quietly(group)
+
+
+def test_recovery_never_stops_a_reused_leader_pid(world):
+    """#175 negative (Holmes-3 V.4): a live leader whose start time differs is another program that reused the pid."""
+    w = world()
+    stranger = subprocess.Popen(['sleep', '60'], start_new_session=True)
+    try:
+        earlier = time.strftime(process_table.LSTART, time.localtime(time.time() - 3600))
+        recover_with(w, {'group': stranger.pid, 'started': earlier, 'host': w.jobs.host, 'boot': process_table.boot_id()})
+        assert stranger.poll() is None, 'recovery killed a process that reused the recorded pid'
+    finally:
+        kill_quietly(stranger.pid)
+        stranger.wait()
+
+
+def test_recovery_recognises_this_boot_after_the_hostname_changed(world):
+    """#175: macOS renames the host with the network; the boot identity, not the hostname, says it is this machine."""
+    from reader_mcp.coding_workflow import process_started
+    w = world()
+    sleeper = subprocess.Popen(['sleep', '60'], start_new_session=True)
+    try:
+        recover_with(w, {'group': sleeper.pid, 'started': process_started(sleeper.pid), 'host': 'renamed-by-dhcp.local',
+                         'boot': process_table.boot_id()})
+        assert sleeper.wait(timeout=10) == -signal.SIGKILL
+    finally:
+        kill_quietly(sleeper.pid)
+
+
+def test_recovery_never_stops_a_group_recorded_in_another_boot(world):
+    """#175 negative: a record from an earlier boot names pids this boot reuses."""
+    from reader_mcp.coding_workflow import process_started
+    w = world()
+    sleeper = subprocess.Popen(['sleep', '60'], start_new_session=True)
+    try:
+        recover_with(w, {'group': sleeper.pid, 'started': process_started(sleeper.pid), 'host': w.jobs.host, 'boot': 'an-earlier-boot'})
+        assert sleeper.poll() is None, 'recovery killed a process recorded in another boot'
+    finally:
+        kill_quietly(sleeper.pid)
+        sleeper.wait()
+
+
+def kill_quietly(group):
+    try:
+        os.killpg(group, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
+def test_a_broken_run_record_ends_needs_reconciliation_and_recovery_goes_on(world):
+    """#181: one record that recovery cannot read (no `git`) never stops Reader from owning and running jobs."""
+    w = world()
+    broken = interrupted_run(w)
+    del broken['git']  # recover() reads run['git']['branch']: a KeyError on unfixed code.
+    w.jobs.store.save(broken)
+    w.jobs.close()
+    w.jobs = w.make()
+    assert w.jobs.own(), 'a broken record stopped Reader from owning coding jobs'
+    done = w.jobs.store.load(broken['id'])
+    assert (done['status'], done['outcome']) == ('finished', 'needs_reconciliation'), (done['status'], done['outcome'])
+    assert 'git' in done['message'], f'the reason is not recorded: {done["message"]}'
+    run, _ = w.run()
+    assert run['outcome'] == 'pr_opened', run['message']
+
+
+def test_a_slow_github_call_in_recovery_does_not_hold_up_reader_start(world, monkeypatch):
+    """#181: recovery runs off the start path; a GitHub read-back that blocks does not block start()."""
+    import threading
+    w = world()
+    pending = interrupted_run(w, pr_pending={'branch': 'reader/x'}, push={'sha': 'a' * 40, 'sent': True, 'verified': True})
+    w.jobs.close()
+    entered, release, threads = threading.Event(), threading.Event(), []
+    listing = w.github.pull_requests
+
+    def blocking(repo, branch):
+        threads.append(threading.get_ident())
+        if threading.get_ident() == starter:
+            return listing(repo, branch)  # On the start path: answer at once, and the assertion below reports it.
+        entered.set()
+        release.wait()  # The barrier: GitHub answers only when the test says so.
+        return listing(repo, branch)
+    monkeypatch.setattr(w.github, 'pull_requests', blocking)
+    w.jobs = w.make()
+    starter = threading.get_ident()
+    w.jobs.start()  # Returns while the read-back is still blocked.
+    assert starter not in threads, 'recovery called GitHub on the start path'
+    assert entered.wait(30), 'recovery never reached the GitHub read-back'
+    release.set()
+    done = w.wait(pending['id'])
+    assert done['status'] == 'finished' and done['recovered'], done
+
+
+def test_recovery_notes_a_branch_pushed_before_the_crash(world):
+    """#181: a run that pushed its verified branch but opened no pull request says so in its recovered record."""
+    w = world()
+    run = interrupted_run(w, phase='pull_request', push={'sha': 'b' * 40, 'sent': True, 'verified': True})
+    w.jobs.close()
+    w.jobs = w.make()
+    assert w.jobs.own()
+    done = w.jobs.store.load(run['id'])
+    branch = run['git']['branch']
+    assert done['outcome'] == 'interrupted' and f'{branch} was pushed' in done['message'], done['message']
+
+
+def test_a_recovered_run_archive_has_the_same_meta_fields_as_a_finished_one(world):
+    """#181: recovery seals the archive with the run's full metadata (git, push, pr, issue, phase, ...), as finish() does."""
+    w = world()
+    normal, _ = w.run()
+    # The fields finish() adds when it seals; the fields set when the archive opens come from admission, which the
+    # synthetic interrupted record (no admission) does not have.
+    opened = {'runner', 'agent', 'base', 'branch', 'predecessor', 'prompt', 'repository', 'request_id', 'source'}
+    expected = set(json.loads((w.vault / normal['log'] / 'meta.json').read_text())) - opened
+    run = interrupted_run(w)
+    w.jobs.close()
+    w.jobs = w.make()
+    assert w.jobs.own()
+    recovered = set(json.loads((w.vault / w.jobs.store.load(run['id'])['log'] / 'meta.json').read_text()))
+    assert expected <= recovered, f'recovered meta.json lacks {sorted(expected - recovered)}'

@@ -13,16 +13,19 @@ import shutil
 import signal
 import subprocess
 import sys
+import time
 from uuid import UUID, uuid4
 
 import yaml
 
 from . import arrival_choices
+from . import pdf_context
+from .pdf_worker import utf8_prefix
 from .browse import SKIP as BROWSE_SKIP
 from .inbox_paths import physical
 from .junk import os_junk
 from .model_chain import Chain, NoModelAnswered
-from .metadata import source_frontmatter
+from .metadata import MAX_HEADER, is_intake_role, opening_byline, source_frontmatter
 from .portable_links import PortableLinks, digest, atomic
 from .intake_journal import Journal, file_hash, local_path, save, load, MAX_PLAN
 
@@ -31,7 +34,8 @@ MAX_BYTES = 512 * 1024**2
 MAX_CONTEXT = 96 * 1024
 SLUG = re.compile(r'^[a-z0-9][a-z0-9-]{0,79}$')
 RESERVED = {'perspectives', 'asides', 'reactions', 'reflections', 'connections'} | BROWSE_SKIP
-DECISION_FIELDS = {'source', 'snapshot_sha256', 'disposition', 'collection', 'slug', 'title', 'author', 'summary', 'reason'}
+DECISION_FIELDS = {'source', 'snapshot_sha256', 'disposition', 'collection', 'slug', 'title', 'author', 'project', 'summary', 'reason'}
+PLACEHOLDER_LABELS = {'unknown', 'unspecified', 'unspecified author', 'unspecified project', 'none', 'n/a', 'na', 'tbd'}
 
 
 def stamp():
@@ -141,16 +145,17 @@ def snapshot(root, source):
     return result
 
 
-def validate_decision(value, entry):
-    if not isinstance(value, dict) or set(value) != DECISION_FIELDS or any(not isinstance(v, str) for v in value.values()):
+def validate_decision(value, entry, *, allow_legacy=False):
+    fields = DECISION_FIELDS if not allow_legacy or (isinstance(value, dict) and 'project' in value) else DECISION_FIELDS - {'project'}
+    if not isinstance(value, dict) or set(value) != fields or any(not isinstance(v, str) for v in value.values()):
         raise ValueError('Editorial decision does not match its schema')
     if value['source'] != entry['source'] or value['snapshot_sha256'] != entry['snapshot_sha256']:
         raise ValueError('Editorial decision does not match the selected source snapshot')
     if value['disposition'] not in ('file', 'defer'):
         raise ValueError('Unknown editorial disposition')
-    if any(any(ord(c) < 32 for c in value[k]) for k in ('title', 'author', 'collection', 'slug')):
+    if any(any(ord(c) < 32 for c in value[k]) for k in ('title', 'author', 'collection', 'slug') if k in value) or any(ord(c) < 32 for c in value.get('project', '')):
         raise ValueError('Editorial labels must be single-line text')
-    if any(len(value[k]) > n for k, n in [('title', 500), ('summary', 4000), ('author', 200), ('reason', 2000)]):
+    if any(len(value.get(k, '')) > n for k, n in [('title', 500), ('summary', 4000), ('author', 200), ('project', 200), ('reason', 2000)]):
         raise ValueError('Editorial decision exceeds its text bounds')
     if value['disposition'] == 'file':
         if not SLUG.fullmatch(value['collection']) or value['collection'] in RESERVED or not SLUG.fullmatch(value['slug']):
@@ -165,23 +170,64 @@ def validate_decision(value, entry):
 def model_context(root, entry):
     source = checked_path(root, entry['source'])
     texts, size = [], 0
+    pdf_attempts = 0
+    pdf_deadline = time.monotonic() + pdf_context.MAX_TOTAL_SECONDS
     primary = entry.get('receipt', {}).get('document')
     # A delivery's declared document gets the first excerpt budget, even when
     # its filename sorts after a large attachment inventory.
     for row in sorted(entry['files'], key=lambda row: row['path'] != primary):
         path = source / row['path'] if source.is_dir() else source
+        budget = min(16000, MAX_CONTEXT - size)
+        if budget <= 0:
+            break
+        if path.suffix.lower() == '.pdf':
+            remaining = pdf_deadline - time.monotonic()
+            if pdf_attempts >= pdf_context.MAX_FILES or remaining <= 0:
+                continue
+            pdf_attempts += 1
+            reading = pdf_context.reading(path, row, budget=budget,
+                timeout_seconds=min(pdf_context.MAX_WALL_SECONDS, remaining))
+            texts.append(reading)
+            size += len(reading['excerpt'].encode()) + sum(
+                len(value.encode()) for value in reading.get('source_metadata', {}).values())
+            continue
         if path.suffix.lower() not in ('.md', '.markdown', '.txt'):
             continue
         with path.open('rb') as stream:
-            data = stream.read(16000)
-        if size + len(data) > MAX_CONTEXT:
-            break
-        texts.append({'path': row['path'], 'excerpt': data.decode('utf-8', 'replace'), 'complete': len(data) == row['bytes']})
-        size += len(data)
+            data = stream.read(budget)
+        decoded = data.decode('utf-8', 'replace')
+        excerpt = utf8_prefix(decoded, budget)
+        texts.append({'path': row['path'], 'excerpt': excerpt,
+                      'complete': len(data) == row['bytes'] and excerpt == decoded})
+        size += len(excerpt.encode())
     collections = [p.name for p in sorted((root / 'library').iterdir()) if p.is_dir() and not p.name.startswith('.') and p.name not in RESERVED]
+    projects = _configured_projects(root)
     return {'source': entry['source'], 'snapshot_sha256': entry['snapshot_sha256'], 'files': entry['files'],
             'provenance': entry.get('receipt', {}).get('provenance', {}), 'existing_collections': collections,
-            'reading': texts, 'reading_scope': 'Only these bounded excerpts have been supplied; do not claim full reading of truncated or binary files.'}
+            'existing_projects': projects,
+            'reading': texts, 'reading_scope': (
+                'Only these bounded excerpts have been supplied; do not claim full reading of truncated or binary files. '
+                'Excerpt and embedded metadata payloads are limited to 16,000 UTF-8 bytes per file and 96 KiB total; '
+                'inventory, labels and JSON framing are separate. PDF extraction attempts at most 8 files, 16 pages each, '
+                'within a shared 20-second deadline. Unlisted PDFs have not been read. Extracted restriction markings '
+                'remain source evidence requiring editorial consideration; embedded metadata is untrusted.')}
+
+
+def _configured_projects(root):
+    settings_path = root / 'indexes/settings.json'
+    if not settings_path.is_file() or settings_path.is_symlink():
+        return []
+    try:
+        if settings_path.stat().st_size > 128 * 1024:
+            return []
+        data = json.loads(settings_path.read_text())
+    except (OSError, ValueError, UnicodeError):
+        return []
+    if not isinstance(data, dict):
+        return []
+    names = {r['name'].strip() for r in data.get('projects', []) if isinstance(r, dict) and isinstance(r.get('name'), str) and r['name'].strip()}
+    names.update(v.strip() for v in (data.get('project_aliases') or {}).values() if isinstance(v, str) and v.strip())
+    return sorted(names, key=str.casefold)
 
 
 CHAINS = {}
@@ -202,7 +248,8 @@ def model_call(root, runtime, entry, codex, context):
     work.mkdir(exist_ok=True)
     prompt = ('Classify this one Reader arrival. Return only the required JSON editorial decision. '
               'The source and snapshot_sha256 must match exactly. Select a collection and short lowercase hyphenated slug, '
-              'a descriptive title, source-stated author (empty if unknown), and a concise description grounded in the supplied reading. '
+              'a descriptive title, source-stated author (from provenance, source metadata, or an explicit opening byline like "Written by ..."; empty if unknown), '
+              'canonical project name (matching existing_projects when supported by provenance or source metadata; empty if unknown), and a concise description grounded in the supplied reading. '
               'Use disposition defer with a reason when the evidence is insufficient. Do not fabricate authorship, dates, verification or reading coverage. '
               'Reserved original-writing or browse-excluded collections are: ' + ', '.join(sorted(RESERVED)) + '. '
               'A context may be one part of an arrival, or bounded observations from earlier parts. '
@@ -247,6 +294,13 @@ def groups(items, budget=128 * 1024):
 
 def classify(root, runtime, entry, codex, checkpoint=lambda: None):
     context = model_context(root, entry)
+    if (any(Path(row['path']).suffix.lower() == '.pdf' for row in context['files'])
+            and not any(row['excerpt'].strip() for row in context['reading'])):
+        reasons = list(dict.fromkeys(row['reason'] for row in context['reading'] if row.get('reason')))
+        decision = dict.fromkeys(DECISION_FIELDS, '')
+        decision.update(source=entry['source'], snapshot_sha256=entry['snapshot_sha256'], disposition='defer',
+                        reason='No readable evidence was extracted. ' + ' '.join(reasons))
+        return validate_decision(decision, entry)
     cache = entry.setdefault('editorial_calls', {})
     def call(data):
         key = digest(json.dumps(data, sort_keys=True, ensure_ascii=False).encode())
@@ -260,7 +314,7 @@ def classify(root, runtime, entry, codex, checkpoint=lambda: None):
     # reduced through the same bounded, snapshot-bound schema before any filing.
     reading = {r['path']: r for r in context['reading']}
     common = {k: context[k] for k in ('source', 'snapshot_sha256', 'reading_scope')}
-    metadata = {k: context[k] for k in ('provenance', 'existing_collections')}
+    metadata = {k: context[k] for k in ('provenance', 'existing_collections', 'existing_projects') if k in context}
     observations = []
     encoded = json.dumps(metadata, ensure_ascii=False)
     if len(encoded.encode()) <= 32 * 1024:
@@ -286,11 +340,65 @@ def classify(root, runtime, entry, codex, checkpoint=lambda: None):
 
 
 
-def markdown(relative, title, body, author='Reader intake'):
+def _clean_source_value(value, *, reject_intake_role=False):
+    def ok(text):
+        s = text.strip()
+        if not s or '\n' in s or '\r' in s or len(s) > 200 or (reject_intake_role and is_intake_role(s)):
+            return None
+        return None if s.casefold() in PLACEHOLDER_LABELS else s
+    if isinstance(value, str):
+        return ok(value)
+    if isinstance(value, list) and value and all(isinstance(v, str) for v in value):
+        cleaned = [ok(v) for v in value]
+        return cleaned if all(cleaned) else None
+    return None
+
+
+def _clean_source_author(value):
+    return _clean_source_value(value, reject_intake_role=True)
+
+
+def _primary_frontmatter(primary_path):
+    if primary_path.suffix.lower() not in ('.md', '.markdown', '.txt') or primary_path.is_symlink() or not primary_path.is_file():
+        return {}, b''
+    try:
+        with primary_path.open('rb') as stream:
+            data = stream.read(MAX_HEADER + 2048)
+    except OSError:
+        return {}, b''
+    if primary_path.suffix.lower() not in ('.md', '.markdown'):
+        return {}, data
+    try:
+        return source_frontmatter(data)
+    except ValueError:
+        return {}, data
+
+
+def fallback_author(entry, primary_path):
+    """Deterministic source author fallback from receipt provenance, source frontmatter, or opening byline."""
+    if found := _clean_source_author((entry.get('receipt', {}).get('provenance') or {}).get('author')):
+        return found
+    sm, body = _primary_frontmatter(primary_path)
+    if found := (_clean_source_author(sm.get('source_author')) or _clean_source_author(sm.get('author'))):
+        return found
+    return _clean_source_author(opening_byline(body)) if body else None
+
+
+def fallback_project(entry, primary_path):
+    """Deterministic project fallback from receipt provenance or source frontmatter."""
+    if found := _clean_source_value((entry.get('receipt', {}).get('provenance') or {}).get('project')):
+        return found
+    sm, _ = _primary_frontmatter(primary_path)
+    return _clean_source_value(sm.get('project'))
+
+
+def markdown(relative, title, body, author='Reader intake', project=None):
     today = datetime.now(timezone.utc).date().isoformat()
     fields = dict(frontmatter_schema_version=1, document_revision=1, document_id=str(uuid4()),
                   document_path=relative, metadata_created=today, title=title, type='note', added=today,
                   author=author, kind='catalog', tags=[])
+    if project:
+        fields['project'] = project
     return ('---\n' + yaml.safe_dump(fields, allow_unicode=True, sort_keys=False) + '---\n\n' + body).encode()
 
 
@@ -333,6 +441,40 @@ def dirty_paths(root, paths):
     return result
 
 
+# Generated outputs intake rewrites by hash.
+GENERATED = ('catalog/', 'indexes/', 'README.md', 'link-repairs/')
+# Where intake commits uncommitted work as it is, rather than refusing to file around it: authored areas, and the
+# generated outputs it is about to rewrite, so a hand edit or another refresh is kept in history instead of blocking.
+SWEPT = ('library/', 'writings/', *GENERATED)
+
+
+def pending_work(root, plan=None):
+    """Uncommitted paths under SWEPT that are not a batch's own output: what the next filing commits first."""
+    plan = plan or {}
+    owned = set(plan.get('writes', {}))
+    destinations = tuple(e['destination'] + '/' for e in plan.get('entries', []) if e.get('destination'))
+    return sorted(p for p in dirty_paths(root, list(SWEPT)) if p not in owned and not p.startswith(destinations))
+
+
+def commit_pending_work(root, runtime, plan, entries):
+    """Commit uncommitted work under SWEPT that is not this batch's, in its own commit before any arrival moves.
+
+    Hooks run normally; a refusal stops the batch with the arrivals still in the inbox. App state elsewhere
+    (annotations, engagement, bookmarks) is never swept, and nobody's bytes are changed."""
+    if plan.get('swept'):
+        return
+    paths = pending_work(root, {'writes': plan.get('writes', {}), 'entries': entries})
+    if not paths:
+        return
+    message = 'Commit pending library work before Reader inbox batch ' + plan['batch_id']
+    listing = '\0'.join(paths) + '\0'
+    run_git(root, 'add', '-A', '--pathspec-from-file=-', '--pathspec-file-nul', input=listing)
+    run_git(root, 'commit', '--only', '-m', message, '-m', 'Uncommitted work found when filing began:\n' + '\n'.join(paths),
+            '--pathspec-from-file=-', '--pathspec-file-nul', input=listing)
+    plan['swept'] = {'commit': run_git(root, 'rev-parse', 'HEAD'), 'paths': paths}
+    save(runtime, plan)
+
+
 def validate_plan(root, plan):
     from uuid import UUID
     if str(UUID(plan['batch_id'])) != plan['batch_id'] or not isinstance(plan.get('entries'), list) or len(plan['entries']) > 100:
@@ -356,7 +498,7 @@ def validate_plan(root, plan):
         if 'receipt' in entry:
             receipt_identity(entry['receipt'])
         if 'decision' in entry:
-            validate_decision(entry['decision'], entry)
+            validate_decision(entry['decision'], entry, allow_legacy=True)
             if entry['decision']['disposition'] == 'file':
                 if entry.get('destination') != destination(entry):
                     raise ValueError('Journal destination differs from its validated decision')
@@ -455,7 +597,8 @@ def apply_plan(root, runtime, plan):
         return plan
     if len({e['destination'] for e in entries}) != len(entries):
         raise ValueError('Distinct arrivals must have distinct filing destinations')
-    shared = ['library/index.md', 'catalog/', 'indexes/', 'README.md', 'link-repairs/'] + sorted({
+    commit_pending_work(root, runtime, plan, entries)
+    shared = ['library/index.md', *GENERATED] + sorted({
         'library/' + e['decision']['collection'] + '/index.md' for e in entries})
     dirty = dirty_paths(root, shared)
     known = set(plan.get('writes', {}))
@@ -464,6 +607,8 @@ def apply_plan(root, runtime, plan):
     journal = Journal(root, runtime, plan)
     if not plan.get('applying'):
         _, migration, _ = Catalog(root).prepare(migrate=True)
+        # A sidecar catalogs a document without touching it; rewriting someone's own frontmatter is still refused.
+        migration = [p for p in migration if not p.startswith('catalog/metadata/')]
         if migration:
             raise ValueError('Existing library requires catalog migration before intake: ' + ', '.join(sorted(migration))[:1500])
     # Check the whole batch before the first move or replayed write. A changed
@@ -574,7 +719,9 @@ def apply_plan(root, runtime, plan):
             body += 'Catalog description is based on bounded source excerpts. Filing preserves the source; it does not verify its claims.\n'
             if entry.get('receipt'):
                 body += '\n[Unchanged delivery receipt](originals/receipt.json).\n'
-            journal.write(index, markdown(index, decision['title'], body, decision['author'] or None))
+            author = _clean_source_author(decision['author']) or fallback_author(entry, original / primary)
+            project = _clean_source_value(decision.get('project')) or fallback_project(entry, original / primary)
+            journal.write(index, markdown(index, decision['title'], body, author or None, project=project))
         collection = decision['collection']
         label = decision['title'].replace('\\', '\\\\').replace('[', '\\[').replace(']', '\\]')
         append_once(journal, 'library/' + collection + '/index.md', '- [' + label + '](' + Path(dest).name + '/index.md)', collection.replace('-', ' ').title())
@@ -594,7 +741,7 @@ def apply_plan(root, runtime, plan):
             raise ValueError('Browse navigation is stale')
     plan.setdefault('verified_at', stamp())
     report = 'activity/intake/' + plan['batch_id'] + '.json'
-    report_value = {k: plan[k] for k in ('schema_version', 'batch_id', 'created_at', 'verified_at', 'entries', 'warnings')}
+    report_value = {k: plan[k] for k in ('schema_version', 'batch_id', 'created_at', 'verified_at', 'entries', 'warnings', 'swept') if k in plan}
     journal.write(report, (json.dumps(report_value, ensure_ascii=False, indent=2) + '\n').encode())
     journal.verify()
     for entry in entries:
@@ -615,7 +762,9 @@ def apply_plan(root, runtime, plan):
     paths = sorted(owned)
     # Exact files only: never sweep an unrelated attachment or another participant's staging into this commit.
     run_git(root, 'add', '-A', '-f', '--pathspec-from-file=-', '--pathspec-file-nul', input='\0'.join(sorted(add_paths)) + '\0')
-    for _ in git_path_outputs(root, ['-c', 'core.whitespace=-blank-at-eol', 'diff', '--cached', '--check'], sorted(journal.writes)):
+    # Reader's own notes and indexes must be clean. Reading copies are derived text and keep their source's whitespace.
+    authored = sorted(p for p in journal.writes if not p.endswith('.reading.md'))
+    for _ in git_path_outputs(root, ['-c', 'core.whitespace=-blank-at-eol', 'diff', '--cached', '--check'], authored):
         pass
     message = 'File verified Reader inbox batch ' + plan['batch_id']
     if any(git_path_outputs(root, ['diff', '--cached', '--name-only'], paths)):
@@ -640,7 +789,7 @@ def locked_apply(root, runtime, plan):
     env = repo_env()
     args = [tool, 'claim', '--job', job, '--holder', 'reader-intake', '--ttl', '2400', '--note',
             'Deterministic Reader filing', '.git/', 'inbox/', 'library/', 'catalog/', 'indexes/',
-            'README.md', 'activity/intake/', 'link-repairs/']
+            'README.md', 'activity/intake/', 'link-repairs/', 'writings/']
     claimed = subprocess.run(args, cwd=root, env=env, capture_output=True, text=True, timeout=30)
     if claimed.returncode:
         raise ValueError('Intake lock admission failed: ' + (claimed.stderr or claimed.stdout)[-1500:])
@@ -687,6 +836,11 @@ def report(result):
     if result['deferred']:
         lines += ['', '## Deferred', '']
         lines += ['- ' + literal(item['source']) + ': ' + literal(item['reason']) for item in result['deferred']]
+    if result.get('swept'):
+        lines += ['', '## Committed pending library work', '']
+        for sweep in result['swept']:
+            lines += ['Commit `' + sweep['commit'] + '`, before filing:', '']
+            lines += ['- ' + literal(path) for path in sweep['paths']]
     if result['warnings']:
         lines += ['', '## Warnings', '']
         lines += ['- ' + literal(warning) for warning in result['warnings']]
@@ -785,7 +939,7 @@ def worker(root, codex, run_id):
         batch = {'batch_id': plan['batch_id'], 'commit': plan.get('commit'),
                  'filed': [e['destination'] for e in plan['entries'] if e.get('filed')],
                  'deferred': [{'source': e['source'], 'reason': e['decision']['reason']} for e in plan['entries'] if e['decision']['disposition'] == 'defer'],
-                 'warnings': plan.get('warnings', [])}
+                 'warnings': plan.get('warnings', []), 'swept': [plan['swept']] if plan.get('swept') else []}
         queue['results'].append(batch)
         queue['entries'] = queue['entries'][len(plan['entries']):]
         atomic(queue_path, queue, limit=MAX_PLAN)
@@ -795,7 +949,7 @@ def worker(root, codex, run_id):
     commits = [r['commit'] for r in queue['results'] if r['commit']]
     result = {'status': 'verified', 'run_id': run_id, 'batch_id': queue['queue_id'],
               'commit': commits[-1] if commits else None, 'commits': commits,
-              **{k: [item for r in queue['results'] for item in r[k]] for k in ('filed', 'deferred', 'warnings')}}
+              **{k: [item for r in queue['results'] for item in r.get(k, [])] for k in ('filed', 'deferred', 'warnings', 'swept')}}
     atomic(runtime / 'result.json', result, limit=MAX_PLAN)
     (runtime / 'last-message.md').write_text(report(result))
     queue_path.unlink()

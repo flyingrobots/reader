@@ -38,6 +38,7 @@ from .writing import NOTEBOOK, Writing, WritingConflict
 from . import delivery_tokens, model_chain, private_store, uploads
 from .inbox_paths import physical
 from .local_model import LocalModel
+from .llm_check import LLMCheck
 from .links import LinkError, LinkGraph, Resolver, excerpt, title_of
 from .magazine import Magazine
 from .maintenance import COMPANION_JOBS, Maintenance
@@ -195,6 +196,7 @@ class WebLibrary:
         self.links = LinkGraph(self.root, primaries=lambda: [w['primary'] for w in self.works()[0]])
         self.maintenance = Maintenance(self.root, maintenance_runners, links=self.links)
         self.local_model = LocalModel(self.root, self, **(local_model or {}))
+        self.llm_check = LLMCheck(self.local_model)
         self.private = private_store.PrivateStore()
         self.delivery_tokens = delivery_tokens.DeliveryTokens(self.root)
         self.prose = prose or Prose()
@@ -1261,6 +1263,15 @@ class WebHandler(BaseHTTPRequestHandler):
         super().setup()
         self.connection.settimeout(30)
 
+    def parse_request(self):
+        """Serve the configured base path (web_access) as the root, so a proxy can forward /reader/* unchanged (#106)."""
+        if not super().parse_request():
+            return False
+        base = self.server.library.access.base_path()
+        if base and self.path.startswith(base):
+            self.path = '/' + self.path[len(base):]
+        return True
+
     def log_message(self, *_):
         pass  # No private paths, queries or passages in access logs.
 
@@ -1651,6 +1662,8 @@ class WebHandler(BaseHTTPRequestHandler):
                         raise ValueError('Expected {"action": "start", "sandbox_mode": ...}, {"action": "stop"} or {"action": "choose", "arrival": ..., "choice": ...}')
                 elif parsed.path == '/api/local-model':
                     self.json(library.local_model.dispatch(request))
+                elif parsed.path == '/api/llm-check':
+                    self.json(library.llm_check.run(request))
                 elif parsed.path == '/api/upload-settings':
                     self.json(uploads.settings(library.root, request))
                 elif parsed.path == '/api/model-chain':
@@ -1735,7 +1748,19 @@ class WebHandler(BaseHTTPRequestHandler):
             elif parsed.path == '/api/speech-voices':
                 self.json(library.speech.voices())
             elif parsed.path.startswith('/api/speak/'):
-                self.json(library.speech.get(parsed.path[len('/api/speak/'):]))
+                tail = parsed.path[len('/api/speak/'):]
+                if '/segments/' in tail:
+                    utt_id, _, seg_raw = tail.partition('/segments/')
+                    if not seg_raw.isdigit() or len(seg_raw) > 6:
+                        raise ValueError('Expected a non-negative integer segment index')
+                    try:
+                        audio_file = library.speech.segment_audio(utt_id, int(seg_raw))
+                    except FileNotFoundError as exc:
+                        self.json({'error': str(exc)}, 404)
+                        return
+                    self.send_file(audio_file, raw=True)
+                else:
+                    self.json(library.speech.get(tail))
             elif parsed.path == '/api/inbox':
                 self.json(library.inbox.status())
             elif parsed.path == '/api/inbox/deliveries':
@@ -1778,6 +1803,8 @@ class WebHandler(BaseHTTPRequestHandler):
                 self.json({'participant': participant, 'pieces': library.writing.list(participant, args.get('responds_to'))})
             elif parsed.path == '/api/local-model':
                 self.json(library.local_model.status())
+            elif parsed.path == '/api/llm-check':
+                self.json(library.llm_check.status(args.get('id', '')))
             elif parsed.path == '/api/inbox/events':
                 after = args.get('after', '0')
                 if not after.isdigit() or len(after) > 9:
@@ -1925,7 +1952,7 @@ class WebHandler(BaseHTTPRequestHandler):
         kind = mimetypes.guess_type(file.name)[0] or 'application/octet-stream'
         if attachment and file.suffix.lower() in HTML_FORMATS:
             kind = 'text/html; charset=utf-8'
-        if raw and file.suffix.lower() not in ('.pdf', *IMAGE_FORMATS):
+        if raw and file.suffix.lower() not in ('.pdf', '.wav', *IMAGE_FORMATS):
             kind = 'text/plain; charset=utf-8'
         if download:
             kind = 'application/octet-stream'

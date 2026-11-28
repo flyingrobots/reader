@@ -30,6 +30,33 @@ CDN, external analytics or hosted account. Content and semantic
 search retain the existing [search](search.md) configuration and model lifecycle.
 The web server does not rebuild indexes or download models at startup.
 
+**URLs are page-relative.** The page, its stylesheets, scripts, fonts, the manifest and every API call
+use URLs relative to the page (`api/library`, `assets/app.mjs`, `?pane=1`; CSS fonts resolve against the
+stylesheet), and the `file_url` and `preview_url` that the server returns as `/api/...` are resolved
+against the page. So the UI works unchanged at a path prefix such as `https://host/reader/`.
+
+**Behind a reverse proxy at a prefix.** Set `base_path` (or `READER_WEB_BASE_PATH`) to the prefix, for
+example `"/reader/"`; the server then answers `/reader/...` as it answers `/...` (the root keeps working
+for direct local access). A proxy such as nginx or Caddy can forward `/reader/*` unchanged, with the
+client's Host and Origin and its `X-Forwarded-*` headers, when the web config also sets
+`"trusted_proxy": "reverse"`, lists the public name in `allowed_hosts` and the public origin in
+`allowed_origins`:
+
+```json
+{"trusted_proxy": "reverse", "allowed_hosts": ["books.example.org"],
+ "allowed_origins": ["https://books.example.org"], "base_path": "/reader/"}
+```
+
+A reverse-proxied request must carry a forwarding header, a Host equal to `X-Forwarded-Host` and in
+`allowed_hosts`, any Origin in `allowed_origins`, and no `Tailscale-Funnel-Request`. It is identified as
+`{"via": "proxy"}`: never the local user, so local-only actions (delivery tokens, coding jobs, the
+private shelf) stay refused. Requests without forwarding headers keep the loopback rules below. The
+proxy must be the only way the public name reaches this port; anything on this machine that can reach
+the loopback port can present the same headers. `base_path` must look like `/reader/` (no dot
+segments); an invalid value refuses proxied requests and leaves local access at the root.
+`tests/web_path_prefix.cjs` (a stripping proxy) and `tests/web_path_prefix_proxy.cjs` (a proxy that
+forwards unchanged) fail on any request outside the prefix.
+
 ## Companion attachments
 
 Article-relative links resolve against the article's folder in both filed bundles
@@ -89,6 +116,7 @@ HTML isolation, text companions, binary downloads and rejected path escapes.
 | Space Shift+T; `:themes` | Quick theme picker in the footer; choose a theme to apply and save it immediately |
 | Space s, then a / f / s | Send to AI-TTS: whole article, from here, or the selection |
 | Space u; header Source | Open the raw source file (`/api/file`, front matter included) in a new tab; filed documents and inbox previews, not historical versions |
+| Header Copy (clipboard icon) | Copy the raw source bytes of a text document to the clipboard |
 | Space m | Chat with the voices about the open document |
 | Space x | Take a source-anchored quiz on the open article |
 | Space a | Write about the article from a voice's question |
@@ -121,15 +149,11 @@ a **Find a document** button, without an error toast; the API answers it with 40
 
 Commands yield to text fields, selects, composition and dialogs. Standard browser
 selection, copying and context menus remain available. The sticky footer reports
-the active interaction mode and its applicable shortcuts. It offers layout,
+the last recognized shortcut key, the chord being formed and applicable next-key suggestions on desktop. Modal input remains active; keyboard feedback is hidden on phones. Existing mode announcements remain available to screen readers, and next-key suggestions have a separate polite announcement. It offers layout,
 the quick theme picker and light/dark switch, an **Outline** button when the document has an outline, the current section title, and a **Backstage** button that opens Reader Admin's Overview. In zen mode the chrome reappears on keyboard
 focus or when the pointer reaches the lower-right corner.
 
-The mode corner has a distinct background for Normal, Browse, Search, Insert,
-Leader, Settings (the Theme Editor and Backstage share one color), Help and Thread;
-VISUAL shares Thread's color, COMMAND Leader's and the list panels Browse's. Semantic mode colors mix with the selected
-palette and use separate light/dark lightness levels. The printed mode remains
-the primary label; recognizing a color is not required to use it.
+The persistent mode badge is not displayed. Mode state and the existing modal key bindings remain intact; text typed in an input is not recorded as shortcut feedback.
 
 File Explorer is a nonmodal left column, opened with `:files` (`:ls`) and toggled
 with leader-e (Space or comma; Space-comma-e also works). Escape closes it, including
@@ -393,7 +417,7 @@ in `web_ui/theme-tokens.json`, which both the server validator and the editor re
 | Charts | `--chart-1` … `--chart-8` |
 | Fonts | `--font-serif` (reading), `--font-sans` (interface), `--font-mono` (code) |
 
-Highlights, code colors, callouts and the footer's mode labels mix from the chart colors, so they follow a theme's palette and aren't edited on their own. A theme saved with the retired `faint`, `rust`, `selection`, `own`, `other` or `chart-stroke` values still loads, and those values are dropped.
+Highlights, code colors and callouts mix from the chart colors, so they follow a theme's palette and aren't edited on their own. A theme saved with the retired `faint`, `rust`, `selection`, `own`, `other` or `chart-stroke` values still loads, and those values are dropped.
 Tailwind semantic colors (`--color-primary` and so on) map onto the same tokens.
 A dark variant is any `data-theme` that is `ink` or ends in `-dark`.
 
@@ -493,33 +517,56 @@ React paints it a moment later. The hints stay `<kbd>j k</kbd> move` strings and
 become shadcn Kbds there. The command line (`:`) mounts when opened, and `keys.mjs`
 binds it by id each time.
 
+Everything that floats above the status line or ends at it uses one bottom inset, written
+as literal `calc()` values in `style.css` (the UI-debt ratchet allows no custom
+properties). The constants: the status line is 48 px (112 px at 700 px and narrower), the
+reading progress 18 px (25 px), and `env(safe-area-inset-bottom)` is counted once, by the
+status line's padding. The queue and Chat sheets end at status + progress + safe area; the
+Find bar shares that bottom and floats 12 px above it through its `margin-bottom`. When
+`#reading-progress` is absent or hidden, a `:root:not(:has(...))` override drops the
+progress term. The document's bottom padding clears an open Find bar. A note above the
+override rules lists the constants and every place that repeats them (the summon button,
+the file explorer, two-page reading, the scratch pad, the narrow split pane and the
+`[data-panel-sheet]` panels in `web/src/styles.css`); a change to the footer's height must
+update every literal. On phones the Find input and its three buttons are 44 px targets.
+
+The footer (#226) is one compact 48 px row on wider screens, with 36 px controls. At
+700 px and narrower it is 112 px in two rows: a context row with the logo, breadcrumb, dock customization and Admin access, followed by four touch-tool slots. Every dock target is at least 44 px. The default tools are Speak, Chat, Search and Colors. Customize dock can replace each slot with Speak, Chat, Search, Colors, Outline or Settings, or leave it empty. Choices are saved in this device's reading preferences as `mobileDock`; invalid entries become empty slots. Document-only actions are disabled outside a document. While speech is active, Speak opens its playback controls, including pause and stop.
+
+`tests/web_mobile_dock.cjs` checks chord feedback, touch colors and dock customization across reloads.
+
+Colors opens a touch-accessible Off/Subtle/Clear/Vivid menu for the current document or issue, including when colors are off. The default intensity remains in Settings. Desktop has the same menu in the footer. A newer selection cancels a pending enable check, so a delayed availability response cannot undo Off.
+
+`tests/web_footer_targets.cjs` checks heights, rows, targets and caption size at 195x422, 320, 390, 834 and 1440 px, with long
+breadcrumbs, the version, split and speech states, every shipped theme and the safe area.
+`tests/web_bottom_inset.cjs` is the contract: it compares rendered rectangles at 195x422
+(200% zoom of a phone), 320, 390, landscape and desktop widths in every shipped theme,
+with Chrome's safe-area override.
+
 When the status line is too narrow for everything, items give way by declared
 priority (`status-priority.mjs`). Every `#statusline` child carries
 `data-status-priority`: `1` never gives way, and larger numbers give way first,
 rightmost first within a number. After each resize, layout change or change to the
 line's items, one pass brings back what gave way and hides items until nothing
-reaches past the line's right edge and the current breadcrumb shows at least 64 px
-(or all of its name). Items keep their content width (only the breadcrumb shrinks),
-so a crowded line overflows, which the pass sees, instead of crushing the mode
-label. Text-only changes, such as the position while scrolling, only hide more,
+reaches past the line's right edge, the current breadcrumb shows at least 64 px
+(or all of its name), and a wrapping line (the phone footer) is no taller than its
+`min-height`. Items keep their content width (only the breadcrumb shrinks),
+so a crowded line overflows, which the pass sees, instead of crushing controls. Text-only changes, such as the position while scrolling, only hide more,
 never bring items back. The current ranks:
 
 | Priority | Items |
 |---|---|
-| 1 (always shown) | mode, split indicator, pending keys, command line, breadcrumb, quick theme picker (with the Dark switch, which CSS hides below 700 px), Backstage |
+| 1 (never hidden by priority) | logo, split indicator, command line, breadcrumb, quick theme picker, Backstage, mobile dock and its customization button |
 | 2 | search chip, location list, pagination, speech, version chip, layout switch |
-| 3 | outline button |
-| 4 | prose-color chip |
+| 3 | keyboard feedback and outline button |
+| 4 | Colors menu and article width |
 | 5 | scratchpad cursor position |
 | 6 | section label (the outline button lists the sections) |
 | 7 | keys hint |
 | none declared | gives way before every declared item |
 
 A new status item declares its own priority; one without a declaration gives way
-first, so it can never push the mode or Backstage off screen. Media queries only
-compact labels: below 700 px Backstage drops its text and the dark-mode switch is hidden (the
-theme picker beside it still offers every light and dark variant), and
-below 520 px the version chip drops its icon and speech drops its label. CSS
+first, so it can never push the logo or Backstage off screen. On phones, media queries select the context row and dock instead of the desktop controls; theme and layout settings remain available in Admin. CSS
 breakpoints alone cannot choose what stays, because they see the viewport, not how
 wide the breadcrumb, speech label or version chip is; the line also cannot clip or
 scroll, because the breadcrumb's folder menu opens above it. `tests/web_status_priority.cjs`
@@ -628,6 +675,7 @@ current one.
 - **Features:** up to four more pieces, each from a different project.
 - **Summary:** counts of new and unread pieces and sections, and a link to the
   week's newsletter when one exists.
+- **Topics & makeup:** above **In this issue**, an interactive D3 view (`web/src/magazine/issue-makeup.tsx`) of the window's topic-by-section hierarchy, unread/read balance, and document forms; selecting a topic tile or form bar lists up to ten matching unread-first pieces and opens any selection in the reader.
 - **In this issue:** the rest of the window grouped by section, unread first; read
   pieces are dimmed. Six pieces per group show, and the rest expand. When there are
   more than six sections, one-piece sections share an **Elsewhere** group.
@@ -651,8 +699,8 @@ Elsewhere aggregate. Section pages filter title/author/path metadata and paginat
 browser Back returns to the section route. Inbox completion refreshes its article
 inventory while preserving the active filter, page and input focus.
 
-**Layout by column width.** The issue is a React island (`web/src/magazine/magazine.tsx`,
-drawing the model from `issueModel` in `web_ui/magazine.mjs`) built from shadcn Card,
+**Layout by column width.** The issue is a React island (`web/src/magazine/magazine.tsx` and `web/src/magazine/issue-makeup.tsx`,
+drawing the model from `issueModel` and `issueMakeup` in `web_ui/magazine.mjs`) built from shadcn Card,
 Item, Badge, Separator, Popover, Collapsible and Empty, with Tailwind container queries
 on the issue's own column: the File Explorer narrows it at any window width, and every
 layout below follows the column, not the window. With nothing docked the column is the
@@ -789,6 +837,11 @@ It is decoration (`data-reader-decoration`): find, selection and annotations ign
 Pieces without art show nothing special. The RW-20 shape (the passages projected
 through meaning-space) is no longer cover art; it remains as a data view, `:shape`
 ([Article shapes](#article-shapes-data-view)).
+
+The magazine's **Make cover art** button shows **Making art…** while a commission
+is pending. If the request is refused, its reason appears in a toast and the same
+button becomes usable again, so the reader can retry without reloading the issue.
+An accepted commission keeps the button disabled while pending.
 
 **The Artist's note.** **Artist's note** under the art opens the brief, its title, and
 a provenance line: *Made by <voice or local model> (<model>) · for this edition |
@@ -1184,7 +1237,7 @@ Each section is its own hash route:
 | `#admin` | Overview: attention needed, active work, the inbox and index health |
 | `#admin/jobs`, `#admin/jobs/<uuid>` | Coding jobs from article prompts, and one job's trace and archive |
 | `#admin/logs`, `#admin/logs/<kind>/<date>/<run-id>` | The LLM log archive, and one archived run |
-| `#admin/repositories` | Which checkouts article prompts may run in |
+| `#admin/repositories` | Repository environments and execution policies |
 | `#admin/voices` | The agent command lines chat voices and the librarian run (the *Agents and models* card) |
 | `#admin/models` | The local model: provider, server, queue, outputs and task settings |
 | `#admin/inbox` | Arrivals, receipts, claims and **You got mail** |
@@ -1369,7 +1422,18 @@ and empty folders. Each row shows:
 - receipt integrity: **Receipt intact** when every recorded file matches its size and
   SHA-256, **Changed since delivery** otherwise, or **No receipt** / **Unreadable receipt**
   (over 256 KiB, not JSON, or not a Reader receipt);
-- the file count, total size and when it arrived (`received_at`, else the newest file time).
+- the file count, total size and when it arrived (`received_at`, else the newest file time);
+- eligibility for the next run, `eligibility: {state, reason}`: `eligible`, `waits`
+  (an Upkeep claim, a retained batch that files first, or local-only with no local
+  model in the order), `blocked` (unreadable receipt, or files changed since
+  delivery) or `held`. These mirror the runner's own admission checks.
+
+`GET /api/inbox` also returns `retained` (a failed or stopped run's batch, which a
+retry resumes, with each entry's source, title, destination and `state`: `moved`,
+`decided`, `deferred`, or `queued` when the frozen queue has not classified it yet), and `pending_work` (`{paths, count}`, the uncommitted changes under `library/`,
+`writings/` and the generated `catalog/`, `indexes/`, `README.md` and `link-repairs/`
+that the next run commits first in their own commit; `null` outside Git). The page
+shows both on a *Before new arrivals* card.
 
 Opening a row previews its document (the receipt's `document`, else the first
 `.md`, `.txt` or `.pdf`) at `#read=inbox/…`. A preview is plain reading: the kicker
@@ -1541,62 +1605,24 @@ per vault, by the one Reader server that holds `.reader/coding-jobs/supervisor.l
    The same request UUID with the same input returns the same run (`duplicate: true`); with different input it is
    a 409 conflict, never an edit or a rerun. A rerun names its `predecessor`, a finished run of the same article and block
    (another is a 409), and reuses its verified issue.
-2. *Preflight.* Registry identity (the checkout's remote and any push URL must be `github.com/owner/name`), the
-   agent executable, the verification command (a bare name such as `python3` is resolved on Reader's `PATH`),
-   the verification guard, free space for the archive and the worktree folder, GitHub login
-   and push access through `gh`, the supplied issue (it must be an issue, not a pull request, in that repository),
-   the base branch on the remote, and that the job's branch exists nowhere. Any refusal ends the run `blocked`.
-3. *Isolate.* Fetch the base, pin its SHA and `git worktree add -b reader/<id>-<run> <root>/reader-<run-id> <sha>`
-   (under the repository's `.git/` git-locks key when git-locks is installed). The user's checkout, its dirty files
-   and its index are untouched; an existing branch or folder is never reused or reset.
-4. *Agent.* The coding CLI runs in the worktree with Reader's fixed argv (Codex: `exec --cd <worktree> --sandbox
-   <mode> --add-dir <git common dir>`; Claude Code: `-p --output-format stream-json --permission-mode <mode>`), the
-   job brief and the prompt on stdin, in its own process group with time, memory, free-space and output limits.
-   It investigates, edits and commits, and ends with a `reader-result` block: `implemented`, `already_fixed`
-   or `blocked`, with a summary, evidence and issue/PR drafts. Reader checks the claim: the branch, a clean
-   tree, ancestry from the pinned base, the commits and changed paths.
-5. *Issue.* The verified supplied issue, or one Reader creates from the confirmed task with a
-   `reader-run:<run-id>` marker and reads back. No article text, vault path or archive goes to GitHub.
-6. *Verify.* The registry's command runs in the worktree, without a shell, under its git-locks keys when configured.
-   A nonzero exit, a moved head or a dirty tree publishes nothing.
-7. *Publish.* A create-only `git push --force-with-lease=refs/heads/<branch>: <remote> <verified sha>:refs/heads/<branch>`
-   (the empty lease refuses a branch that already exists, so nothing is overwritten or fast-forwarded), the remote
-   SHA read back, then a pull request with `Closes #N` and the marker, read back for repository, base, branch, head
-   SHA and issue. Only then is the outcome **PR opened**. Nothing is merged.
+2. *Preflight and isolate.* The default adapter checks the pinned GitHub configuration and approved image, admits the concrete Docker worker, verifies container Git access and the unchanged base, then clones and creates a branch inside the persistent workspace. It runs supported lifecycle commands and probes in-container tools/sign-in before the agent.
+3. *Agent and verification.* Both execute inside the same devcontainer. The inherited checks still enforce the assigned branch, committed/clean changes, base ancestry, verification exit status and unchanged head. Host tools and verification locks are not imported.
+4. *Publication and recovery.* Reader retains issue/PR linkage, create-only push and remote readback. Cancellation stops the client and container. Restart recovery fences the saved lease, proves worker ownership, stops it and retains the volume; uncertainty becomes needs reconciliation.
 
-Outcomes are `pr_opened`, `already_fixed`, `blocked`, `failed`, `cancelled`, `interrupted` and
-`needs_reconciliation`; phases (`queued`, `preflight`, `worktree`, `agent`, `issue`, `verify`, `push`,
-`pull_request`) are separate. A create request without a readable answer is reconciled by the marker (issues) or
-the branch (pull requests), never repeated; when GitHub cannot settle it the run ends `needs_reconciliation`. A
-remote branch that already exists at another commit (an agent that pushed by itself) is reconciled the same way.
-**Stop** kills the owned process group; completed pushes and created issues stay recorded. Worktrees and branches
-are kept after every outcome. A restart never relaunches an agent: unfinished runs are reconciled (a process group
-the previous server left running is stopped when its recorded start time matches), pending creations are looked up,
-and the run ends `interrupted`, `pr_opened` or `needs_reconciliation`; until an owner reconciles it, every view
-already shows an unowned run as interrupted.
+The [Jobs reference](topics/jobs.md) and [Repositories reference](topics/repositories.md) define current registry fields, configuration discovery/approval, execution and the remaining setup/readiness limitations. The Repositories Admin form discovers and previews pinned GitHub configurations, asks for explicit inference consent after a missing inventory, and records the approved container policy. Tools and independent sign-in use the local terminal setup command; new host-checkout registration is refused.
 
-**Executor boundary.** A worktree isolates Git changes, not the filesystem, build caches or credentials. The
-agent runs with the user's environment and the registry's permission mode; a CLI that keeps GitHub credentials
-could publish by itself, so "do not push or open issues" in the brief is a cooperative rule, and the workflow
-reconciles the remote before publishing instead of assuming it is untouched. The repository's own guarded
-workflow and the configured verification command remain the resource and quality policy.
+Outcomes (`pr_opened`, `already_fixed`, `blocked`, `failed`, `cancelled`, `interrupted`, `needs_reconciliation`) are separate from phases (`queued`, `preflight`, `worktree`, `agent`, `issue`, `verify`, `push`, `pull_request`). A create request without a readable answer is reconciled by issue marker or PR branch, never blindly repeated. Stop answers `stopped: true` for a queued run, which ends `cancelled` at once; `stopping: true` for an active run; and `stopped: false, stopping: false` otherwise. Stop kills the agent's process group. A push or GitHub create already in flight completes and is recorded, and a pull request can still open. A Stop acknowledged before an issue, push or pull request request is sent clears that pending intent from the run record. A Reader shutdown is not a Stop: a run active when Reader closes ends `interrupted` with *Reader stopped before this job finished; it was not restarted.*, unless the user pressed Stop first. A failed admission never enqueues a job. When the run record or request receipt fails to save before the receipt is installed, the record is discarded. When the receipt was installed but its durability cannot be confirmed, Reader keeps the record, which the receipt points at, and saves it `failed`; if that save also fails, the file on disk can still say `queued`, although no job was enqueued, and restart recovery finishes it without running an agent. Finishing a run never raises: a final record over the 1 MiB record limit is saved with its longest text fields cut to 16,000 characters and named in `truncated`, and a record that still cannot be written stays in memory and is retried. An unexpected error in one job finishes that job `failed`; the queue worker goes on to the next job. Stop terminates the client and owned container while retaining the workspace volume and completed remote effects. Before a container job pushes, Reader requires `origin` to be `https://github.com/<repo>.git` and refuses any `insteadOf` or `pushInsteadOf` rule matching that URL in a Git config file the agent can write (local, worktree, global or system); rules from the approved environment (`GIT_CONFIG_COUNT` in `containerEnv`) are kept. A refused rewrite stops the job `failed` with nothing pushed. Restart recovery checks the saved lease and per-run worker identity, stops it, and reconciles publication without relaunching an agent. Recovery runs on its own thread when Reader starts, so a slow GitHub read-back never delays the server; coding-job actions wait for it. Each run is recovered on its own: a record recovery cannot handle ends `needs_reconciliation` with the reason, and the other runs are still recovered. A recovered run's message notes a verified branch that was pushed before Reader stopped without a pull request, and its sealed `meta.json` records the same fields as a normally finished run (outcome, message, phase, git, issue, pull request, push, tools, verification, existing pull request). A runtime store that cannot be written stops recovery, and the next coding-job action retries it. A host agent's process group is stopped only when its record names this boot of this machine (a boot identity, not the hostname, which macOS changes with the network; records without one fall back to the hostname) and the group is still the recorded one: its leader runs with the recorded start time, or the leader has exited and every running member started at or after that time. A leader pid that another program reused is never signalled. When the run archive was already sealed but the finished record was never saved (a crash between the two), recovery first stops a process group the previous server left running, then adopts the sealed outcome, message and verified pull request instead of stamping `interrupted`. A sealed message over the record limit is cut and named in `truncated`. A `meta.json` that is a symlink (never followed) or not a JSON object is not a sealed outcome: the run ends `interrupted` with an `archive_error`; a pending issue or pull request intent in that record is then settled like any finished run's, so the record can still advance to `pr_opened` while the sealed archive keeps its original outcome. Unproven cleanup remains needs reconciliation.
 
-**Repository registry.** `<vault>/.reader/repositories.json` (schema 1) maps `owner/name` to `checkout`,
-`remote`, `base`, `worktree_root` (outside the checkout and the vault), `agents` (`codex`, `claude`), optional
-`executables` and `agent_modes` (Codex `workspace-write` or `danger-full-access`; Claude Code `acceptEdits` or
-`bypassPermissions`), `agent_timeout_seconds` and `verify` (`argv`, `timeout_seconds`, optional `lock` with a
-git-locks `store` and `keys`). A configured lock without git-locks installed blocks the job rather than running
-the check unguarded. `GET /api/repositories?check=1` shows the registry with Git identity problems and host folders
-as `~/…`; `POST /api/repositories` registers (after the identity check), removes or checks, from this Mac only.
-No credential is stored: GitHub access is the `gh` login.
+**Executor boundary.** Development commands execute through the default [container adapter](container-runtime.md), with a persistent Docker workspace, independent container credentials and a concrete worker lease. Legacy checkout registrations remain recovery data. The credential-bearing agent’s instruction not to publish remains cooperative, backed by server-side reconciliation of effects.
+
+**Repository registry.** The vault’s schema-1 registry accepts pinned `environment.kind = devcontainer` entries. New entries need an approved configuration/revision/image, workstation lock store, agent policy and in-container verification argv, without checkout or worktree folders. Default views do not probe host Git or discover host agents. See the [Repositories reference](topics/repositories.md) for the current field contract and remaining setup/readiness limitations.
 
 **Trace and archive.** Every run is archived under `logs/llm/coding-job/YYYY/MM/DD/<run-id>/` and kept forever:
 `meta.json`, `request.json`, `prompt.txt`, `system.txt`, `stdout.jsonl`, `stderr.log`, `events.jsonl`,
 `verify.log`, `git.log`, `last-message.md` and `result.json`, streamed as `.partial` and gzipped with sizes and
 SHA-256 by `RunLog.finish()`, including failed, cancelled and interrupted runs. `meta.json` pins the source SHA,
 block ID, prompt SHAs, repository, base and head SHAs, branch and worktree, issue and pull request, tool versions
-and the outcome. All output a run produces counts against a 64 MiB budget; a full budget or a failed archive write
-stops the process group and fails the run before any publication. `events.jsonl` holds the normalized events,
+and the outcome. Agent, verification and Git output plus events share a 64 MiB archive budget; transient control probes have their own bounded capture. A full budget or failed archive write stops owned work. Reader records each GitHub result before the event that reports it. When the write fails after a saved intent (a pending issue, a sent but unverified push, or a pending pull request), the run ends `needs_reconciliation` and keeps that intent; otherwise it ends `failed`. Restart recovery also visits finished runs that still hold a pending issue or pull request: it records an issue found by its marker, and a pull request that reads back as the job's changes the outcome to `pr_opened`. The sealed archive is not rewritten: it stays the record of what was known when it sealed, so after recovery the run record can show `pr_opened` while its sealed archive still says `needs_reconciliation`. A rerun of a run that still holds a pending issue first searches for that issue's marker: it reuses the one issue found, and refuses to start when none or several are found, so it never creates a second issue. Completed remote effects remain recorded and may require reconciliation. `events.jsonl` holds the normalized events,
 each with the run ID, a sequence number and a timestamp: phases, Reader's own steps (Git, checks, publication),
 the agent's recognized CLI events, changed files, commits, GitHub results and the outcome. Unrecognized CLI output
 stays in the raw logs only. The trace reuses the activity reducer and `ActivityTranscript` with job labels: phases
@@ -2216,8 +2242,10 @@ external link shows only its host, and a link that does not resolve says *Not in
 library* with the reason. No preview opens while text is selected, during a page turn,
 or for links in Read next, Linked from, margin threads or the side panel. At phone
 width (640 px or less) the popover is a bottom sheet inside 16 px gutters. Previews are
-cached per page load for up to 200 links. The excerpt is escaped plain text: Markdown
-and HTML are stripped on the server and never rendered.
+cached per page load for up to 200 links. Successful previews and genuine HTTP 404
+answers stay cached. A busy-server or network failure shows its reason once; the next
+hover, focus or K retries without reloading the page. The excerpt is escaped plain
+text: Markdown and HTML are stripped on the server and never rendered.
 
 **Linked from.** After the article and before Read next, a `data-reader-decoration`
 section lists the documents that link here, most links first: the title, the number of
@@ -4001,7 +4029,18 @@ is a UTC offset in minutes, ±840, for clients that want server grouping; the we
 regroups by the local day of each `opened_at`) are read-only views as well.
 The browser explicitly POSTs `/api/seen` after display. POST `/api/annotations`
 uses the existing annotation dispatch contract; POST `/api/bookmark` verifies the
-current source digest before persisting a position. POST `/api/maintenance`
+current source digest before persisting a position.
+
+Annotation and chat dispatchers, and quiz result dispatch, reject missing
+required fields before calling store methods. These routes also refuse
+unexpected fields. Rejections use HTTP 400 and an `{"error": message}` body.
+Field guidance uses the supported field names, without
+Python method names or arbitrary request-key text. Optional fields retain their
+documented defaults; chat and quiz participant selection remains separate from
+the operation's fields. This applies to field-set errors; document, ownership and
+value checks retain their own messages.
+
+POST `/api/maintenance`
 accepts exactly `{"action": "start", "kind": …}` with a kind of `check`, `search`,
 `search-keyword`, `browse`, `catalog` or `links`. POST `/api/local-model` accepts
 `{"action": …}` with `server-start`, `server-stop`, `load {model}`, `unload {model}`,
@@ -4060,7 +4099,8 @@ Every request, static assets included, is identified before routing
 `Tailscale-*` identity header) is *local*: its Host must be exactly
 `127.0.0.1:port` or `localhost:port`, and any Origin `http://127.0.0.1:port` or
 `http://localhost:port`. Any request carrying a proxy header is *proxied*, and is
-refused unless the web config sets `trusted_proxy` to `tailscale`, the Host and
+refused unless the web config sets `trusted_proxy` to `reverse` (see *Behind a reverse proxy at a
+prefix*) or to `tailscale`, the Host and
 `X-Forwarded-Host` agree on a name in `allowed_hosts`, there is no
 `Tailscale-Funnel-Request`, `Tailscale-User-Login` (RFC 2047-decoded, compared
 case-insensitively) is in `allowed_logins`, and any Origin is in `allowed_origins`.

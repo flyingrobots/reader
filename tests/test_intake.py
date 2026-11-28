@@ -32,7 +32,7 @@ def vault(tmp_path, monkeypatch):
 
 def decision(entry, **overrides):
     return dict(source=entry['source'], snapshot_sha256=entry['snapshot_sha256'], disposition='file',
-                collection='reports', slug='example', title='An example', author='',
+                collection='reports', slug='example', title='An example', author='', project='',
                 summary='A source description based on the supplied excerpt.', reason='', **overrides)
 
 
@@ -84,6 +84,19 @@ def test_source_whitespace_is_preserved_without_blocking_commit(vault):
     plan = plan_for(vault)
     assert intake.apply_plan(vault, vault / '.reader/inbox-runner', plan)['commit']
     assert (vault / plan['entries'][0]['destination'] / 'originals/report.md').read_text() == data
+
+
+def test_a_reading_copy_keeps_its_source_whitespace_without_blocking_commit(vault, monkeypatch):
+    # wide-md keeps a source's trailing blank line; a derived copy must not fail the whitespace gate for Reader's own notes.
+    def reading_copy(root, relative, writer):
+        copy = relative.removesuffix('.md') + '.reading.md'
+        writer(copy, intake.markdown(copy, 'A reading copy', 'A fenced example:\n\n```\nconsole.log\n```\n\n'))
+        return {'reading_copy': copy}
+    monkeypatch.setattr('reader_mcp.reading.reading_copy', reading_copy)
+    (vault / 'inbox/report.md').write_text('A fenced example:\n\n```\nconsole.log\n```\n\n')
+    plan = plan_for(vault)
+    assert intake.apply_plan(vault, vault / '.reader/inbox-runner', plan)['commit']
+    assert (vault / plan['entries'][0]['destination'] / 'originals/report.reading.md').read_bytes().endswith(b'```\n\n')
 
 
 def test_large_owned_path_set_does_not_depend_on_os_argument_capacity(vault, monkeypatch):
@@ -551,18 +564,60 @@ def test_oversized_provenance_is_partitioned_without_dropping_metadata(vault, mo
     monkeypatch.setattr(intake, 'model_call', model)
     assert intake.classify(vault, vault / '.reader/inbox-runner', entry, 'fixture') == decision(entry)
     metadata = json.loads(''.join(c['metadata_fragment'] for c in calls if 'metadata_fragment' in c))
-    assert metadata == {k: context[k] for k in ('provenance', 'existing_collections')}
+    assert metadata == {k: context[k] for k in ('provenance', 'existing_collections', 'existing_projects')}
     assert [r for c in calls for r in c.get('files', [])] == entry['files']
     assert 'observations' in calls[-1]
 
 
-def test_uncataloged_existing_source_refuses_before_moving_arrivals(vault):
-    (vault / 'library/existing.md').write_text('An older source without catalog metadata')
+def test_uncommitted_library_work_is_committed_on_its_own_before_the_batch(vault):
+    (vault / 'library/essays').mkdir()
+    essay = vault / 'library/essays/essay.md'
+    essay.write_text('An essay another voice has not committed yet\n')
+    (vault / 'writings').mkdir()
+    (vault / 'writings/voice.md').write_text('- [Essay](../library/essays/essay.md)\n')
+    (vault / 'annotations').mkdir()
+    (vault / 'annotations/app-state.json').write_text('{}')
     (vault / 'inbox/report.md').write_text('An arrival')
     plan = plan_for(vault)
-    with pytest.raises(ValueError, match='Existing library requires catalog migration'):
-        intake.apply_plan(vault, vault / '.reader/inbox-runner', plan)
+    result = intake.apply_plan(vault, vault / '.reader/inbox-runner', plan)
+    swept = result['swept']
+    assert swept['paths'] == ['library/essays/essay.md', 'writings/voice.md']
+    assert intake.run_git(vault, 'show', '--format=', '--name-only', swept['commit']).split() == swept['paths']
+    assert intake.run_git(vault, 'rev-parse', result['commit'] + '^') == swept['commit']
+    batch = intake.run_git(vault, 'show', '--format=', '--name-only', result['commit']).split()
+    # The swept essay is cataloged by sidecar with the batch; its own bytes are never rewritten.
+    assert 'catalog/metadata/essays/essay.md.md' in batch and 'library/essays/essay.md' not in batch
+    assert essay.read_text() == 'An essay another voice has not committed yet\n'
+    assert intake.run_git(vault, 'status', '--porcelain', '--', 'annotations') == '?? annotations/'
+    assert intake.run_git(vault, 'status', '--porcelain', '--', 'library', 'writings', 'catalog') == ''
+
+
+def test_a_refreshed_generated_output_is_committed_as_it_was_then_regenerated(vault):
+    (vault / 'README.md').write_text('# Synthetic vault\n\nA count another refresh wrote.\n')
+    (vault / 'inbox/report.md').write_text('An arrival')
+    result = intake.apply_plan(vault, vault / '.reader/inbox-runner', plan_for(vault))
+    assert result['swept']['paths'] == ['README.md']
+    assert intake.run_git(vault, 'show', result['swept']['commit'] + ':README.md').endswith('A count another refresh wrote.')
+    assert intake.run_git(vault, 'status', '--porcelain', '--', 'README.md') == ''
+
+
+def test_a_clean_library_sweeps_nothing(vault):
+    (vault / 'inbox/report.md').write_text('An arrival')
+    result = intake.apply_plan(vault, vault / '.reader/inbox-runner', plan_for(vault))
+    assert 'swept' not in result
+    assert intake.run_git(vault, 'rev-list', '--count', 'HEAD') == '2'
+
+
+def test_a_hook_refusing_the_sweep_leaves_the_arrival_and_the_work_in_place(vault):
+    (vault / 'library/draft.md').write_text('An uncommitted draft\n')
+    hook = vault / '.git/hooks/pre-commit'
+    hook.write_text('#!/bin/sh\necho draft refused >&2\nexit 1\n')
+    hook.chmod(0o755)
+    (vault / 'inbox/report.md').write_text('An arrival')
+    with pytest.raises(ValueError, match='draft refused'):
+        intake.apply_plan(vault, vault / '.reader/inbox-runner', plan_for(vault))
     assert (vault / 'inbox/report.md').read_text() == 'An arrival'
+    assert (vault / 'library/draft.md').read_text() == 'An uncommitted draft\n'
     assert not (vault / 'library/reports').exists()
 
 
@@ -650,3 +705,109 @@ def test_a_model_step_checkpoint_keeps_the_last_arrival_counts(vault):
     intake.progress(runtime, 'editorial')
     checkpoint = json.loads((runtime / 'progress.json').read_text())
     assert (checkpoint['phase'], checkpoint['done'], checkpoint['total']) == ('editorial', 2, 5)
+
+
+def test_apply_plan_uses_opening_byline_fallback_and_ignores_unknown_placeholders(vault):
+    from reader_mcp.browse import Browse
+    from reader_mcp.metadata import source_frontmatter
+
+    receipt = Store(vault).ingest(Submission(
+        request_id=uuid4(), title='Byline report', filename='report.md',
+        markdown='Written by Ada Lovelace\n\nFirst body paragraph.\n',
+    ))
+    entry = intake.snapshot(vault, receipt['bundle_path'])
+    entry['decision'] = {**decision(entry), 'slug': 'byline-report', 'title': 'Byline report', 'author': 'Unknown'}
+    entry['destination'] = intake.destination(entry)
+
+    prose = Store(vault).ingest(Submission(
+        request_id=uuid4(), title='Prose report', filename='prose.md',
+        markdown='# Prose report\n\nBy inspection all hashes match.\n',
+    ))
+    entry2 = intake.snapshot(vault, prose['bundle_path'])
+    entry2['decision'] = {**decision(entry2), 'slug': 'prose-report', 'title': 'Prose report', 'author': ''}
+    entry2['destination'] = intake.destination(entry2)
+
+    placeholder_fm = Store(vault).ingest(Submission(
+        request_id=uuid4(), title='Placeholder source_author', filename='fm.md',
+        markdown='---\nsource_author: Unknown\nauthor: Grace Hopper\n---\n\nBody.\n',
+    ))
+    entry3 = intake.snapshot(vault, placeholder_fm['bundle_path'])
+    entry3['decision'] = {**decision(entry3), 'slug': 'placeholder-fm', 'title': 'Placeholder source_author', 'author': ''}
+    entry3['destination'] = intake.destination(entry3)
+
+    role_byline = Store(vault).ingest(Submission(
+        request_id=uuid4(), title='Role byline', filename='role.md',
+        markdown='Written by Reader intake\n\nBody.\n',
+    ))
+    entry4 = intake.snapshot(vault, role_byline['bundle_path'])
+    entry4['decision'] = {**decision(entry4), 'slug': 'role-byline', 'title': 'Role byline', 'author': ''}
+    entry4['destination'] = intake.destination(entry4)
+
+    plan = {'schema_version': 1, 'batch_id': str(uuid4()), 'created_at': intake.stamp(), 'entries': [entry, entry2, entry3, entry4]}
+    save(vault / '.reader/inbox-runner', plan)
+    intake.apply_plan(vault, vault / '.reader/inbox-runner', plan)
+
+    first_meta, _ = source_frontmatter((vault / entry['destination'] / 'index.md').read_bytes())
+    second_meta, _ = source_frontmatter((vault / entry2['destination'] / 'index.md').read_bytes())
+    third_meta, _ = source_frontmatter((vault / entry3['destination'] / 'index.md').read_bytes())
+    fourth_meta, _ = source_frontmatter((vault / entry4['destination'] / 'index.md').read_bytes())
+    assert first_meta['author'] == 'Ada Lovelace'
+    assert second_meta['author'] is None
+    assert third_meta['author'] == 'Grace Hopper'
+    assert fourth_meta['author'] is None
+
+    works = {w['title']: w['authors'] for w in Browse(vault).inventory({})}
+    assert works == {
+        'Byline report': ['Ada Lovelace'],
+        'Prose report': ['Unspecified author'],
+        'Placeholder source_author': ['Grace Hopper'],
+        'Role byline': ['Unspecified author'],
+    }
+
+
+def test_intake_context_reads_projects_and_curates_project_metadata(vault):
+    from reader_mcp.browse import Browse
+    from reader_mcp.metadata import source_frontmatter
+
+    (vault / 'indexes').mkdir()
+    (vault / 'indexes/settings.json').write_text(json.dumps({
+        'projects': [{'name': 'Taskalisk', 'terms': ['taskalisk']}, {'name': 'Luma', 'terms': ['luma']}],
+        'project_aliases': {'flyingrobots/taskalisk': 'Taskalisk'},
+    }))
+    intake.run_git(vault, 'add', 'indexes/settings.json')
+    intake.run_git(vault, 'commit', '-qm', 'Configure project settings')
+    receipt = Store(vault).ingest(Submission(
+        request_id=uuid4(), title='Taskalisk DAG report', filename='dag.md',
+        markdown='Report text.', provenance={'author': 'Ada', 'project': 'flyingrobots/taskalisk'},
+    ))
+    entry = intake.snapshot(vault, receipt['bundle_path'])
+    assert intake.model_context(vault, entry)['existing_projects'] == ['Luma', 'Taskalisk']
+    entry['decision'] = {**decision(entry), 'slug': 'taskalisk-dag', 'title': 'Taskalisk DAG report',
+                         'author': 'Ada', 'project': 'Taskalisk'}
+    entry['destination'] = intake.destination(entry)
+
+    raw_provenance = Store(vault).ingest(Submission(
+        request_id=uuid4(), title='Provenance project fallback', filename='raw.md',
+        markdown='Body text.', provenance={'author': 'Bo', 'project': 'Luma'},
+    ))
+    entry2 = intake.snapshot(vault, raw_provenance['bundle_path'])
+    entry2['decision'] = {**decision(entry2), 'slug': 'prov-fallback', 'title': 'Provenance project fallback',
+                          'author': 'Bo', 'project': 'Unknown'}
+    entry2['destination'] = intake.destination(entry2)
+
+    plan = {'schema_version': 1, 'batch_id': str(uuid4()), 'created_at': intake.stamp(), 'entries': [entry, entry2]}
+    save(vault / '.reader/inbox-runner', plan)
+    intake.apply_plan(vault, vault / '.reader/inbox-runner', plan)
+
+    first_meta, _ = source_frontmatter((vault / entry['destination'] / 'index.md').read_bytes())
+    second_meta, _ = source_frontmatter((vault / entry2['destination'] / 'index.md').read_bytes())
+    assert first_meta['project'] == 'Taskalisk'
+    assert second_meta['project'] == 'Luma'
+    works = {w['title']: w['projects'] for w in Browse(vault).inventory({})}
+    assert works == {'Taskalisk DAG report': ['Taskalisk'], 'Provenance project fallback': ['Luma']}
+
+
+def test_the_report_names_the_pending_work_intake_committed():
+    text = intake.report({'filed': [], 'deferred': [], 'warnings': [], 'commits': ['b' * 40],
+                          'swept': [{'commit': 'a' * 40, 'paths': ['library/essays/essay.md']}]})
+    assert '## Committed pending library work' in text and 'a' * 40 in text and 'essay\\.md' in text

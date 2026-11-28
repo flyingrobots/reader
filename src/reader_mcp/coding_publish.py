@@ -13,6 +13,13 @@ from .coding_workflow import PUSH_TIMEOUT, TAIL, Stop, Workflow
 from .github import GitHubError, Uncertain
 
 PULL = re.compile(r'https://github\.com/([^/]+/[^/]+)/pull/(\d+)')
+# GitHub's closing keywords followed by `#N` or `owner/repo#N`; merging a body with one closes that issue.
+CLOSING = re.compile(r'(?i)\b(close[sd]?|fix(?:e[sd])?|resolve[sd]?)(\s*:?\s*)((?:[\w.-]+/[\w.-]+)?#\d+)\b')
+
+
+def neutralise(text):
+    """The agent's text with each closing reference put in a code span, which GitHub does not link or close."""
+    return CLOSING.sub(lambda m: f'{m[1]}{m[2]}`{m[3]}`', text)
 
 
 def ours(pull, repo, base, branch, head):
@@ -23,8 +30,8 @@ def ours(pull, repo, base, branch, head):
 
 
 def closes(body, issue, run_id):
-    """The body Reader wrote: the exact 'Closes #<issue>' line (not '#2770' for 277) and the run's marker."""
-    return bool(issue) and bool(re.search(rf'(?m)^Closes #{issue}\r?$', body or '')) and f'reader-run:{run_id}' in (body or '')
+    """The body Reader wrote: the exact 'Closes #<issue>' line (not '#2770' for 277), no other closing reference and the run's marker."""
+    return bool(issue) and {m[3] for m in CLOSING.finditer(body or '')} == {f'#{issue}'} and bool(re.search(rf'(?m)^Closes #{issue}\r?$', body or '')) and f'reader-run:{run_id}' in (body or '')
 
 
 class Job(Workflow):
@@ -84,7 +91,7 @@ class Job(Workflow):
         self.check_cancel()
         self.run['issue_pending'] = {'marker': marker}
         self.jobs.store.save(self.run)
-        self.check_cancel()  # A Stop acknowledged while the intent was saved creates no issue.
+        self.unsent('issue_pending')  # A Stop acknowledged while the intent was saved creates no issue and clears the intent.
         step = self.step(f'Create an issue in {self.repo}')
         try:
             issue = self.github.create_issue(self.repo, title, body)
@@ -143,8 +150,8 @@ class Job(Workflow):
                                             'verify.log', None, on_line)
         self.run['verification'].update(exit_code=code, seconds=round(time.monotonic() - started, 1))
         self.step(title, 'completed' if not state and code == 0 else 'failed', tail['text'], code, step)
-        if state == 'cancelled':
-            raise Stop('cancelled', error)
+        if state in ('cancelled', 'interrupted'):
+            raise Stop(state, error)
         if state:
             raise Stop('failed', 'Verification stopped: ' + error)
         if code:
@@ -201,7 +208,7 @@ class Job(Workflow):
             created = ours[0]
         else:
             title = self.private(result['pr_title'] or self.run['source']['title'])[:200]
-            body = (self.private(result['pr_body'] or result['summary'])[:32000] +
+            body = (neutralise(self.private(result['pr_body'] or result['summary'])[:32000]) +
                     f'\n\nCloses #{issue}\n\n---\nOpened by Reader for a coding job; verified with the repository’s configured check before publishing.\n<!-- {self.marker()} -->\n')
             self.check_cancel()  # A Stop while the listing above was read opens no pull request.
             self.run['pr_pending'] = {'branch': branch}
@@ -223,6 +230,9 @@ class Job(Workflow):
             except GitHubError as exc:
                 self.step(f'Open a pull request for {branch}', 'failed', str(exc), 1, step)
                 raise Stop('failed', f'GitHub refused the pull request: {exc}')
+            # Record the created pull request before the event, whose archive write can fail.
+            self.run['pr_pending'] = {'branch': branch, 'number': created.get('number')}
+            self.jobs.store.save(self.run)
             self.step(f'Open a pull request for {branch}', 'completed', created.get('url') or '', 0, step)
         try:
             pr = self.github.pull_request(self.repo, created['number'])

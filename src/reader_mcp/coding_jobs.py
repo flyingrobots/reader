@@ -1,5 +1,6 @@
 """Article prompts that become coding jobs (RW-44): admission, the job runner, recovery and views.
 
+The default development adapter is a managed devcontainer; legacy host registrations are refused.
 This is a repository-job runner, separate from the chat runner (whose working directory and change
 detector belong to the vault). One Reader server per vault owns coding jobs (`.reader/coding-jobs/
 supervisor.lock`, the chat supervisor's lock); it runs one job at a time from a FIFO queue. Others serve
@@ -30,13 +31,15 @@ import traceback
 import uuid
 
 from . import coding_agents, llm_logs, prompt_blocks
-from .coding_publish import Job, closes, ours
-from .coding_store import CaptureFailed, Capture, Live, Store, archived_events, stamp, valid_id
-from .coding_workflow import Stop, process_started
+from .coding_publish import closes, ours
+from .coding_container import ContainerJob
+from .coding_store import InstalledRecordError, CaptureFailed, Capture, Live, Store, archived_events, stamp, valid_id
+from .coding_workflow import Stop
 from .display import shown
 from .github import GhCli, GitHubError
-from .repositories import AGENTS, Registry, RegistryError
+from .repositories import AGENTS, Registry, RegistryError, LegacyRepository
 from .resources import has_capacity
+from . import process_table
 from .voice_runner import Supervisor, kill_group
 
 OUTCOMES = ('pr_opened', 'already_fixed', 'blocked', 'failed', 'cancelled', 'interrupted', 'needs_reconciliation')
@@ -44,7 +47,19 @@ PHASES = ('queued', 'preflight', 'worktree', 'agent', 'issue', 'verify', 'push',
 ARTIFACTS = ('meta.json', 'request.json', 'prompt.txt', 'system.txt', 'stdout.jsonl', 'stderr.log', 'events.jsonl',
              'verify.log', 'git.log', 'last-message.md', 'result.json')
 MAX_ARTIFACT = 1024**2
+# The run fields a sealed archive's meta.json records, by finish() and by recovery alike (#181).
+ARCHIVED = ('phase', 'git', 'issue', 'pr', 'push', 'tools', 'verification', 'existing_pr')
+TRUNCATED = 16000  # Characters kept of a text field cut so that an oversized finished record can still be saved.
 OWNED = 'Another Reader server owns coding jobs for this vault'
+
+
+def truncate(run, keys):
+    """Cut each named text field longer than TRUNCATED characters and name it in `truncated`."""
+    cut = [k for k in keys if isinstance(run.get(k), str) and len(run[k]) > TRUNCATED]
+    for key in cut:
+        run[key] = run[key][:TRUNCATED] + ' [truncated]'
+    if cut:
+        run['truncated'] = sorted(set(run.get('truncated') or []) | set(cut))
 
 
 class JobsOwned(Exception):
@@ -70,6 +85,7 @@ class Runner:
         self.articles = articles  # path -> (text, sha256) of a current library document
         self.environ = environ
         self.github = github or GhCli(environ=environ)
+        self.job_factory = ContainerJob
         self.git = shutil.which('git') or 'git'
         self._git_locks = git_locks
         self.limits = limits
@@ -118,9 +134,16 @@ class Runner:
         return self.supervisor.fd is not None
 
     def start(self):
-        """At server start: take ownership and reconcile leftovers when this vault has registered repositories."""
+        """At server start: take ownership and reconcile leftovers when this vault has registered repositories. Recovery
+        can wait on GitHub, so it runs on its own thread; coding-job actions wait for it on the ownership lock (#181)."""
         if self.registry.configured():
+            threading.Thread(target=self.own_quietly, name='reader-coding-recovery', daemon=True).start()
+
+    def own_quietly(self):
+        try:
             self.own()
+        except Exception:
+            pass  # own() released ownership; the next coding-job action tries again and reports the error.
 
     def close(self):
         self.closed = True
@@ -173,9 +196,14 @@ class Runner:
             block = prompt_blocks.find(text, request.get('block_id'))
             if not block:
                 raise JobConflict('The article has no valid prompt block with that ID.', 'missing-block')
-            entry = self.registry.entry(block['repo'])
+            try:
+                entry = self.registry.entry(block['repo'], require_container=self.job_factory is ContainerJob)
+            except LegacyRepository as exc:
+                raise JobConflict(str(exc) + ' Host checkouts are no longer executed.', 'container-required') from exc
             if not entry:
                 raise JobConflict(f'{block["repo"]} is not a registered repository. Set it up in Reader Admin first.', 'unregistered')
+            if self.job_factory is ContainerJob and not entry.get('environment'):
+                raise JobConflict('Reconfigure this repository for a devcontainer in Reader Admin. Host checkouts are no longer executed.', 'container-required')
             if request['agent'] not in entry['agents']:
                 raise JobConflict(f'{request["agent"]} is not an agent {entry["repo"]} allows.', 'agent')
             if not self.capacity(self.root):
@@ -192,6 +220,20 @@ class Runner:
                     raise JobConflict('The run this reruns started from a different prompt block.', 'predecessor')
                 if issue is None and (predecessor.get('issue') or {}).get('number') and source.get('repo') == block['repo']:
                     issue = predecessor['issue']['number']
+                elif issue is None and predecessor.get('issue_pending') and source.get('repo') == block['repo']:
+                    # Settle the predecessor's unconfirmed issue by its marker before this run can create another (#173).
+                    try:
+                        found = [i for i in self.github.find_issues(block['repo'], predecessor['issue_pending']['marker'])
+                                 if not i.get('is_pull_request')]
+                    except GitHubError:
+                        found = []
+                    if len(found) != 1:
+                        raise JobConflict('The run this reruns may have created an issue; search for “' +
+                                          predecessor['issue_pending']['marker'] + '” and reconcile it first.', 'predecessor')
+                    predecessor['issue'] = {'number': found[0]['number'], 'url': found[0]['url'], 'state': found[0]['state'], 'created': True}
+                    predecessor['issue_pending'] = None
+                    self.store.save(predecessor)
+                    issue = found[0]['number']
             run_id = str(uuid.uuid4())
             branch = f'reader/{block["id"][:40]}-{run_id[:8]}'
             run = {'schema_version': 1, 'id': run_id, 'request_id': request['request_id'], 'predecessor': request.get('predecessor'),
@@ -220,13 +262,24 @@ class Runner:
                                                       'admitted_at': run['created_at']}, ensure_ascii=False, indent=1) + '\n')
             capture.write('prompt.txt', prompt)
             capture.event(run_id, 'phase', phase='queued', state='started', detail=f'{entry["repo"]} · {coding_agents.LABELS[request["agent"]]}')
-            self.store.save(run)
             try:
+                # Inside the rollback: a failed run save discards the record and its retry-cache copy.
+                self.store.save(run)
                 self.store.remember(request['request_id'], run_id, print_)
-            except BaseException:
-                # Without its receipt the run is not admitted: no record is left to wait unqueued, and a retry
-                # with the same request ID admits exactly one run. The archive keeps the attempt, sealed as failed.
-                self.store.discard(run_id)
+            except BaseException as exc:
+                # No task is queued until receipt persistence succeeds. Distinguish failure before
+                # installation from uncertain directory durability so no receipt points at a discarded run.
+                if isinstance(exc,InstalledRecordError):
+                    # The installed receipt must keep its target. No work was queued. Try to
+                    # persist a failed result; a crash before that save recovers as interrupted.
+                    run.update(status='finished',outcome='failed',finished_at=stamp(),seq=capture.seq,
+                               message='Admission durability failed after installing its receipt; no task started. Run again with a new request.')
+                    try:self.store.save(run)
+                    except OSError:
+                        # Store retains this failed state in its retry cache; propagate the original
+                        # durability error. Restart recovery never relaunches an unqueued record.
+                        pass
+                else:self.store.discard(run_id)
                 capture.close()
                 try:
                     log.finish('failed', message='Admission failed: the request receipt could not be saved.')
@@ -245,13 +298,17 @@ class Runner:
         if not run:
             raise ValueError('No coding job with that ID')
         with self.lock:
-            if run.get('status') == 'finished':
-                return self.view(run) | {'stopped': False}
+            if run_id not in self.queue and run_id != self.active:
+                # Finished, or a record no worker will run: nothing was stopped.
+                return self.view(run) | {'stopped': False, 'stopping': False}
             self.cancels.add(run_id)
             if run_id in self.queue:
                 self.queue.remove(run_id)
                 self.finish(run, 'cancelled', 'Stopped by you before it started.')
-        return self.view(self.store.load(run_id)) | {'stopped': True}
+                return self.view(self.store.load(run_id)) | {'stopped': True, 'stopping': False}
+        # An active run ends at its next check: a push or GitHub create already in flight completes, and the
+        # final outcome reports it (a pull request can still open), so Stop answers `stopping`, not `stopped`.
+        return self.view(self.store.load(run_id)) | {'stopped': False, 'stopping': True}
 
     # Running ---------------------------------------------------------------------------------------
 
@@ -271,6 +328,10 @@ class Runner:
                     try:
                         if run and run.get('status') == 'queued':
                             self.execute(run)
+                    except Exception as exc:  # One job's failure finishes that job, never the queue worker.
+                        current = self.store.load(run_id) if run else None
+                        if current and current.get('status') != 'finished':
+                            self.finish(current, 'failed', f'Reader stopped this job unexpectedly: {exc}')
                     finally:
                         with self.lock:
                             self.active = None
@@ -284,16 +345,21 @@ class Runner:
         outcome, message = 'failed', 'Reader stopped this job unexpectedly.'
         try:
             self.store.save(run)  # Inside the handler: a failed write finishes the job, never the queue worker.
-            entry = self.registry.entry(run['source']['repo'])
+            entry = self.registry.entry(run['source']['repo'], require_container=self.job_factory is ContainerJob)
             if not entry:
                 raise Stop('blocked', f'{run["source"]["repo"]} is no longer registered.')
-            job = Job(self, run, entry, capture, self.github, lambda: run['id'] in self.cancels or self.closed)
+            job = self.job_factory(self, run, entry, capture, self.github, lambda: run['id'] in self.cancels or self.closed)
             outcome, message = job.execute()
         except Stop as stop:
             outcome, message = stop.outcome, stop.message
         except CaptureFailed as exc:
-            outcome, message = 'failed', str(exc)
-        except RegistryError as exc:
+            # After a saved GitHub intent the effect may exist; keep the intent and ask for reconciliation.
+            push = run.get('push') or {}
+            if run.get('issue_pending') or run.get('pr_pending') or (push.get('sent') and not push.get('verified')):
+                outcome, message = 'needs_reconciliation', f'{exc} A GitHub write may have happened; reconcile it before rerunning.'
+            else:
+                outcome, message = 'failed', str(exc)
+        except (RegistryError, LegacyRepository) as exc:
             outcome, message = 'blocked', str(exc)
         except Exception as exc:
             outcome, message = 'failed', f'Reader error: {exc.__class__.__name__}: {exc}'
@@ -320,18 +386,28 @@ class Runner:
             capture.close()
         if log:
             try:
-                log.finish(outcome, outcome=outcome, message=run['message'], phase=run['phase'], git=run['git'], issue=run['issue'],
-                           pr=run['pr'], push=run['push'], tools=run['tools'], verification=run['verification'], existing_pr=run['existing_pr'])
+                log.finish(outcome, outcome=outcome, message=run['message'], **{key: run.get(key) for key in ARCHIVED})
             except (OSError, ValueError) as exc:
                 run['archive_error'] = f'Sealing the run archive failed: {exc}'
         self.cancels.discard(run['id'])
-        try:
-            self.store.save(run)
-        except OSError as exc:  # The store keeps the finished record in memory and retries; the runner carries on.
-            run['archive_error'] = f'Saving the finished run failed ({exc}); Reader keeps it in memory and retries.'
+        self.save_final(run)
         llm_logs.forget_usage(self.root)
         self.live.release(run['id'])
         threading.Thread(target=self.commit_log, args=(run,), daemon=True).start()
+
+    def save_final(self, run):
+        """Save a finished record without raising: cut an oversized record's longest text fields (named in
+        `truncated`), and keep a record that still cannot be written in memory for the store to retry."""
+        try:
+            try:
+                self.store.save(run)
+            except ValueError:  # Over the store's size limit: shorten the longest top-level text fields, then save.
+                truncate(run, [k for k, v in run.items() if isinstance(v, str)])
+                self.store.save(run)
+        except Exception as exc:  # The store keeps the finished record in memory and retries; the runner carries on.
+            run['archive_error'] = f'Saving the finished run failed ({exc}); Reader keeps it in memory and retries.'
+            with self.store.lock:
+                self.store.unsaved[run['id']] = json.loads(json.dumps(run))
 
     def commit_log(self, run):
         try:
@@ -343,45 +419,136 @@ class Runner:
 
     # Recovery --------------------------------------------------------------------------------------
 
+    def _save_container_recovery(self, run, container):
+        run['container'] = container
+        self.store.save(run)
+
     def recover(self):
-        """Reconcile runs a previous server left unfinished. Never relaunches an agent."""
+        """Reconcile runs a previous server left unfinished. Never relaunches an agent. One record that cannot be
+        recovered ends `needs_reconciliation` with the reason; the others are still recovered (#181)."""
         for run in self.store.runs():
-            if run.get('status') == 'finished':
-                continue
-            notes, outcome = [], 'interrupted'
-            process = run.get('process') or {}
-            if process.get('group') and process.get('host') == self.host and process.get('started') and \
-                    process_started(process['group']) == process['started']:
-                kill_group(process['group'])
-                notes.append('Reader stopped the process the previous server left running.')
-            entry = None
             try:
-                entry = self.registry.entry(run['source']['repo'])
-            except RegistryError:
-                pass
-            outcome, found = self.reconcile(run, entry, notes)
-            message = ('Reader stopped before this job finished; it was not restarted. ' + ' '.join(notes)).strip() if outcome != 'pr_opened' else \
-                ('Reconciled after a restart: pull request #' + str(run['pr']['number']) + ' is open. ' + ' '.join(notes)).strip()
-            run.update(status='finished', outcome=outcome, message=message, finished_at=stamp(), process=None, recovered=True)
-            if run.get('log'):
-                try:
-                    events, _ = archived_events(self.root, run['log'], 0, limit=10**6, max_bytes=64 * 1024**2)
-                    seq = max([e['seq'] for e in events] or [0]) + 1
-                    folder = llm_logs.safe_dir(self.root, run['log'])
-                    if (folder / 'events.jsonl.partial').is_file():
-                        with (folder / 'events.jsonl.partial').open('ab+') as out:
-                            # A server that stopped mid-write leaves a torn last line: end it, or the outcome joins it.
-                            if out.seek(0, 2):
-                                out.seek(-1, 2)
-                                if out.read(1) != b'\n':
-                                    out.write(b'\n')
-                            out.write((json.dumps({'run_id': run['id'], 'seq': seq, 'at': stamp(), 'type': 'outcome', 'outcome': outcome,
-                                                   'message': message, 'phase': run.get('phase'), 'recovered': True}) + '\n').encode())
-                        run['seq'] = seq
-                    llm_logs.seal(self.root, run['log'], outcome, message)
-                except (OSError, ValueError) as exc:
-                    run['archive_error'] = f'Sealing the run archive failed: {exc}'
+                self.recover_run(run)
+            except Exception as exc:
+                if getattr(exc, 'store_write', False):
+                    raise  # The runtime store cannot be written: not this record's fault; own() releases and retries.
+                self.unrecoverable(run, exc)
+
+    def save_recovered(self, run):
+        try:
             self.store.save(run)
+        except OSError as exc:
+            exc.store_write = True
+            raise
+
+    def unrecoverable(self, run, exc):
+        reason = f'{type(exc).__name__}: {exc}'[:1000]
+        run.update(status='finished', outcome='needs_reconciliation', finished_at=run.get('finished_at') or stamp(), process=None,
+                   recovered=True, message=shown('Reader could not recover this job after a restart; check it by hand. ' + reason, self.root))
+        try:
+            self.store.save(run)
+        except Exception:  # The store keeps the record in memory and retries it; recovery goes on.
+            pass
+
+    def recover_run(self, run):
+        notes, outcome = [], 'interrupted'
+        # Before adoption, which clears `process`: a group the previous server left running is stopped first.
+        process = run.get('process') or {}
+        if run.get('status') != 'finished' and not run.get('container') and process.get('group') and process.get('started') and \
+                self.this_machine(process) and process_table.left_group(process['group'], process['started']):
+            kill_group(process['group'])
+            notes.append('Reader stopped the process the previous server left running.')
+        adopted = run.get('status') != 'finished' and self.adopt_sealed(run)
+        finished = run.get('status') == 'finished'
+        # A finished run can still hold a GitHub intent its archive failure left unsettled (#173).
+        pending = finished and (run.get('issue_pending') or run.get('pr_pending'))
+        if finished and not pending and (not run.get('container') or run['container'].get('state') == 'stopped'):
+            if adopted:
+                self.save_recovered(run)
+            return
+        entry = None
+        try:
+            entry = self.registry.entry(run['source']['repo'], require_container=self.job_factory is ContainerJob)
+        except (RegistryError, LegacyRepository):
+            pass
+        container_problem = None
+        container_live = bool(run.get('container')) and run['container'].get('state') != 'stopped'
+        if container_live:
+            try:
+                from .container_recovery import recover as recover_container
+                if (run.get('owner') or {}).get('host') != self.host:
+                    raise RuntimeError('The previous worker belongs to another host')
+                docker, locks = shutil.which('docker', path=(self.environ or {}).get('PATH')), self.git_locks()
+                if not docker or not locks:
+                    raise RuntimeError('Docker and git-locks are required to confirm the previous worker stopped')
+                run['container'] = recover_container(self.root, run['source']['repo'], run['id'], run['container'],
+                                                     docker=docker, lock_tool=locks, persist=lambda value: self._save_container_recovery(run,value))
+                notes.append('Its container was stopped; the persistent workspace volume was retained.')
+            except Exception as exc:
+                container_problem = str(exc)
+                notes.append('Container shutdown requires reconciliation: ' + container_problem)
+        if finished:
+            if pending:
+                # Settle the intent by the same read-back; the sealed archive keeps its evidence.
+                if self.reconcile(run, entry, notes)[0] == 'pr_opened':
+                    run.update(outcome='pr_opened', message=('Reconciled after the run finished: pull request #' +
+                                                             str(run['pr']['number']) + ' is open.'))
+            if container_live:
+                # Keep the sealed outcome and its evidence intact. Cleanup is a later operation.
+                run['cleanup'] = {'at':stamp(), 'state':'needs_reconciliation' if container_problem else 'stopped',
+                                  'message':' '.join(notes)}
+            self.save_recovered(run)
+            return
+        outcome, found = self.reconcile(run, entry, notes)
+        if container_problem:
+            outcome = 'needs_reconciliation'
+        message = ('Reader stopped before this job finished; it was not restarted. ' + ' '.join(notes)).strip() if outcome != 'pr_opened' else \
+            ('Reconciled after a restart: pull request #' + str(run['pr']['number']) + ' is open. ' + ' '.join(notes)).strip()
+        run.update(status='finished', outcome=outcome, message=message, finished_at=stamp(), process=None, recovered=True)
+        if run.get('log'):
+            try:
+                events, _ = archived_events(self.root, run['log'], 0, limit=10**6, max_bytes=64 * 1024**2)
+                seq = max([e['seq'] for e in events] or [0]) + 1
+                folder = llm_logs.safe_dir(self.root, run['log'])
+                if (folder / 'events.jsonl.partial').is_file():
+                    with (folder / 'events.jsonl.partial').open('ab+') as out:
+                        # A server that stopped mid-write leaves a torn last line: end it, or the outcome joins it.
+                        if out.seek(0, 2):
+                            out.seek(-1, 2)
+                            if out.read(1) != b'\n':
+                                out.write(b'\n')
+                        out.write((json.dumps({'run_id': run['id'], 'seq': seq, 'at': stamp(), 'type': 'outcome', 'outcome': outcome,
+                                               'message': message, 'phase': run.get('phase'), 'recovered': True}) + '\n').encode())
+                    run['seq'] = seq
+                llm_logs.seal(self.root, run['log'], outcome, message, outcome=outcome, message=message, **{key: run.get(key) for key in ARCHIVED})
+            except (OSError, ValueError) as exc:
+                run['archive_error'] = f'Sealing the run archive failed: {exc}'
+        self.save_recovered(run)
+
+    def this_machine(self, process):
+        """A process record from this boot of this machine. Records that predate the boot identity fall back to the hostname."""
+        if 'boot' in process:
+            return bool(process['boot']) and process['boot'] == process_table.boot_id()
+        return process.get('host') == self.host
+
+    def adopt_sealed(self, run):
+        """A crash between sealing the archive and saving the finished record: the record takes the sealed outcome.
+        Its pending intents stay, so the finished-run path below still settles them (#173)."""
+        try:
+            folder = llm_logs.safe_dir(self.root, run['log']) if run.get('log') else None
+            meta = llm_logs.read_meta(folder) if folder else {}
+        except (OSError, ValueError):  # A symlinked or malformed meta.json is no sealed outcome; sealing records why.
+            return False
+        if meta.get('status') in OUTCOMES and not any(folder.glob('*.partial')):
+            message = meta.get('message') if isinstance(meta.get('message'), str) else ''
+            run.update(status='finished', outcome=meta['status'], process=None, recovered=True,
+                       message=shown(message or 'Recovered from the sealed run archive.', self.root),
+                       finished_at=meta.get('ended_at') or stamp())
+            if not run.get('pr') and isinstance(meta.get('pr'), dict):
+                run['pr'] = meta['pr']  # The pull request a recovery verified before it sealed (#178 review).
+            truncate(run, ['message'])
+            return True
+        return False
 
     def reconcile(self, run, entry, notes):
         """(outcome, detail) for an unfinished run's publication state."""
@@ -426,4 +593,7 @@ class Runner:
         if (run.get('push') or {}).get('sent') and not run['push'].get('verified'):
             notes.append(f'A push of {branch} was started; check {run["git"]["remote"]}/{branch}.')
             return 'needs_reconciliation', None
+        if (run.get('push') or {}).get('verified') and not run.get('pr'):
+            notes.append(f'{branch} was pushed to {run["git"]["remote"]} at {run["push"]["sha"][:12]} before Reader stopped; '
+                         'no pull request was opened.')
         return 'interrupted', None

@@ -2,6 +2,57 @@
 
 ## Unreleased
 
+- Coding jobs: the container worker checks the effective `origin` URLs after `insteadOf`/`pushInsteadOf` rewrites before it pushes, so a rewrite the agent adds cannot send the push to another repository (closes #301).
+- Repositories: the identity check of a host checkout judges the effective remote URLs after `insteadOf`/`pushInsteadOf` rewrites, so a rewrite that points a push at another repository blocks the entry (closes #180).
+- Coding jobs: a recovered run notes a branch it pushed before Reader stopped, and its sealed `meta.json` has the same fields as a normally finished run (closes #181).
+- Coding jobs: restart recovery runs off the server start path, and a run record it cannot recover ends `needs_reconciliation` with the reason instead of stopping Reader from owning coding jobs (part of #181).
+- Coding jobs: restart recovery stops a left-over host agent process group even after its leader exited (every member must have started at or after the recorded leader start), and recognises this machine by its boot identity instead of the hostname (closes #175).
+- Coding jobs: a run whose archive was sealed but whose finished record was lost in a crash recovers with the sealed outcome instead of `interrupted`; pending intents are still settled by recovery (closes #178).
+- Browser suites: `web_inbox_token` recognizes the page-relative inbox and token URLs the web UI builds since #106, so it observes the recovered inbox start instead of timing out (#287).
+- Browser suites: `web_container_setup` launches the shared default browser instead of `/usr/bin/chromium`, and `web_private` reports a skip with its reason (exit 77) when `.reader/npm-cache` lacks the private bridge packages; `scripts/run_browser_suites.py` counts skips apart from passes and failures, and `scripts/fetch_private_bridge.py --check` tests the cache offline (#286).
+- Coding jobs: finishing a run never raises. An oversized final record is saved with its longest text fields cut and named in `truncated`, and an unexpected error in one job finishes it `failed` instead of stopping the queue worker (part of #178).
+- Coding jobs: Stop of an active run answers `stopping: true` instead of `stopped: true`, because a push or GitHub create already in flight completes and the final outcome reports it (a pull request can still open). A Stop acknowledged while the issue intent is saved now clears `issue_pending`, as push and pull request intents already were (closes #179).
+- Reader can run behind a reverse proxy (nginx, Caddy) at a path prefix: web config `base_path` (`READER_WEB_BASE_PATH`) serves `/reader/...` as the root, and `trusted_proxy: "reverse"` accepts proxied requests whose Host is listed in `allowed_hosts` and whose Origin is in `allowed_origins`, as a non-local `proxy` identity. Direct loopback access and unlisted origins are refused as before (closes #106).
+- The web UI can be served under a path prefix behind a reverse proxy: every URL the page builds (API calls, assets, fonts, the split-view pane, PDF.js worker and fonts, the web manifest) is page-relative, and server-returned file URLs resolve against the page. The static demo exporter no longer rewrites copied assets for its base path, and the demo shim routes requests relative to that base (#106).
+- The phone footer is easier to read and touch: at 700 px and narrower it is 80 px in two rows, the mode, breadcrumb, section and position in 12 px text above 44 px action targets; wider screens keep one compact 48 px row with 36 px controls. The shared bottom inset, panels, two-page reading, the file explorer and the scratch pad follow the new heights, and no action is removed (#226).
+- Coding jobs: a rerun settles its predecessor's pending issue by marker before it can create one, reusing that issue or refusing to start when it cannot be found once, so no duplicate issue is created (closes #173).
+- Coding jobs: an archive write that fails after a saved GitHub intent (a pending issue, a sent but unverified push, or a pending pull request) ends the run `needs_reconciliation` and keeps the intent, not `failed`. A created pull request is recorded before its event is written (part of #173).
+- Coding jobs: restart recovery also reconciles finished runs that still hold `issue_pending` or `pr_pending`, recording the issue found by marker or the pull request that reads back as the job's (part of #173).
+- The Find bar, the reading queue and Chat stay above the status line and the reading progress on phones and desktops: one shared bottom inset counts the status height, the shown progress rail and the safe area once, and the phone Find controls are 44 px targets (#222).
+- Coding jobs: a Reader shutdown ends a running job `interrupted` (*Reader stopped before this job finished; it was not restarted.*), not `cancelled` with *Stopped by you*; a user Stop pressed first still records `cancelled` (#171).
+- Coding jobs: a pull request Reader opens closes exactly the job's issue. Closing keywords in the agent's text are neutralised, and live and restart read-back refuse a body with any other `#N` or `owner/repo#N` closing reference (#170).
+- Coding jobs: a failed run save at admission leaves no queued orphan, and Stop answers `stopped: false` for a run that is neither queued nor active (#174).
+- PDF-only inbox arrivals now give the editor a bounded reading excerpt plus source-labelled embedded title and author metadata (#236). One supervised parser child hashes and reads the snapshot bytes within page, file-count, deadline, output, payload and memory limits; unreadable PDFs defer with a reason, and originals are untouched.
+- `scripts/test_jail.py` retires its whole test process group when it is interrupted, times out or exits normally, and keeps the run directory with a diagnostic when it cannot confirm cleanup (#267).
+- New issues use typed templates (Feature, Bug, Decision, Investigation, Research, Spike) with Taskalisk `issue-dag/2` frontmatter, an execution prompt and nine numbered sections; see `docs/issues.md`.
+
+- MCP and CLI deliveries refuse caller-supplied uploader identities. Authenticated web uploads retain server-owned uploader provenance, and callers may still select a privacy filing limit.
+
+- Block setup and Coding Jobs while a previous destructive volume reset is unconfirmed, including after lease expiry; preserve explicit worker recovery.
+- Preserve request/run links after uncertain directory persistence, keep known reset refusals retryable with reserved cleanup time, and expand the CLI vault root consistently.
+
+- Keep dynamic-loader configuration immutable, journal gated host clients through restart recovery, and retry finished workers needing shutdown reconciliation without rewriting their historical outcomes.
+
+- Bind inferred approvals to the canonical proposal, resolve GitHub revisions without file patches, and provide an explicitly confirmed reset for an inactive full workspace volume.
+
+- Stop the fixed process-table probe at its combined output limit; a failed or incomplete termination query never confirms cleanup.
+
+- Validate pinned base manifests independently of Docker’s local image/configuration IDs, supporting classic image stores without a mutable-tag fallback.
+
+- Resolve repository-relative verification executables inside the job workspace instead of reporting them as missing tooling.
+
+- Compress the separately bounded Linux formatter during validation transfer and restore it in the worker, preserving its bytes and the existing source/artifact limits.
+
+- Add guarded preparation/reuse of the fixed managed coding image. Real Docker job validation exposed and fixed cancellation classification, transient descriptor-scan denial and unconfirmed client-cleanup handling.
+
+- Replace checkout registration with pinned GitHub container discovery, selection and explicit inference consent. Add guarded terminal setup/check/recovery commands with independent container sign-in and persistent tooling.
+
+- Route default Coding Jobs development through managed devcontainers, preserve legacy registrations without executing them, and fence worker recovery by its exact lease and per-run identity.
+
+- Upkeep skips other projects unless they opt in. Before reading the vault, its check exits with one line, `Reader upkeep skipped: <reason>`, when the caller's repository has a `.no-reader` marker, or has no `.reader-opt-in` marker and is not Reader's own code or vault (or a worktree of either). Observers must name their own participant, or set `AGENT_SESSION_ID`, instead of acknowledging as `Reader librarian`.
+
+- The Reflective Reading quote helper attributes annotations to `--owner` or `AGENT_SESSION_ID` and refuses without either, instead of defaulting to `Reader librarian`.
+
 - Settings has an Article width for continuous reading: Narrow, Standard, Wide, Wider or Full window. Standard is the width Reader has always used, and two-page reading is unchanged.
 
 - While reading an article in continuous reading, a slider in the footer sets the article width. The article rewraps as you drag and keeps your line. It doesn't appear on phones or in two-page reading.

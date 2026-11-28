@@ -35,7 +35,7 @@ def json_result(path, extra=''):
 
 class FakeClient:
     lmstudio = True
-    base = 'http://127.0.0.1:1234/v1'
+    port = 1234
 
     def __init__(self, text=json.dumps(ANSWER), up=True, loaded=()):
         self.text, self.up, self.loaded_models, self.asked = text, up, list(loaded), []
@@ -128,6 +128,46 @@ def test_claude_runs_with_no_tools_or_operator_configuration(setup):
     assert not {'--dangerously-skip-permissions', '--allowedTools', '--add-dir'} & set(args)
 
 
+def test_claude_is_always_named_a_model_so_the_operators_default_cannot_break_intake(setup):
+    root, runtime, bin_dir, make = setup
+    write_config(root, {'order': ['claude']})
+    json_result(bin_dir / 'claude', 'pathlib.Path(' + repr(str(bin_dir / 'args.json')) + ').write_text(json.dumps(args))')
+    decide(make(), runtime)
+    args = json.loads((bin_dir / 'args.json').read_text())
+    assert args[args.index('--model') + 1] == model_chain.CLAUDE_DEFAULT_MODEL == 'opus'
+
+
+def test_an_unrecognized_claude_model_retries_once_with_the_default_alias(setup):
+    root, runtime, bin_dir, make = setup
+    write_config(root, {'order': ['claude'], 'claude': {'model': 'claude-retired-model-1'}})
+    seen = bin_dir / 'models.txt'
+    cli(bin_dir / 'claude', 'sys.stdin.read()\nmodel = args[args.index("--model") + 1]\n'
+        'open(' + repr(str(seen)) + ', "a").write(model + "\\n")\n'
+        'if model != "opus":\n'
+        '    print("[claude-code:unrecognized_model] " + json.dumps({"model": model}), file=sys.stderr)\n'
+        '    print(json.dumps({"is_error": True, "result": "There is an issue with the selected model (" + model + "). It may not exist."}))\n'
+        '    sys.exit(1)\n'
+        'print(' + repr(json.dumps({'status': 'SUCCESS', 'structured_output': ANSWER})) + ')\n')
+    assert decide(make(), runtime) == (ANSWER, 'claude')
+    assert seen.read_text().split() == ['claude-retired-model-1', 'opus']
+    assert ('claude', 'model-fallback') in states(runtime)
+
+
+@pytest.mark.parametrize('model', ['', 'has space', 'x' * 101, '--dangerously-skip-permissions', 7])
+def test_the_claude_model_is_a_plain_model_name(model):
+    with pytest.raises(ValueError):
+        checked_config({'claude': {'model': model}})
+
+
+def test_settings_saved_without_a_claude_model_keep_the_saved_one(tmp_path, monkeypatch):
+    monkeypatch.delenv('READER_MODEL_CHAIN', raising=False)
+    (tmp_path / '.reader').mkdir()
+    assert read_config(tmp_path)['claude']['model'] == 'opus'
+    model_chain.configure(tmp_path, {'claude': {'model': 'sonnet'}})
+    model_chain.configure(tmp_path, {'order': ['claude', 'local']})
+    assert read_config(tmp_path)['claude']['model'] == 'sonnet'
+
+
 def test_agy_runs_in_an_empty_workspace_that_denies_every_tool(setup):
     root, runtime, bin_dir, make = setup
     write_config(root, {'order': ['agy']})
@@ -184,6 +224,29 @@ def test_reader_starts_lm_studio_when_it_is_down_and_loads_the_chosen_model(setu
     assert fake.calls == [('start', 1234), ('load', 'big-model')]
     assert client.asked[0][0] == 'big-model'
     assert ('local', 'starting') in states(runtime)
+
+
+def test_local_start_uses_real_client_port(setup, tmp_path: Path,
+                                         monkeypatch: pytest.MonkeyPatch) -> None:
+    from reader_mcp.local_model import CLI, Client
+    import fake_lmstudio
+
+    root, runtime, _, make = setup
+    state = tmp_path / 'lms-state'
+    monkeypatch.setenv('FAKE_LMS_STATE', str(state))
+    executable = fake_lmstudio.install(tmp_path / 'lms-bin')
+    port = fake_lmstudio.free_port()
+    client = Client(f'http://127.0.0.1:{port}/v1', lmstudio=True)
+    chain = make(client=client, cli=CLI(str(executable)))
+    write_config(root, {'order': ['local'], 'local': {'model': 'google/gemma-4-e4b'}})
+    monkeypatch.setattr(client, 'chat', lambda model, messages, **options: {'text': json.dumps(ANSWER)})
+    try:
+        assert decide(chain, runtime) == (ANSWER, 'local')
+        assert client.models() == ['google/gemma-4-e4b']
+        calls = [json.loads(line) for line in (state / 'calls.jsonl').read_text().splitlines()]
+        assert ['server', 'start', '--port', str(port), '--bind', '127.0.0.1'] in calls
+    finally:
+        fake_lmstudio.stop(state)
 
 
 def test_starting_off_refuses_and_says_so(setup):
