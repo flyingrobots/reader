@@ -303,7 +303,7 @@ body:has(#changes-panel[data-side=right]) [data-slot=sheet-overlay] { display: n
 @keyframes chat-flash { from { background: color-mix(in srgb, var(--primary) 22%, transparent); } to { background: transparent; } }
 @media (prefers-reduced-motion: reduce) { [data-chat-flash] { animation: none; outline: 2px solid var(--primary); outline-offset: 4px; } }
 @media (max-width: 700px) {
-  .chat-panel { top: auto; left: 0; right: 0; width: auto; height: min(74vh, 640px); padding: 14px 16px 10px; border-left: 0; border-top: 1px solid var(--border); border-radius: 14px 14px 0 0; box-shadow: 0 -20px 60px #0004; }
+  .chat-panel { top: auto; left: 0; right: 0; width: auto; height: min(74vh, 640px, calc(100dvh - 137px - env(safe-area-inset-bottom,0px))); padding: 14px 16px 10px; border-left: 0; border-top: 1px solid var(--border); border-radius: 14px 14px 0 0; box-shadow: 0 -20px 60px #0004; }
 }
 .thread-actions { display: flex; align-items: center; flex: none; }
 

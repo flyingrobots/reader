@@ -15,8 +15,7 @@ import {Button} from '../components/ui/button';
 import {ButtonGroup} from '../components/ui/button-group';
 import {Bubble, BubbleContent} from '../components/ui/bubble';
 import {Message, MessageContent, MessageFooter, MessageHeader} from '../components/ui/message';
-import {useMessageScroller} from '@shadcn/react/message-scroller';
-import {MessageScroller, MessageScrollerButton, MessageScrollerContent, MessageScrollerItem, MessageScrollerProvider, MessageScrollerViewport} from '../components/ui/message-scroller';
+import {useMessageScroller, MessageScroller, MessageScrollerButton, MessageScrollerContent, MessageScrollerItem, MessageScrollerProvider, MessageScrollerViewport} from '../components/ui/message-scroller';
 import {InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea} from '../components/ui/input-group';
 import {ComboboxContent, ComboboxEmpty, ComboboxList} from '../components/ui/combobox';
 import {Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue} from '../components/ui/select';
@@ -134,6 +133,7 @@ export function ChatPanel(props:ChatProps){
   const [draft,setDraft]=useState(''),[pasting,setPasting]=useState(false),[pasteText,setPasteText]=useState(''),[pasteVoice,setPasteVoice]=useState<string|null>(null),[busy,setBusy]=useState(false);
   const [mention,setMention]=useState<{start:number;query:string}|null>(null);
   const [replyTo,setReplyTo]=useState<ChatMessage|null>(null),[flash,setFlash]=useState<string|null>(null);
+  const [anchorId,setAnchorId]=useState<string|null>(null);
   const hushed=useRef(false),raisedBatch=useRef(0),raisedTimer=useRef<number|undefined>(undefined);
   const [logs,setLogs]=useState<LogUsage|null>(null);
   // Another Reader server owns chat for this vault (#20): chats stay readable here, and the composer says why it cannot send.
@@ -249,7 +249,7 @@ export function ChatPanel(props:ChatProps){
     try{const current=await ensureChat(),key=action+':'+current.id+':'+body;requests.current[key]||=uuid();
       const reply=action==='send'&&replyTo&&replyTo.id&&current.messages.some(m=>m.id===replyTo.id)?replyTo.id:undefined;
       const data=await api('api/chat',{action,id:current.id,body,participant,request_id:requests.current[key],...(reply?{reply_to:reply}:{}),...(action==='paste'&&pasteName?{voice:pasteName}:{})});delete requests.current[key];
-      setChat(data.chat);owned(data);setTurns(old=>merge(old,data.pending));if(action==='send')setReplyTo(null);hushed.current=false;
+      setChat(data.chat);owned(data);setTurns(old=>merge(old,data.pending));if(action==='send'){setReplyTo(null);setAnchorId(data.message?.id??null);}hushed.current=false;
       const routing=data.message?.routing;
       if(action==='send'&&!data.turns.length){const named=(data.message?.mentions||[]) as string[];
         const pasted=manual.find(v=>named.includes(v.name))?.name;
@@ -284,6 +284,7 @@ export function ChatPanel(props:ChatProps){
   // Through the scroller, so it stops following the end: content arriving later must not undo the jump (#288).
   const scroller=useRef<ScrollTo|null>(null);
   const jump=(id:string)=>{if(!scroller.current?.(id,{align:'center',behavior:'auto'}))return;
+    setAnchorId(null);
     setFlash(id);window.setTimeout(()=>setFlash(value=>value===id?null:value),1600);};
   const decide=async(hand:ChatMessage,decision:'accept'|'decline')=>{if(!chat)return;
     try{const data=await api('api/chat',{action:'hand',id:chat.id,message_id:hand.id,decision});setChat(data.chat);setTurns(old=>merge(old,data.pending));}catch(error){fail(error);}};
@@ -318,7 +319,7 @@ export function ChatPanel(props:ChatProps){
                   {handOpen(message)?null:<CardAction><Badge variant="outline" data-chat-hand-state="">{handLabel[message.state||'expired']}</Badge></CardAction>}</CardHeader>
                 {handOpen(message)?<CardFooter><ButtonGroup><Button size="xs" onClick={()=>decide(message,'accept')} data-chat-hand-accept="">Let them speak</Button><Button variant="ghost" size="xs" onClick={()=>decide(message,'decline')} data-chat-hand-decline="">Not now</Button></ButtonGroup></CardFooter>:null}
               </Card>
-            </MessageScrollerItem>:<MessageScrollerItem key={message.id} messageId={message.id} scrollAnchor={isMine(message)}>
+            </MessageScrollerItem>:<MessageScrollerItem key={message.id} messageId={message.id} scrollAnchor={message.id===anchorId}>
               <Message align={isMine(message)?'end':'start'} data-chat-message={message.id} data-author={message.author} data-chat-state={message.turn?.state} data-chat-kind={message.kind||'message'}
                 data-chat-flash={flash===message.id?'':undefined} tabIndex={isVoice(message)?0:undefined}
                 onKeyDown={event=>{if(event.key==='r'&&!event.metaKey&&!event.ctrlKey&&!event.altKey&&isVoice(message)&&event.target===event.currentTarget){event.preventDefault();reply(message);}}}>
