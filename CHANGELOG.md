@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Chat: a jump to a quoted message now holds when a reply streams in or other content arrives after it. The jump goes through the message scroller, which then stops following the end; before, the view could return to the newest message (#288).
+- Activity transcript: the latest scroll decides whether the transcript follows new activity. Before, a scroll up just after a scroll to the end could be ignored, and the transcript returned to the newest line without a Jump to latest button (#294).
 - Coding jobs: the container worker checks the effective `origin` URLs after `insteadOf`/`pushInsteadOf` rewrites before it pushes, so a rewrite the agent adds cannot send the push to another repository (closes #301).
 - Repositories: the identity check of a host checkout judges the effective remote URLs after `insteadOf`/`pushInsteadOf` rewrites, so a rewrite that points a push at another repository blocks the entry (closes #180).
 - Coding jobs: a recovered run notes a branch it pushed before Reader stopped, and its sealed `meta.json` has the same fields as a normally finished run (closes #181).
