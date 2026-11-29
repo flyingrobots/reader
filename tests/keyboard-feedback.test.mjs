@@ -100,3 +100,12 @@ test('history is bounded and ignores ordinary unbound focus navigation',t=>{
   assert.equal(press('ArrowRight').defaultPrevented,undefined);
   assert.deepEqual(model().history.map(row=>row.id),ids);
 });
+
+test('timed exact candidates that all decline record the full rejected sequence',t=>{
+  const {keys,press,model}=setup(t);
+  keys.map({keys:'g',run:()=>false});
+  press('3');press('g');t.mock.timers.tick(LIMITS.sequenceMs);
+  assert.deepEqual(model().history.map(({tokens,label,outcome})=>({tokens,label,outcome})),
+    [{tokens:['3','g'],label:'Unavailable',outcome:'invalid'}],'timed rejection keeps its count and unavailable outcome');
+  assert.deepEqual(model().active,[]);
+});

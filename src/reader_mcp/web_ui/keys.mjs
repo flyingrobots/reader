@@ -135,7 +135,7 @@ export function createKeys({drawHelp=()=>{},guard=()=>false,escape=()=>{},change
     pending=typed;choice=0;clearTimeout(timer);
     const ms=pending[0]==='<Space>'?LIMITS.leaderMs:prefixes.get(pending[0])?.ms??LIMITS.sequenceMs,until=Number.isFinite(event?.timeStamp)?event.timeStamp+ms:-Infinity;
     timer=setTimeout(()=>{timer=0;const waiting=candidates(pending,event).filter(c=>c.kind==='exact');
-      if(waiting.length)runExact(waiting,event);else{const kept={keys:pending,count,register,until,historyId:record(sequence(pending),'Timed out','cancelled')};clearPending();lapsed=kept;}emit();},ms);
+      if(waiting.length){const tokens=sequence(pending);if(!runExact(waiting,event))record(tokens,'Unavailable','invalid');}else{const kept={keys:pending,count,register,until,historyId:record(sequence(pending),'Timed out','cancelled')};clearPending();lapsed=kept;}emit();},ms);
     emit();return true;
   }
   /** The page's keydown listener. */
