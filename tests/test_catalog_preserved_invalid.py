@@ -56,6 +56,27 @@ def test_valid_and_unknown_source_dates_need_no_projection(tmp_path, value):
     assert (bundle / 'report.md').read_bytes() == source
 
 
+@pytest.mark.parametrize(('extra', 'projected'), [('tags: null\n', True), ('kind: 42\n', False)])
+def test_date_recovery_keeps_sources_fileable_when_envelope_is_stricter(tmp_path, extra, projected):
+    bundle = tmp_path / 'library/archive/originals'
+    bundle.mkdir(parents=True)
+    source = ('---\nfrontmatter_schema_version: 1\ndocument_revision: 1\ntitle: Source\ntype: report\n'
+              'created: 2026-04-15T23:30:00-07:00\n' + extra + '---\n# Source\n').encode()
+    (bundle / 'report.md').write_bytes(source)
+    catalog = Catalog(tmp_path)
+    catalog.run('migrate')
+    metadata, _ = source_frontmatter((tmp_path / 'catalog/metadata/archive/originals/report.md.md').read_bytes())
+    if projected:
+        assert metadata['created'] == '2026-04-15'
+        assert metadata['tags'] == []
+        assert metadata['original_frontmatter']['tags'] is None
+    else:
+        assert metadata['original_metadata_status'] == 'invalid'
+        assert metadata['original_metadata_diagnostics']
+    assert (bundle / 'report.md').read_bytes() == source
+    assert catalog.run('check')['status'] == 'valid'
+
+
 @pytest.mark.parametrize('header', [
     'frontmatter_schema_version: 1\ndocument_revision: 1\ntitle: Source\n',
     'frontmatter_schema_version: 1\ndocument_revision: 1\ntitle: Source\ntype: report\ndocument_id: source-owned-name\n',

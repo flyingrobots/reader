@@ -223,6 +223,15 @@ class Catalog:
                     # existing diagnostic-only sidecar behavior.
                     if projected != candidate:
                         frontmatter(emit(projected, candidate_body))
+                        # DocumentMetadata accepts extras and null tags that the
+                        # catalog envelope constrains. Do not trade a fileable
+                        # diagnostic sidecar for metadata the catalog rejects.
+                        validated(projected | {
+                            'schema_version': None, 'document_revision': 1,
+                            'document_id': '00000000-0000-0000-0000-000000000000',
+                            'document_path': path, 'metadata_created': date.today().isoformat(),
+                            'tags': projected.get('tags') or [],
+                        })
                         original, body = candidate, candidate_body
                 except ValueError:
                     pass
@@ -243,6 +252,9 @@ class Catalog:
                     or path.startswith(('library/reactions/', 'library/connections/', 'library/reflections/')))
                 metadata = dict(original) if direct else project_dates(original)
                 tags = metadata.get('tags', [])
+                if tags is None and not direct:
+                    metadata.setdefault('original_frontmatter', deepcopy(original))
+                    metadata['tags'] = tags = []
                 if not isinstance(tags, list) or any(not isinstance(t, str) for t in tags):
                     if 'original_frontmatter' in original:
                         raise ValueError(f'Original metadata preservation field already occupied: {path}')
