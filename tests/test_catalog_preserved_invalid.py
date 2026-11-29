@@ -9,6 +9,7 @@ from reader_mcp.metadata import source_frontmatter
 
 @pytest.mark.parametrize('field', ['created', 'updated', 'added'])
 @pytest.mark.parametrize('versioned', [False, True])
+@pytest.mark.parametrize('quoted', [False, True])
 @pytest.mark.parametrize(('value', 'expected'), [
     ('2026-04-15T23:30:00-07:00', '2026-04-15'),
     ('2026-04-15T01:30:00+14:00', '2026-04-15'),
@@ -21,16 +22,18 @@ from reader_mcp.metadata import source_frontmatter
     (42, None),
     (['2026-04-15'], None),
 ])
-def test_source_dates_are_projected_without_changing_originals(tmp_path, field, versioned, value, expected):
+def test_source_dates_are_projected_without_changing_originals(tmp_path, field, versioned, quoted, value, expected):
     bundle = tmp_path / 'library/archive/originals'
     bundle.mkdir(parents=True)
     version = 'frontmatter_schema_version: 1\ndocument_revision: 1\ntype: report\n' if versioned else ''
-    source = ('---\n' + version + 'title: Source\n' + field + ': ' + json.dumps(value) + '\n---\n# Source\n').encode()
+    scalar = json.dumps(value) if quoted or not isinstance(value, str) else value
+    source = ('---\n' + version + 'title: Source\n' + field + ': ' + scalar + '\n---\n# Source\n').encode()
     (bundle / 'report.md').write_bytes(source)
     catalog = Catalog(tmp_path)
     catalog.run('migrate')
     owner = tmp_path / 'catalog/metadata/archive/originals/report.md.md'
     meta, body = source_frontmatter(owner.read_bytes())
+    assert meta['title'] == 'Source'
     assert meta[field] == expected
     assert meta['original_frontmatter'][field] == value
     assert meta['source_date_diagnostics'][0]['field'] == field
@@ -75,6 +78,20 @@ def test_date_recovery_keeps_sources_fileable_when_envelope_is_stricter(tmp_path
         assert metadata['original_metadata_diagnostics']
     assert (bundle / 'report.md').read_bytes() == source
     assert catalog.run('check')['status'] == 'valid'
+
+
+@pytest.mark.parametrize('length', [7800, 7889, 7950, 8100])
+def test_date_recovery_keeps_fallback_when_emitted_envelope_exceeds_header_limit(tmp_path, length):
+    bundle = tmp_path / 'library/archive/originals'
+    bundle.mkdir(parents=True)
+    source = ('---\nfrontmatter_schema_version: 1\ndocument_revision: 1\ntitle: Source\ntype: report\n'
+              'created: 2026-04-15T23:30:00-07:00\nabstract: ' + 'x' * length + '\n---\n# Source\n').encode()
+    (bundle / 'report.md').write_bytes(source)
+    catalog = Catalog(tmp_path)
+    catalog.run('migrate')
+    assert catalog.run('check')['status'] == 'valid'
+    assert (bundle / 'report.md').read_bytes() == source
+    assert catalog.run('plan')['planned_writes'] == 0
 
 
 @pytest.mark.parametrize('header', [

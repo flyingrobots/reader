@@ -63,6 +63,9 @@ conversion. For example, `2026-04-15T23:30:00-07:00` becomes `2026-04-15`.
 Timestamps accept a `T` or space separator, hours and minutes, optional seconds
 and up to six fractional-second digits, and an optional `Z` or `±HH:MM` offset.
 Ambiguous, invalid, and unsupported values become null, meaning unknown.
+Protected source date scalars retain their text until projection, so quoting a
+date does not change its interpretation and YAML cannot normalize an invalid
+offset before validation.
 
 Each projection retains the decoded source header in `original_frontmatter` and
 records `field`, `original`, `normalized`, and `reason` in
@@ -71,6 +74,9 @@ visible in the sidecar; intake also includes the notices in its final report.
 Source documents and receipts remain byte-for-byte unchanged. Preview and filing
 use the same catalog planner. Subsequent checks validate the sidecar, not the
 source date. Search can still report invalid metadata on the original.
+Recovery validates the exact emitted sidecar, including its header size, before
+adopting recovered source fields. If that sidecar cannot fit the catalog contract,
+the existing diagnostic-only fallback remains available for protected originals.
 
 This does not relax validation of existing metadata owners, editable catalog
 notes, or required generated dates. Other schema and integrity failures retain
