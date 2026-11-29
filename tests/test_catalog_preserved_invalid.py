@@ -27,7 +27,7 @@ def test_source_dates_are_projected_without_changing_originals(tmp_path, field, 
     bundle.mkdir(parents=True)
     version = 'frontmatter_schema_version: 1\ndocument_revision: 1\ntype: report\n' if versioned else ''
     scalar = json.dumps(value) if quoted or not isinstance(value, str) else value
-    source = ('---\n' + version + 'title: Source\n' + field + ': ' + scalar + '\n---\n# Source\n').encode()
+    source = ('---\n' + version + 'title: Source\n' + field + ': ' + scalar + '\n---\n# Different body heading\n').encode()
     (bundle / 'report.md').write_bytes(source)
     catalog = Catalog(tmp_path)
     catalog.run('migrate')
@@ -57,6 +57,27 @@ def test_valid_and_unknown_source_dates_need_no_projection(tmp_path, value):
     assert 'source_date_diagnostics' not in metadata
     assert b'Source date notices' not in body
     assert (bundle / 'report.md').read_bytes() == source
+
+
+@pytest.mark.parametrize(('value', 'expected'), [
+    ('2026-04-15T12:30:00+01:99', None),
+    ('2026-04-15T12:30:00+01:30', '2026-04-15'),
+])
+def test_unprotected_sidecar_checks_lexical_source_offset(tmp_path, value, expected):
+    path = tmp_path / 'library/archive/report.md'
+    path.parent.mkdir(parents=True)
+    source = ('---\ntitle: Supplied\ncreated: ' + value + '\n---\n# Different heading\n').encode()
+    path.write_bytes(source)
+    catalog = Catalog(tmp_path)
+    catalog.run('migrate')
+    owner = tmp_path / 'catalog/metadata/archive/report.md.md'
+    metadata, _ = source_frontmatter(owner.read_bytes())
+    assert metadata['created'] == expected
+    assert metadata['title'] == 'Supplied'
+    assert metadata['original_frontmatter']['created'] == value
+    assert path.read_bytes() == source
+    assert catalog.run('check')['status'] == 'valid'
+    assert catalog.run('plan')['planned_writes'] == 0
 
 
 @pytest.mark.parametrize(('extra', 'projected'), [('tags: null\n', True), ('kind: 42\n', False)])

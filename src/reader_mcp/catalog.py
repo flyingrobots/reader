@@ -298,6 +298,8 @@ class Catalog:
                 direct = markdown and path not in protected and (
                     'added' in original or Path(path).name in ('index.md', 'reading-record.md')
                     or path.startswith(('library/reactions/', 'library/connections/', 'library/reflections/')))
+                if markdown and not direct and path not in protected:
+                    original, body = source_frontmatter(source, preserve_date_scalars=True)
                 owner, data, meta = recovered_record or self.new_record(
                     path, original, body, markdown=markdown, direct=direct)
                 writes[owner] = data
