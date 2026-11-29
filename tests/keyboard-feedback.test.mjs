@@ -109,3 +109,34 @@ test('timed exact candidates that all decline record the full rejected sequence'
     [{tokens:['3','g'],label:'Unavailable',outcome:'invalid'}],'timed rejection keeps its count and unavailable outcome');
   assert.deepEqual(model().active,[]);
 });
+
+test('completion navigation renews the idle deadline and records activity',t=>{
+  const {press,model}=setup(t);press('g');const activity=model().activity;
+  for(let i=0;i<3;i++){t.mock.timers.tick(LIMITS.sequenceMs-1);press('ArrowDown');}
+  assert.deepEqual(model().active,['g'],'a chord stays active while navigating suggestions');
+  assert.equal(model().activity,activity+3,'selection input resets feedback idle timers');
+  t.mock.timers.tick(LIMITS.sequenceMs);assert.deepEqual(model().active,[],'idle completion still times out');
+});
+
+test('unavailable restart keys reject the whole chord in the current mode',t=>{
+  const {keys,press,model}=setup(t);keys.map({mode:'quiz',keys:'gg',run:()=>{}});keys.enter('quiz');
+  for(const key of [',','2','"']){press('g');press(key);assert.deepEqual(model().history.at(-1).tokens,['g',key],'unsupported prefix is part of the rejected sequence');}
+});
+
+test('Escape cancellation counts as new feedback activity',t=>{
+  const {press,model}=setup(t);press('g');const activity=model().activity;press('Escape');
+  assert.equal(model().activity,activity+1,'Escape restarts the visible history idle delay');
+});
+
+test('completion accepts a surviving choice when dynamic guards narrow the list',t=>{
+  const {keys,press}=setup(t);let available=true;const ran=[];
+  keys.map({keys:'qa',run:()=>ran.push('a')},{keys:'qb',when:()=>available,run:()=>ran.push('b')});
+  press('q');press('ArrowDown');available=false;press('Tab');
+  assert.deepEqual(ran,['a'],'acceptance clamps to a remaining live choice');
+});
+
+test('a genuinely unknown leader sequence is swallowed and rejected',t=>{
+  const {press,model}=setup(t);press(' ');
+  assert.equal(press('!').defaultPrevented,true,'unknown leader input cannot leak to the page');
+  assert.deepEqual(model().history.at(-1).tokens,['Space','!']);assert.equal(model().history.at(-1).outcome,'invalid');
+});

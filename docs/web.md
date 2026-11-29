@@ -221,11 +221,12 @@ quickly disappear. A valid new shortcut cancels an unfinished sequence; the old
 sequence appears as **Cancelled**. Escape cancels pending input first.
 
 Pending input stays visible until it completes, is cancelled or reaches the
-keymap's existing timeout. History holds up to five entries: accepted/cancelled
+keymap's existing timeout. Up/Down selection renews that timeout. History holds up to five entries: accepted/cancelled
 entries start fading after 1.2 seconds of no shortcut input; rejected entries after
 0.18 seconds. Fades last 0.4 seconds. Reduced-motion mode disables movement and
-flashing. Green confirms dispatch was accepted, not that an asynchronous operation
-has finished. No keyboard history is persisted.
+flashing and removes entries when fading would start. Green confirms dispatch was accepted, not that an asynchronous operation
+has finished. No keyboard history is persisted. Shortcuts handled inside split
+panes do not appear in the outer footer history.
 
 See [ADR 0002](decisions/0002-keyboard-feedback.md) for the design and trade-offs.
 

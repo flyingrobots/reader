@@ -9,7 +9,7 @@ export type KeyboardModel={active:string[];ghost:string[];choices:{keys:string[]
 export const emptyKeyboard:KeyboardModel={active:[],ghost:[],choices:[],selected:0,history:[],activity:0};
 const keycaps=(tokens:string[])=>tokens.map((token,index)=><Kbd key={index}>{token}</Kbd>);
 
-function HistoryRow({entry,activity}:{entry:HistoryEntry;activity:number}){
+function HistoryRow({entry,activity,layoutVersion}:{entry:HistoryEntry;activity:number;layoutVersion:number}){
   const [phase,setPhase]=useState<'visible'|'fading'|'gone'>('visible');
   const element=useRef<HTMLDivElement>(null),previousTop=useRef<number|null>(null);
   useLayoutEffect(()=>{
@@ -19,14 +19,15 @@ function HistoryRow({entry,activity}:{entry:HistoryEntry;activity:number}){
       const animation=node.animate([{transform:`translateY(${previous-top}px)`},{transform:'translateY(0)'}],{duration:160,easing:'ease-out'});
       return ()=>animation.cancel();
     }
-  },[activity]);
+  },[activity,layoutVersion]);
   useEffect(()=>{
     // Input postpones fading, but never resurrects an entry that already disappeared.
     if(phase==='gone')return;
     setPhase('visible');
     const delay=entry.outcome==='invalid'?180:1200;
-    const fade=setTimeout(()=>setPhase('fading'),delay);
-    const remove=setTimeout(()=>setPhase('gone'),delay+400);
+    const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const fade=setTimeout(()=>setPhase(reduced?'gone':'fading'),delay);
+    const remove=setTimeout(()=>setPhase('gone'),delay+(reduced?0:400));
     return ()=>{clearTimeout(fade);clearTimeout(remove);};
     // Phase is the result of these timers, not a reason to restart them.
   },[entry.id,entry.outcome,activity]);
@@ -44,9 +45,9 @@ export function KeyboardFeedback({model,accept,pending=''}:{model:KeyboardModel;
   useLayoutEffect(()=>{menu.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({block:'nearest'});},[model.selected,model.active.join(' ')]);
   return <div id="key-feedback" data-status-priority="3" className="relative flex self-stretch items-center gap-1 [--primary:#166534] [--primary-foreground:#ffffff] [--destructive:#991b1b] [--destructive-foreground:#ffffff]" aria-label="Keyboard feedback">
     <ItemGroup id="keyboard-history" aria-label="Keyboard history" className="pointer-events-none absolute bottom-[calc(100%+28px)] left-0 w-[min(22rem,calc(100vw-24px))] gap-1.5">
-      {model.history.map(entry=><HistoryRow key={entry.id} entry={entry} activity={model.activity}/>)}
+      {model.history.map(entry=><HistoryRow key={entry.id} entry={entry} activity={model.activity} layoutVersion={model.history.at(-1)?.id||0}/>)}
     </ItemGroup>
-    {model.active.length||pending?<span id="status-pending" className="flex items-center gap-1" aria-label="Current chord">{model.active.length?keycaps(model.active):pending}</span>:null}
+    {model.active.length||pending?<span id="status-pending" className="flex items-center gap-1" aria-label="Current chord">{keycaps(model.active.length?model.active:[pending])}</span>:null}
     {model.ghost.length?<span id="keyboard-ghost" className="flex items-center gap-1 opacity-50" aria-label="Suggested continuation">{keycaps(model.ghost)}</span>:null}
     <span id="key-suggestions-live" className="sr-only" aria-live="polite" aria-atomic="true">{selected?`${selected.keys.join(' ')}: ${selected.label}${model.ghost.length?'. Tab or Right Arrow to accept.':''}`:''}</span>
     <span className="sr-only" aria-live="polite" aria-atomic="true">{model.history.at(-1)?.tokens.join(' ')} {model.history.at(-1)?.label}</span>

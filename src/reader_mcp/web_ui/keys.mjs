@@ -50,7 +50,7 @@ export const LIMITS={sequenceMs:650,leaderMs:1200,history:100,count:9999};
  */
 export function createKeys({drawHelp=()=>{},guard=()=>false,escape=()=>{},changed=()=>{},notify=()=>{},storage=globalThis.localStorage,suggestions=null,showPending=null,showLine=null}={}){
   const table=[],commands=[],modes=new Map(),before=[],groups=new Map(),prefixes=new Map();
-  const stack=['normal'];let sectionOrder=[];let pending=[],count='',register=null,timer=0;
+  const stack=['normal'];let sectionOrder=[];let pending=[],count='',register=null,timer=0,pendingEvent=null;
   let keyboardHistory=[],historyId=0,choice=0,activity=0;
   const sequence=typed=>[...(count?[count]:[]),...(register!==null?['"'+register]:[]),...typed].map(keyLabel);
   function record(tokens,label,outcome){
@@ -126,17 +126,20 @@ export function createKeys({drawHelp=()=>{},guard=()=>false,escape=()=>{},change
     if(!found.length){
       const leader=leads(pending[0]),had=pending.length;
       // A valid fresh prefix/action replaces an unfinished sequence. Otherwise the whole chord is invalid.
-      const restart=had&&(candidates([token],event).length||token===','||/^[1-9"]$/.test(token));
+      const restart=had&&(candidates([token],event).length||(mode()==='normal'&&token===','&&candidates(['<Space>'],event).length)||(counting&&/^[1-9"]$/.test(token)));
       if(restart){cancel();return feed(token,event);}
       if(had||count||register!==null||token.length===1)record(sequence(typed),'Unrecognized','invalid');
       clearPending();emit();return !!had||leader;
     }
     if(exact.length&&!longer.length){const tokens=sequence(typed),ran=runExact(exact,event,typed);if(!ran)record(tokens,'Unavailable','invalid');emit();if(!ran&&typed.length===1)return false;return true;}
-    pending=typed;choice=0;clearTimeout(timer);
-    const ms=pending[0]==='<Space>'?LIMITS.leaderMs:prefixes.get(pending[0])?.ms??LIMITS.sequenceMs,until=Number.isFinite(event?.timeStamp)?event.timeStamp+ms:-Infinity;
-    timer=setTimeout(()=>{timer=0;const waiting=candidates(pending,event).filter(c=>c.kind==='exact');
-      if(waiting.length){const tokens=sequence(pending);if(!runExact(waiting,event))record(tokens,'Unavailable','invalid');}else{const kept={keys:pending,count,register,until,historyId:record(sequence(pending),'Timed out','cancelled')};clearPending();lapsed=kept;}emit();},ms);
+    pending=typed;pendingEvent=event;choice=0;armTimeout(event);
     emit();return true;
+  }
+  function armTimeout(event){
+    clearTimeout(timer);const original=pendingEvent;
+    const ms=pending[0]==='<Space>'?LIMITS.leaderMs:prefixes.get(pending[0])?.ms??LIMITS.sequenceMs,until=Number.isFinite(event?.timeStamp)?event.timeStamp+ms:-Infinity;
+    timer=setTimeout(()=>{timer=0;const waiting=candidates(pending,original).filter(c=>c.kind==='exact');
+      if(waiting.length){const tokens=sequence(pending);if(!runExact(waiting,original))record(tokens,'Unavailable','invalid');}else{const kept={keys:pending,count,register,until,historyId:record(sequence(pending),'Timed out','cancelled')};clearPending();lapsed=kept;}emit();},ms);
   }
   /** The page's keydown listener. */
   function handle(event){
@@ -147,18 +150,19 @@ export function createKeys({drawHelp=()=>{},guard=()=>false,escape=()=>{},change
     if(global){activity++;cancel();event.preventDefault();call(global,[],event,[keyLabel(token)]);emit();return;}
     if(token==='<Esc>'){
       // One step toward NORMAL: pending keys first, then the current mode, then the page's own Escape.
-      if(pending.length||count||register!==null){cancel();emit();if(!guard(event)){event.preventDefault();return;}}
+      if(pending.length||count||register!==null){activity++;cancel();emit();if(!guard(event)){event.preventDefault();return;}}
       const spec=modes.get(mode());
       if(mode()!=='normal'&&spec?.escape&&!guard(event)){event.preventDefault();spec.escape();emit();return;}
       escape(event);return;
     }
     if(guard(event)||event.metaKey||event.altKey)return;
     const options=completions(event);
+    choice=Math.min(choice,Math.max(0,options.length-1));
     if(!event.shiftKey&&options.length&&(token==='<Tab>'||token==='<Right>')){
       if(options[choice]?.tokens.length){event.preventDefault();acceptCompletion(choice,event);return;}
     }
     if(options.length>1&&(token==='<Down>'||token==='<Up>')){
-      event.preventDefault();choice=(choice+(token==='<Down>'?1:-1)+options.length)%options.length;emit();return;
+      event.preventDefault();choice=(choice+(token==='<Down>'?1:-1)+options.length)%options.length;activity++;armTimeout(event);emit();return;
     }
     if(token==='<Tab>'||token==='<Right>'&&!candidates([token],event).length)return;
     if(feed(token,event))event.preventDefault();

@@ -25,6 +25,7 @@ const {chromium}=require(process.env.READER_PLAYWRIGHT||'playwright-core');
      const explorer=await page.locator('.file-explorer').boundingBox(),footer=await page.locator('#statusline').boundingBox();
      assert.ok(explorer.y+explorer.height<=footer.y,'File Explorer clears the mobile footer including its safe area: '+JSON.stringify({explorer,footer}));
     }else if(scenario==='keyboard-resize'){
+     await page.clock.install({time:new Date('2026-01-01T00:00:00Z')});await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
      await page.keyboard.press('j');await page.setViewportSize({width:390,height:844});await page.keyboard.press('k');await page.setViewportSize({width:1300,height:900});
      assert.equal(await page.locator('#keyboard-history [data-key-outcome]').last().locator('kbd').first().textContent(),'k','newest history entry reflects the latest recognized key after resizing');
     }else if(scenario==='mode-live'){

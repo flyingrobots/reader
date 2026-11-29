@@ -1412,7 +1412,7 @@ function pageEscape(event){
 function syncChips(){
   const qf=quickfix?.get();setStatus({quickfix:qf?.items.length?`QF ${qf.index>=0?qf.index+1:'–'}/${qf.items.length}`:''});
 }
-keys=createKeys({drawHelp:renderHelpKeys,showPending:text=>setStatus({pending:text}),showLine:showCommandLine,guard:typing,escape:pageEscape,notify,suggestions:renderCommandSuggestions,changed(){
+keys=createKeys({drawHelp:renderHelpKeys,showLine:showCommandLine,guard:typing,escape:pageEscape,notify,suggestions:renderCommandSuggestions,changed(){
   const pending=keys?.pending();state.leader=pending?.keys[0]==='<Space>'?(pending.keys[1]===','?',':true):null;state.windowKey=pending?.keys[0]==='<C-w>';
   setStatus(keys?.feedback()||{});
   syncChips();reading?.updateStatus();
@@ -1646,7 +1646,7 @@ keys.intercept(event=>{
   if(pasteInto){const target=pasteInto;pasteInto=null;setStatus({pending:''});
     if(event.target===target&&/^[a-z"]$/.test(event.key)&&!event.ctrlKey&&!event.metaKey){event.preventDefault();registers.paste(event.key,target);return true;}
     if(event.key==='Escape'){event.preventDefault();return true;}return false;}
-  if(event.ctrlKey&&!event.metaKey&&!event.altKey&&event.key==='r'&&event.target.matches?.('textarea')){event.preventDefault();pasteInto=event.target;setStatus({pending:'Ctrl r'});return true;}
+  if(event.ctrlKey&&!event.metaKey&&!event.altKey&&event.key==='r'&&event.target.matches?.('textarea')){event.preventDefault();keys.clear();pasteInto=event.target;setStatus({pending:'Ctrl r'});return true;}
   return false;
 });
 // Reader Admin is a page of controls: Space on a focused button, checkbox, switch, tab or select activates it, as it

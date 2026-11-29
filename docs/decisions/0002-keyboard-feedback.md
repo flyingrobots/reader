@@ -60,7 +60,8 @@ starts the new one. This also applies to leader sequences; genuinely unknown
 leader input remains swallowed and receives an unrecognized outcome.
 Escape cancels pending input before exiting the current mode, as before.
 
-The parser's existing sequence deadlines remain in force. The active display
+The parser's existing sequence deadlines remain in force. Selecting a completion
+with Up/Down renews the waiting deadline and the history idle delay. The active display
 does not fade while the parser is awaiting input. A timeout resolves that state
 first. If the event loop handles a key late but its timestamp proves it was
 entered before the deadline, continue the sequence and remove its provisional
@@ -85,7 +86,9 @@ Use the existing shadcn Kbd, Item and Card primitives, semantic status fills,
 text outcome labels and polite completion announcements. Colors supplement
 labels rather than being the sole indication. The completion list does not
 take focus from the reading surface. Feedback retains the existing desktop-only
-visibility; mobile dock controls and editor keymaps are unchanged.
+visibility; mobile dock controls and editor keymaps are unchanged. Split panes
+handle keys in their own embedded reader; their outcomes are not forwarded to
+the outer footer history. Unifying that feedback is outside this decision.
 
 ## Alternatives and consequences
 

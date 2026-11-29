@@ -127,7 +127,7 @@
     "src/jobs/job-detail.tsx": "95408c95e2cc39ce83f774ea522980c47685abe2ebe5bdf855e12041d90ab45c",
     "src/jobs/prompt-card.tsx": "737cf70f8220524ce2b7825c261f838cd26b4cb731582a893e8e2e7e95dac49d",
     "src/jobs/store.ts": "75e4a95aed21be4e8c4f536096d6dd570159b50c731b6d6d6600be8545192864",
-    "src/keyboard-feedback.tsx": "83c020b5d119886f9ed32ab6699617b20b61af1d3aec1af6970bd58dfb686213",
+    "src/keyboard-feedback.tsx": "ed3bc4f927570c71c8ade31f9d6d0841e231e62f243c7623c706d23cb2a9c359",
     "src/library-sections.tsx": "0e3ed24a570afe8a95a6b1068995fbb6857561b1afa8495225886e3a13c8816c",
     "src/link-preview.tsx": "88af44ccac760a52abc419a82f9f3828c60b8cb15c641891c9632db8d5ec61f9",
     "src/llm-check.tsx": "a736998a2f09058808f145b54747d66e0749bf97389b0bda8bf4c49d24e7d1fc",
@@ -1006,8 +1006,8 @@
       "sha256": "9afddb0d64f874bd9e57f3ed841a4855965b1716b8309a7d68e1dcc00a204d30"
     },
     "reader-controls.js": {
-      "bytes": 1453734,
-      "sha256": "5ed7f057b9d53469783f07b7f4f4b1d7b109a906ace14260e0359706906eb2c9"
+      "bytes": 1453864,
+      "sha256": "bd8554beebe34771d73a53da1ecd972da0ffc0e01b11ba87f8b12eac57207adb"
     },
     "reader-controls.js.LEGAL.txt": {
       "bytes": 6705,
