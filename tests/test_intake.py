@@ -78,6 +78,22 @@ def test_stale_classification_cannot_move_an_arrival(vault):
     assert not (vault / plan['entries'][0]['destination']).exists()
 
 
+def test_source_date_repairs_file_with_receipt_and_report_warning(vault):
+    receipt = Store(vault).ingest(Submission(request_id=uuid4(), title='Example', filename='report.md',
+        markdown='---\ntitle: Supplied\ntags: example\ncreated: 2026-04-15T23:30:00-07:00\nupdated: someday\n---\n# Report\n'))
+    arrival = vault / receipt['bundle_path']
+    before = {p.name: p.read_bytes() for p in arrival.iterdir()}
+    plan = plan_for(vault, receipt['bundle_path'])
+    assert intake.catalog_refusal(vault, plan['entries'][0]) is None
+    result = intake.apply_plan(vault, vault / '.reader/inbox-runner', plan)
+    original = vault / plan['entries'][0]['destination'] / 'originals'
+    assert {name: (original / name).read_bytes() for name in before} == before
+    assert Store(vault).status(receipt['id'])['integrity'] == 'intact'
+    assert result['commit']
+    assert any('created' in warning and '2026-04-15' in warning for warning in result['warnings'])
+    assert any('updated' in warning and 'unknown' in warning for warning in result['warnings'])
+
+
 def test_source_whitespace_is_preserved_without_blocking_commit(vault):
     data = 'Space before a tab: \ttext.\n\n'
     (vault / 'inbox/report.md').write_text(data)

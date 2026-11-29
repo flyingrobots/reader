@@ -1,5 +1,6 @@
 """Versioned frontmatter and a rebuildable, exact SQLite metadata mirror."""
 from contextlib import contextmanager
+from copy import deepcopy
 from datetime import date
 import fcntl
 import hashlib
@@ -28,6 +29,7 @@ BLOCK = 1024 * 1024
 from .metadata import (CatalogEnvelope as Metadata,
                        frontmatter, validate_record)
 from .junk import os_junk
+from .source_dates import project_dates, date_notices
 
 # Every schema field has its own SQL column. JSON columns preserve compound types;
 # frontmatter_json also preserves all custom top-level properties without flattening.
@@ -208,11 +210,22 @@ class Catalog:
                     raise
                 # Receipt-protected source headers are evidence, not catalog owners.
                 # Keep their bytes and give an independent sidecar the diagnostics.
-                from .metadata import parse_metadata
+                from .metadata import parse_metadata, source_frontmatter
                 result = parse_metadata(source)
                 original = {'original_metadata_status': result.status,
                             'original_metadata_diagnostics': result.diagnostics}
                 body = source
+                try:
+                    candidate, candidate_body = source_frontmatter(source)
+                    projected = project_dates(candidate)
+                    # Recover source fields only when date projection alone makes
+                    # the explicit header valid. Other invalid headers keep the
+                    # existing diagnostic-only sidecar behavior.
+                    if projected != candidate:
+                        frontmatter(emit(projected, candidate_body))
+                        original, body = candidate, candidate_body
+                except ValueError:
+                    pass
             if path in sidecars:
                 owner, data, meta = sidecars[path]
                 if original.get('document_id') == meta['document_id']:
@@ -228,12 +241,12 @@ class Catalog:
                 direct = markdown and path not in protected and (
                     'added' in original or Path(path).name in ('index.md', 'reading-record.md')
                     or path.startswith(('library/reactions/', 'library/connections/', 'library/reflections/')))
-                metadata = dict(original)
+                metadata = dict(original) if direct else project_dates(original)
                 tags = metadata.get('tags', [])
                 if not isinstance(tags, list) or any(not isinstance(t, str) for t in tags):
-                    if 'original_frontmatter' in metadata:
+                    if 'original_frontmatter' in original:
                         raise ValueError(f'Original metadata preservation field already occupied: {path}')
-                    metadata['original_frontmatter'] = dict(original)
+                    metadata['original_frontmatter'] = deepcopy(original)
                     values = tags if isinstance(tags, list) else [tags]
                     if any(type(t) not in (str, int, float, bool) for t in values):
                         raise ValueError(f'Tags require manual normalization: {path}')
@@ -251,7 +264,7 @@ class Catalog:
                                 document_revision=original.get('document_revision', 1) if direct else 1,
                                 document_id=str(uuid4()), document_path=path,
                                 title=title, type=original.get('type') or ('document' if markdown else 'attachment'),
-                                added=original.get('added'), metadata_created=date.today().isoformat())
+                                added=metadata.get('added'), metadata_created=date.today().isoformat())
                 try:
                     meta = validated(metadata)
                 except ValueError as exc:
@@ -268,6 +281,9 @@ class Catalog:
                     wrapper = ('\n# ' + title + '\n\nReader metadata for the unchanged original. '
                                'The embed depends on Obsidian support for this file format.\n\n'
                                f'![[{path}]]\n\n[Open the original]({link})\n').encode()
+                    notices = date_notices(meta)
+                    if notices:
+                        wrapper += ('\n## Source date notices\n\n' + '\n'.join('- ' + notice for notice in notices) + '\n').encode()
                     data = emit(meta, wrapper)
                 if len(data) > MAX_METADATA_BYTES and owner != path:
                     raise ValueError(f'Metadata too large: {owner}')

@@ -52,7 +52,29 @@ Ordinary unversioned originals can use their own metadata taxonomy or no frontma
 
 `validate-metadata` rejects invalid and legacy metadata by default. `--allow-legacy` explicitly enables a compatibility audit. Use `--profile document` or `--profile catalog` when automatic classification cannot identify an intended authored note. Automatic classification recognizes versioned documents, catalog envelopes, receipt wrappers, and notes with a filing date and Reader kind. A missing header on an unrelated source is not an error.
 
-For a deliberate note revision, add the canonical version and an author-selected revision, validate, then synchronize. Existing legacy aliases may remain for compatibility; new records omit them. Do not mass rewrite originals to make their fields match an index. Existing `created`/`updated` values that do not meet calendar-date rules require explicit disposition; do not silently coerce source precision.
+For a deliberate note revision, add the canonical version and an author-selected revision, validate, then synchronize. Existing legacy aliases may remain for compatibility; new records omit them. Do not mass rewrite originals to make their fields match an index. Existing metadata owners remain strict; optional dates in new source sidecars follow the projection rules below.
+
+### Source date projection
+
+When creating an independent sidecar, catalog migration projects optional `added`,
+`created`, and `updated` values. Valid calendar dates and nulls remain unchanged.
+Extended ISO timestamps use their written calendar date, without timezone
+conversion. For example, `2026-04-15T23:30:00-07:00` becomes `2026-04-15`.
+Timestamps accept a `T` or space separator, hours and minutes, optional seconds
+and up to six fractional-second digits, and an optional `Z` or `±HH:MM` offset.
+Ambiguous, invalid, and unsupported values become null, meaning unknown.
+
+Each projection retains the decoded source header in `original_frontmatter` and
+records `field`, `original`, `normalized`, and `reason` in
+`source_date_diagnostics`. A **Source date notices** section makes the difference
+visible in the sidecar; intake also includes the notices in its final report.
+Source documents and receipts remain byte-for-byte unchanged. Preview and filing
+use the same catalog planner. Subsequent checks validate the sidecar, not the
+source date. Search can still report invalid metadata on the original.
+
+This does not relax validation of existing metadata owners, editable catalog
+notes, or required generated dates. Other schema and integrity failures retain
+their existing handling. See [ADR 0001](decisions/0001-private-vault-intake.md).
 
 ## SQL projections
 

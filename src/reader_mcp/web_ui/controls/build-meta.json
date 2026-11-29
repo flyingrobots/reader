@@ -7,7 +7,7 @@
   },
   "sources": {
     "../docs/topics/artwork.md": "6fbe4ca291650e79053b7a1224a38c32f2f4e38f44d2e254a31b032dfdb7f8f4",
-    "../docs/topics/inbox.md": "48b88776620600e9c70a2a00a11c2d31857375a5f5fb61740ac9a44ec7374dbe",
+    "../docs/topics/inbox.md": "30073a1c5f8061d649458e3f816e365b850e813cf6e5db63bd29ba5ec125fdda",
     "../docs/topics/indexes.md": "a1412370697e5f1671058ff2929e7a6df0519826cc264f9bd755d4d66c72e358",
     "../docs/topics/jobs.md": "1890beda2added4976ee97b1ac07da6b6729ccc441c134e31a922ea2795e0ca9",
     "../docs/topics/library.md": "81ed9fe8db0587b087376b3ed78dd4c45ca9e62cf3f204d2d56dcc594db15b59",
@@ -1006,8 +1006,8 @@
       "sha256": "74ef38039a1e32b1c210ebfef04355d5d856990d9ee7ada861f83b4fc72be12b"
     },
     "reader-controls.js": {
-      "bytes": 1453932,
-      "sha256": "017ddf331b8b2e6d01813bb3792a93f0f8fe2ebc23ff5d8f2225c07b891592ba"
+      "bytes": 1454386,
+      "sha256": "8e67f2539c57bd1ba8de4753a7f81c68d41e510ecd2a5481f501a1c300019487"
     },
     "reader-controls.js.LEGAL.txt": {
       "bytes": 6705,
