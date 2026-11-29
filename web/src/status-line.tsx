@@ -61,7 +61,7 @@ export function StatusLine({actions,progress,pages,outline,width,theme,dock}:{ac
   const s=useSyncExternalStore(subscribe,getStatus),keys=useMemo(()=>hints(s.keys),[s.keys]),spread=s.layout==='spread',waiting=s.inbox;
   return <TooltipProvider delay={300}>
     {s.reading?<nav id="reading-progress" data-status-priority="1" className="reading-progress" aria-label="Reading position"><div id="progress-controls-slot">{progress}</div></nav>:null}
-    <KeyboardFeedback model={s.keyboard} accept={actions.keyboardAccept}/>
+    <KeyboardFeedback model={s.keyboard} accept={actions.keyboardAccept} pending={s.pending}/>
     <span id="vim-mode" data-status-priority="1" hidden aria-hidden="true">{s.mode}</span>
     <Tip label="Back to library"><Button id="reader-home" data-status-priority="1" variant="ghost" size="icon-sm" className="reader-home" aria-label="Back to library" onClick={actions.home}><CircleMark/></Button></Tip>
     {s.split?<Badge id="split-indicator" data-status-priority="1" variant="outline" className={cn('text-primary',DENSE)} role="status" title={s.split.title}>{s.split.label}</Badge>:null}

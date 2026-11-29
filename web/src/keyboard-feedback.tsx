@@ -36,7 +36,7 @@ function HistoryRow({entry,activity}:{entry:HistoryEntry;activity:number}){
   </Item>;
 }
 
-export function KeyboardFeedback({model,accept}:{model:KeyboardModel;accept:(index:number)=>void}){
+export function KeyboardFeedback({model,accept,pending=''}:{model:KeyboardModel;accept:(index:number)=>void;pending?:string}){
   const selected=model.choices[model.selected];
   const menu=useRef<HTMLDivElement>(null);
   useLayoutEffect(()=>{menu.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({block:'nearest'});},[model.selected,model.active.join(' ')]);
@@ -44,7 +44,7 @@ export function KeyboardFeedback({model,accept}:{model:KeyboardModel;accept:(ind
     <ItemGroup id="keyboard-history" aria-label="Keyboard history" className="keyboard-history">
       {model.history.map(entry=><HistoryRow key={entry.id} entry={entry} activity={model.activity}/>)}
     </ItemGroup>
-    {model.active.length?<span id="status-pending" className="flex items-center gap-1" aria-label="Current chord">{keycaps(model.active)}</span>:null}
+    {model.active.length||pending?<span id="status-pending" className="flex items-center gap-1" aria-label="Current chord">{model.active.length?keycaps(model.active):pending}</span>:null}
     {model.ghost.length?<span id="keyboard-ghost" className="flex items-center gap-1 opacity-50" aria-label="Suggested continuation">{keycaps(model.ghost)}</span>:null}
     <span id="key-suggestions-live" className="sr-only" aria-live="polite" aria-atomic="true">{selected?`${selected.keys.join(' ')}: ${selected.label}${model.ghost.length?'. Tab or Right Arrow to accept.':''}`:''}</span>
     <span className="sr-only" aria-live="polite" aria-atomic="true">{model.history.at(-1)?.tokens.join(' ')} {model.history.at(-1)?.label}</span>
