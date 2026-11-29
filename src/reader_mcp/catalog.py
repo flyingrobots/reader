@@ -246,6 +246,10 @@ class Catalog:
         frontmatter(data)
         return owner, data, meta
 
+    def editable_source(self, path, original):
+        return ('added' in original or Path(path).name in ('index.md', 'reading-record.md')
+                or path.startswith(('library/reactions/', 'library/connections/', 'library/reflections/')))
+
     def prepare(self, migrate=False):
         files = self.inventory()
         sidecars = self.sidecars()
@@ -260,9 +264,16 @@ class Catalog:
             source = self.source(path, entry) if markdown else None
             recovered_record = None
             try:
-                original, body = frontmatter(source) if markdown else ({}, None)
-                if markdown and path in protected:
-                    original, body = source_frontmatter(source, preserve_date_scalars=True)
+                original, body = source_frontmatter(source, preserve_date_scalars=True) if markdown else ({}, None)
+                # Unversioned independent sources are not metadata owners. Do not
+                # let YAML date construction reject them before projection.
+                source_only = (path not in protected and not self.editable_source(path, original)
+                               and not any(key in original for key in (
+                                   'schema_version', 'frontmatter_schema_version', 'document_revision', 'document_id')))
+                if markdown and not source_only:
+                    strict_original, body = frontmatter(source)
+                    if path not in protected:
+                        original = strict_original
             except ValueError:
                 if path not in protected:
                     raise
@@ -295,9 +306,7 @@ class Catalog:
             else:
                 # Only librarian-managed Markdown gets edited directly. Everything else
                 # receives a wrapper, even if an unrecognized source has no manifest.
-                direct = markdown and path not in protected and (
-                    'added' in original or Path(path).name in ('index.md', 'reading-record.md')
-                    or path.startswith(('library/reactions/', 'library/connections/', 'library/reflections/')))
+                direct = markdown and path not in protected and self.editable_source(path, original)
                 if markdown and not direct and path not in protected:
                     original, body = source_frontmatter(source, preserve_date_scalars=True)
                 owner, data, meta = recovered_record or self.new_record(

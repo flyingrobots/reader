@@ -60,10 +60,12 @@ def test_valid_and_unknown_source_dates_need_no_projection(tmp_path, value):
 
 
 @pytest.mark.parametrize(('value', 'expected'), [
+    ('2026-02-30', None),
+    ('2026-04-15T25:00:00Z', None),
     ('2026-04-15T12:30:00+01:99', None),
     ('2026-04-15T12:30:00+01:30', '2026-04-15'),
 ])
-def test_unprotected_sidecar_checks_lexical_source_offset(tmp_path, value, expected):
+def test_unprotected_sidecar_checks_lexical_source_date(tmp_path, value, expected):
     path = tmp_path / 'library/archive/report.md'
     path.parent.mkdir(parents=True)
     source = ('---\ntitle: Supplied\ncreated: ' + value + '\n---\n# Different heading\n').encode()
