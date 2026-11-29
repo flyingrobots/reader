@@ -58,7 +58,7 @@
     "src/backstage.tsx": "afdaf54e3d685e47d0714127f066c2d597d9f2730afb05a710ab1aea1af72850",
     "src/callouts.tsx": "fccf6b854b5c95a48ef40d206edfe927718f2ad9e8b59f3b5005548819172584",
     "src/changes-panel.tsx": "3861ff1d7c6e3dc8a3cfab1cc0eea501399b518d0f33a3b4b0bb01d44ed4b613",
-    "src/chat/chat-panel.tsx": "75922faaff12706dc711a4d387da5d3fa48b8117b52737b4f0793cd504cccd24",
+    "src/chat/chat-panel.tsx": "4871f08ea6db3f5787facf78b56f0a673cca7adec839129078b95dcf69be6bf3",
     "src/chat/raw-output.tsx": "d022adace5585ba97885fe37fd6b52cae54c9921ffd6f6c4e4dd29aed2a12303",
     "src/chat/raw-steps.ts": "10faca4988fc72a912529eeb4201af7fd7193e669110db409606879f44579678",
     "src/circle-mark.tsx": "fe58327d3089864a896a241569f819102fb4cba4c8555498ecbf4f4fab413bd7",
@@ -159,7 +159,7 @@
     "src/speech-voice.tsx": "a04a241067fc4b02b24e88b89517c6468e5d3ea3be12d5ac3adf161273e1a42a",
     "src/static-demo.ts": "036a0b4413452d2ec8f7a51248157340082f3c030fc51d3237275021340e8810",
     "src/status-line.tsx": "52eca758e94cf56df2b2ff13db9cc09b4fa4cab65be6e2c8163edad0722a8afb",
-    "src/styles.css": "5c855faeef0f2844cd69af4bbcce096f3c368b94946c1b738d801806b2cceea0",
+    "src/styles.css": "181a79401021dee5ea930e4c6a9578d711f8ffda5dd169a8cbe291924e64bdbd",
     "src/theme/atoms/run-state-icon.tsx": "7898209e6e1893b71c6c38a94dde6c3a83e1ffd19344382e48dca151cf361b06",
     "src/theme/atoms/section-heading.tsx": "47390df21cea8262baad84426e0af328b55e8f88673edd1833078e9f842b5790",
     "src/theme/atoms/status-badge.tsx": "8b6e9f9c0de4921c3cba50a7972392e759f566a4f5b5a6c7580128ebaa959ba3",
@@ -1001,12 +1001,12 @@
       "sha256": "81af208706838cea41272dc94c876c36a4680e3b692562cb0be12711f5c88dec"
     },
     "reader-controls.css": {
-      "bytes": 203959,
-      "sha256": "e0b58b426b02ba5b9187d92e2ee576d823a689f4b4c67efdb962e1f7e47f8095"
+      "bytes": 204016,
+      "sha256": "f800bd0c9bcb1c4f6a379e081f773eb40f7fe26a91636cfd3debc734f54189ad"
     },
     "reader-controls.js": {
-      "bytes": 1450059,
-      "sha256": "4ed12f7f12ab0b5923a44f755d46751149641a547cb1f7fb2436471309b66d27"
+      "bytes": 1450422,
+      "sha256": "534809c30b9718f2680aa68a62f630c585d919a1077d93987da7f1fe9bd6e57a"
     },
     "reader-controls.js.LEGAL.txt": {
       "bytes": 6705,
