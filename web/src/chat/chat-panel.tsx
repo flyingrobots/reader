@@ -67,7 +67,11 @@ const failedLabel:Record<string,string>={failed:'Failed',timeout:'Timed out',can
 const LISTEN_OUTCOME:Record<string,string>={pass:'passed',hand:'raised a hand',discarded:'discarded (it changed files)'};
 type ScrollTo=ReturnType<typeof useMessageScroller>['scrollToMessage'];
 /** Hands the scroller's scrollToMessage to the panel, which renders the provider and so cannot call the hook itself. */
-function ScrollerHandle({into}:{into:{current:ScrollTo|null}}){into.current=useMessageScroller().scrollToMessage;return null;}
+function ScrollerHandle({into}:{into:{current:ScrollTo|null}}){
+  const {scrollToMessage}=useMessageScroller();
+  useLayoutEffect(()=>{into.current=scrollToMessage;return ()=>{into.current=null;};},[into,scrollToMessage]);
+  return null;
+}
 
 /** Why a turn did not finish, in a few words; the full reason follows it. */
 const failureLabel:Record<string,string>={exit:'CLI error',unreadable:'Unreadable output',empty:'No output',status:'CLI reported failure','no-reply':'No reply',
