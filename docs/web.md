@@ -149,7 +149,7 @@ a **Find a document** button, without an error toast; the API answers it with 40
 
 Commands yield to text fields, selects, composition and dialogs. Standard browser
 selection, copying and context menus remain available. The sticky footer reports
-the last recognized shortcut key, the chord being formed and applicable next-key suggestions on desktop. Modal input remains active; keyboard feedback is hidden on phones. Existing mode announcements remain available to screen readers, and next-key suggestions have a separate polite announcement. It offers layout,
+the current shortcut sequence, inline completion and a temporary command history on desktop (see [Keyboard feedback and completion](#keyboard-feedback-and-completion)). Modal input remains active; keyboard feedback is hidden on phones. Existing mode announcements remain available to screen readers, and next-key suggestions have a separate polite announcement. It offers layout,
 the quick theme picker and light/dark switch, an **Outline** button when the document has an outline, the current section title, and a **Backstage** button that opens Reader Admin's Overview. In zen mode the chrome reappears on keyboard
 focus or when the pointer reaches the lower-right corner.
 
@@ -204,6 +204,38 @@ and underline styles retain their meaning without color.
 Copying Monocolor into an editable user theme restores the editor’s normal color derivation.
 
 ### Modal keyboard: VISUAL, the command line, registers and lists
+
+#### Keyboard feedback and completion
+
+The footer shows only the sequence you are entering. Faint keys beside it suggest
+the remaining input. When several commands match, a completion list opens above
+the active sequence; Up/Down selects a row. Tab or Right Arrow accepts its ghost
+keys, or click a row. A complete command runs immediately. Completion stops before
+an argument such as a mark letter, which you supply yourself. With no ghost, Tab
+and Right Arrow retain their ordinary behavior; editable fields keep their own keys.
+
+Accepted sequences move into **Keyboard history** above the footer, with green
+keycaps and the applied command label. New entries push older ones upward, keeping
+each label with its sequence. Unrecognized sequences appear in red, flash once and
+quickly disappear. A valid new shortcut cancels an unfinished sequence; the old
+sequence appears as **Cancelled**. Escape cancels pending input first.
+
+Pending input stays visible until it completes, is cancelled or reaches the
+keymap's existing timeout. Up/Down selection renews that timeout. History holds up to five entries: accepted/cancelled
+entries start fading after 1.2 seconds of no shortcut input; rejected entries after
+0.18 seconds. Fades last 0.4 seconds. Reduced-motion mode disables movement and
+flashing and removes entries when fading would start. Green confirms dispatch was accepted, not that an asynchronous operation
+has finished. No keyboard history is persisted. Shortcuts handled inside split
+panes do not appear in the outer footer history.
+
+See [ADR 0002](decisions/0002-keyboard-feedback.md) for the design and trade-offs.
+
+![Synthetic reading page with accepted commands and a cancelled sequence stacked above the footer.](images/keyboard-history.png)
+
+The screenshot shows a synthetic fixture: each row keeps its keycaps and command
+label together, with the newest outcome nearest the footer.
+
+#### Modes and commands
 
 Reader keeps the status line as its only chrome and adds three Vim-like tools to
 it. Every mode exits with Escape, one step at a time toward NORMAL: pending keys

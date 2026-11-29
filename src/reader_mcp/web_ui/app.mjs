@@ -1412,7 +1412,7 @@ function pageEscape(event){
 function syncChips(){
   const qf=quickfix?.get();setStatus({quickfix:qf?.items.length?`QF ${qf.index>=0?qf.index+1:'–'}/${qf.items.length}`:''});
 }
-keys=createKeys({drawHelp:renderHelpKeys,showPending:text=>setStatus({pending:text}),showLine:showCommandLine,guard:typing,escape:pageEscape,notify,suggestions:renderCommandSuggestions,changed(){
+keys=createKeys({drawHelp:renderHelpKeys,showLine:showCommandLine,guard:typing,escape:pageEscape,notify,suggestions:renderCommandSuggestions,changed(){
   const pending=keys?.pending();state.leader=pending?.keys[0]==='<Space>'?(pending.keys[1]===','?',':true):null;state.windowKey=pending?.keys[0]==='<C-w>';
   setStatus(keys?.feedback()||{});
   syncChips();reading?.updateStatus();
@@ -1566,44 +1566,44 @@ keys.map(
   {keys:']',when:homepage,run:()=>stepIssue(1),group:H,display:'[ / ]',help:'Previous / next issue'},
   {keys:'[',when:homepage,run:()=>stepIssue(-1)},
   // Reading.
-  ...['j','k','h','l'].map(key=>({keys:key,when:()=>reading.hasBook(),run:({count})=>{for(let i=0;i<Math.max(1,count);i++)reading.turn(['j','l'].includes(key)?1:-1);}})),
-  {keys:'j',run:({count})=>scrollBy(85,count),group:R,display:'j k',help:'Scroll down / up; turn spreads in two-page mode; counts work (`5j`)'},
-  {keys:'k',run:({count})=>scrollBy(-85,count)},
-  {keys:'gg',run:()=>seekEdge(false),group:R,display:'g g / G',help:'Beginning / end'},
-  {keys:'G',run:()=>seekEdge(true)},
+  ...['j','k','h','l'].map(key=>({keys:key,hint:['j','l'].includes(key)?'Next spread':'Previous spread',when:()=>reading.hasBook(),run:({count})=>{for(let i=0;i<Math.max(1,count);i++)reading.turn(['j','l'].includes(key)?1:-1);}})),
+  {keys:'j',hint:'Scroll down',run:({count})=>scrollBy(85,count),group:R,display:'j k',help:'Scroll down / up; turn spreads in two-page mode; counts work (`5j`)'},
+  {keys:'k',hint:'Scroll up',run:({count})=>scrollBy(-85,count)},
+  {keys:'gg',hint:'Go to top',run:()=>seekEdge(false),group:R,display:'g g / G',help:'Beginning / end'},
+  {keys:'G',hint:'Go to end',run:()=>seekEdge(true)},
   {keys:']]',when:()=>!homepage(),run:({count})=>{jumps.record();for(let i=0;i<Math.max(1,count);i++)outline.jump(1);},group:R,display:'] ] / [ [',help:'Next heading / start of this or the previous section'},
-  {keys:'[[',when:()=>!homepage(),run:({count})=>{jumps.record();for(let i=0;i<Math.max(1,count);i++)outline.jump(-1);}},
-  {keys:']c',when:inDoc,run:c=>stepThread(1,c),group:R,display:'] c / [ c',help:'Next / previous margin thread; `Enter` on its mark opens it'},
-  {keys:'[c',when:inDoc,run:c=>stepThread(-1,c)},
-  {keys:']x',when:inDoc,run:c=>stepThread(1,{...c,unread:true}),group:R,display:'] x / [ x',help:'Next / previous unread margin thread'},
-  {keys:'[x',when:inDoc,run:c=>stepThread(-1,{...c,unread:true})},
-  {keys:']f',when:inDoc,run:c=>stepFigure(1,c),group:R,display:'] f / [ f',help:'Next / previous figure, image or table'},
-  {keys:'[f',when:inDoc,run:c=>stepFigure(-1,c)},
-  {keys:']l',when:inDoc,run:c=>stepLink(1,c),group:R,display:'] l / [ l',help:'Next / previous link in the document; its preview opens'},
-  {keys:'[l',when:inDoc,run:c=>stepLink(-1,c)},
+  {keys:'[[',hint:"Previous heading",when:()=>!homepage(),run:({count})=>{jumps.record();for(let i=0;i<Math.max(1,count);i++)outline.jump(-1);}},
+  {keys:']c',hint:"Next margin thread",when:inDoc,run:c=>stepThread(1,c),group:R,display:'] c / [ c',help:'Next / previous margin thread; `Enter` on its mark opens it'},
+  {keys:'[c',hint:"Previous margin thread",when:inDoc,run:c=>stepThread(-1,c)},
+  {keys:']x',hint:"Next unread thread",when:inDoc,run:c=>stepThread(1,{...c,unread:true}),group:R,display:'] x / [ x',help:'Next / previous unread margin thread'},
+  {keys:'[x',hint:"Previous unread thread",when:inDoc,run:c=>stepThread(-1,{...c,unread:true})},
+  {keys:']f',hint:"Next figure",when:inDoc,run:c=>stepFigure(1,c),group:R,display:'] f / [ f',help:'Next / previous figure, image or table'},
+  {keys:'[f',hint:"Previous figure",when:inDoc,run:c=>stepFigure(-1,c)},
+  {keys:']l',hint:"Next link",when:inDoc,run:c=>stepLink(1,c),group:R,display:'] l / [ l',help:'Next / previous link in the document; its preview opens'},
+  {keys:'[l',hint:"Previous link",when:inDoc,run:c=>stepLink(-1,c)},
   {keys:'K',when:inDoc,run:()=>onLink(linkActions.preview),group:R,display:'K / g f / g x',help:'On a focused link: show its preview / follow it / open it in a new tab'},
-  {keys:'gf',when:inDoc,run:()=>onLink(linkActions.follow)},
-  {keys:'gx',when:inDoc,run:()=>onLink(linkActions.external)},
+  {keys:'gf',hint:'Follow link',when:inDoc,run:()=>onLink(linkActions.follow)},
+  {keys:'gx',hint:'Open link in new tab',when:inDoc,run:()=>onLink(linkActions.external)},
   {keys:'gd',when:inDoc,run:()=>visual.firstUse(),group:R,display:'g d',help:'First use of the term you found with `/` (in VISUAL, of the word under the cursor)'},
   {keys:'%',when:inDoc,run:({count})=>{if(count){jumps.record();reading.seek(Math.min(100,count)/100);}else visual.footnote();},group:R,display:'% / 50 %',help:'Footnote reference ↔ its note; with a count, that percent of the document'},
   {keys:'zz',when:inDoc,run:()=>visual.align('middle'),group:R,display:'z z / z t / z b',help:'Put the current place (find match, jump or cursor) in the middle / at the top / at the bottom of the window'},
-  {keys:'zt',when:inDoc,run:()=>visual.align('top')},
-  {keys:'zb',when:inDoc,run:()=>visual.align('bottom')},
+  {keys:'zt',hint:"Align at top",when:inDoc,run:()=>visual.align('top')},
+  {keys:'zb',hint:"Align at bottom",when:inDoc,run:()=>visual.align('bottom')},
   {keys:'/',run:()=>openFind(),group:R,help:'Find inside the open document'},
   {keys:'n',run:({count})=>{jumps.record();nextFind(Math.max(1,count));},group:R,display:'n / N',help:'Next / previous occurrence, including a search’s matches'},
-  {keys:'N',run:({count})=>{jumps.record();nextFind(-Math.max(1,count));}},
+  {keys:'N',hint:"Previous match",run:({count})=>{jumps.record();nextFind(-Math.max(1,count));}},
   {keys:'q',run({event}){const offered=event?.target.closest?.('[data-path]');if(offered?.dataset.path?.startsWith('library/'))queue.add(offered.dataset.path);else toast('Press q on a document in a list, or on a Read next item, to queue it.');},group:R,help:'Add the focused document (Read next, files, home lists) to your queue'},
-  {keys:'h',when:()=>state.cursor>0,run:()=>goBack(),group:R,display:'h l',help:'Reading history; previous / next spread in two-page mode'},
-  {keys:'l',when:()=>state.cursor<state.visits.length-1,run(){state.cursor++;navigate(state.visits[state.cursor],{record:false});history.replaceState({reader:true,path:state.visits[state.cursor]},'',routeHash(state.visits[state.cursor]));}},
+  {keys:'h',hint:"Back in reading history",when:()=>state.cursor>0,run:()=>goBack(),group:R,display:'h l',help:'Reading history; previous / next spread in two-page mode'},
+  {keys:'l',hint:"Forward in reading history",when:()=>state.cursor<state.visits.length-1,run(){state.cursor++;navigate(state.visits[state.cursor],{record:false});history.replaceState({reader:true,path:state.visits[state.cursor]},'',routeHash(state.visits[state.cursor]));}},
   {keys:'?',run:inShell('?',()=>openHelp()),group:R,help:'This map of keys'},
   {keys:':',run:()=>keys.openLine(),group:R,help:'Type a command in the status line (see Command line below)'},
   // Marks, jumps and lists.
   {keys:'m{a-z}',run:({args})=>marks.set(args[0]),group:M,display:'m a–z',help:'Mark your place in this edition'},
   {keys:"'{mark}",run:({args})=>marks.jump(args[0]),group:M,display:"' a–z / ' '",help:'Return to a mark; `\'` `\'` returns to where you were before the last jump'},
   {keys:'<C-o>',run:({count})=>jumps.back(count),group:M,display:'Ctrl o / Ctrl i',help:'Back / forward through the places you jumped from, across documents'},
-  {keys:'<C-i>',run:({count})=>jumps.forward(count)},
+  {keys:'<C-i>',hint:"Next jump",run:({count})=>jumps.forward(count)},
   {keys:']q',when:()=>quickfix.active(),run:({count})=>quickfix.step(1,count),group:Q,display:'] q / [ q',help:'Next / previous location in the list (:grep, more like this)'},
-  {keys:'[q',when:()=>quickfix.active(),run:({count})=>quickfix.step(-1,count)},
+  {keys:'[q',hint:"Previous location",when:()=>quickfix.active(),run:({count})=>quickfix.step(-1,count)},
   // Keys that panels and pages handle themselves, listed here so the help is complete.
   {keys:'',group:R,display:'Escape',help:'Return your attention to the page; in VISUAL or the command line, one step back toward NORMAL'},
   {keys:'',group:P,display:'Tab Enter',help:'On a diagram: open it full size'},
@@ -1646,7 +1646,7 @@ keys.intercept(event=>{
   if(pasteInto){const target=pasteInto;pasteInto=null;setStatus({pending:''});
     if(event.target===target&&/^[a-z"]$/.test(event.key)&&!event.ctrlKey&&!event.metaKey){event.preventDefault();registers.paste(event.key,target);return true;}
     if(event.key==='Escape'){event.preventDefault();return true;}return false;}
-  if(event.ctrlKey&&!event.metaKey&&!event.altKey&&event.key==='r'&&event.target.matches?.('textarea')){event.preventDefault();pasteInto=event.target;setStatus({pending:'Ctrl r'});return true;}
+  if(event.ctrlKey&&!event.metaKey&&!event.altKey&&event.key==='r'&&event.target.matches?.('textarea')){event.preventDefault();keys.clear();pasteInto=event.target;setStatus({pending:'Ctrl r'});return true;}
   return false;
 });
 // Reader Admin is a page of controls: Space on a focused button, checkbox, switch, tab or select activates it, as it
@@ -1856,7 +1856,7 @@ document.fonts.ready.then(()=>{refreshScroll();positionPins();});
 reduced.addEventListener('change',resetScroll);
 search=installSearch({api,state,navigate,back:goBack,backstage:()=>openAdmin('indexes'),notify,queue:path=>queue.add(path)});
 const breadcrumbs=installBreadcrumbs({render:trail=>setStatus({trail})});
-controls=installControls({dockSave:slots=>{state.prefs.mobileDock=slots;savePrefs();controls.update({prefs:{...state.prefs}});},proseSet:value=>prose?.set(value),dockTool:tool=>{if(tool==='speak')speech.openMenu();else if(tool==='chat')toggleChat();else if(tool==='search')openSearch();else if(tool==='outline')outline.toggle();else if(tool==='settings')openSettings();},home:()=>navigate(null),quickfix:()=>panels.open('quickfix'),versions:()=>versions.isOpen()?versions.close():versions.open(),layoutSwap:()=>reading.swapLayout(),backstage:()=>openAdmin(),openFolder:folder=>openPicker('all',folder),statusChanged:()=>reading?.updateStatus(),articleWidthPreview:value=>previewArticleWidth(value),articleWidthCommit:()=>commitArticleWidth(),seek:fraction=>reading.seek(fraction),spread:index=>reading.seekSpread(index),thread:id=>{const hit=state.ranges.find(entry=>entry.thread.id===id);if(hit)moveToRange(hit.range);openThread(id);},theme:()=>{state.prefs.theme=oppositeTheme(state.prefs.theme);document.documentElement.dataset.theme=state.prefs.theme;savePrefs();reading.updateStatus();},save:applyPreferences,error:report,outlineToggle:()=>outline.toggle(),outlineOpen:open=>outline.setOpen(open),outlineGo:index=>outline.go(index),themeEditor:setThemeEditorOpen,themeEditorClosed,api,themesChanged,useTheme,previewFont,chatMarkdown,openPath:path=>navigate(path),chatChanged:()=>reading?.updateStatus(),
+controls=installControls({keyboardAccept:index=>keys.acceptCompletion(index),dockSave:slots=>{state.prefs.mobileDock=slots;savePrefs();controls.update({prefs:{...state.prefs}});},proseSet:value=>prose?.set(value),dockTool:tool=>{if(tool==='speak')speech.openMenu();else if(tool==='chat')toggleChat();else if(tool==='search')openSearch();else if(tool==='outline')outline.toggle();else if(tool==='settings')openSettings();},home:()=>navigate(null),quickfix:()=>panels.open('quickfix'),versions:()=>versions.isOpen()?versions.close():versions.open(),layoutSwap:()=>reading.swapLayout(),backstage:()=>openAdmin(),openFolder:folder=>openPicker('all',folder),statusChanged:()=>reading?.updateStatus(),articleWidthPreview:value=>previewArticleWidth(value),articleWidthCommit:()=>commitArticleWidth(),seek:fraction=>reading.seek(fraction),spread:index=>reading.seekSpread(index),thread:id=>{const hit=state.ranges.find(entry=>entry.thread.id===id);if(hit)moveToRange(hit.range);openThread(id);},theme:()=>{state.prefs.theme=oppositeTheme(state.prefs.theme);document.documentElement.dataset.theme=state.prefs.theme;savePrefs();reading.updateStatus();},save:applyPreferences,error:report,outlineToggle:()=>outline.toggle(),outlineOpen:open=>outline.setOpen(open),outlineGo:index=>outline.go(index),themeEditor:setThemeEditorOpen,themeEditorClosed,api,themesChanged,useTheme,previewFont,chatMarkdown,openPath:path=>navigate(path),chatChanged:()=>reading?.updateStatus(),
   open:path=>navigate(path),libraryChanged:async()=>{await loadLibrary();if(!state.doc){if(state.view==='section')renderSectionPage();else if(state.view==='issue')renderHome();}},
   adminHref:(section,...params)=>adminHash(adminPath(section,...params)),adminGo:(section,...params)=>openAdmin(section,...params),backToLibrary,
   markdown:text=>{const template=document.createElement('template');template.innerHTML=DOMPurify.sanitize(window.markdownit({html:false,linkify:true}).render(text),{USE_PROFILES:{html:true}});decorateCodeBlocks(template.content,{wrap:true,lineNumbers:false});return template.innerHTML;}},state.prefs);
