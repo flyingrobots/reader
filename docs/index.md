@@ -31,7 +31,7 @@ This corpus describes how Reader works: its architecture, contracts, capabilitie
 - [Running tests in the sandbox](testing.md) — `scripts/test_jail.py`: what every test run may read, write, reach and start, the canaries that prove it, and the updater's sandboxed smoke step.
 - [Librarian instructions](../AGENTS.md) — the standing agent mandate.
 
-Future work belongs in the [roadmap](../planning/roadmap.md). Intake, reading, maintenance, and validation history belong in `activity/` in the private vault. Keep those records outside `docs/`.
+Future work belongs in the [roadmap](../ROADMAP.md). Intake, reading, maintenance, and validation history belong in `activity/` in the private vault. Keep those records outside `docs/`.
 
 Open `library/index.md` in your private vault to read cataloged material.
 

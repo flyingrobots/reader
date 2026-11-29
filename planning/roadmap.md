@@ -1,6 +1,6 @@
-# Reader roadmap
+# Unscheduled design considerations
 
-This page contains outstanding system work and conditional options. No implementation is currently in progress. Routine filing, reading, reactions, and documentation upkeep follow the [operating procedures](../docs/operations.md); their outcomes belong in private-vault activity records.
+The executable backlog and milestone priorities are in the [Reader roadmap](../ROADMAP.md), generated from GitHub issue frontmatter. This page retains design considerations that are not scheduled task commitments. It is not a second issue tracker. Routine filing and reading follow the [operating procedures](../docs/operations.md).
 
 ## Planned: richer retrieval identity and context
 
@@ -38,14 +38,10 @@ Prerequisite: an accessible Obsidian session with this vault open. Check represe
 | Automated general prose-link validation | Manual link checks become repetitive or miss errors | Reproducible checks with actionable failures; versioned metadata and SQL checks are already provided by the catalog |
 | Additional collection navigation | The catalog becomes difficult to browse | Documents remain reachable through concise, accurate indexes |
 | git-cas or Keep storage | Attachments, duplicate payloads, or retention needs justify a storage layer | Evaluate the sibling repositories `../git-cas/` and `../keep/` relative to the Reader checkout; demonstrate Obsidian access, portability, preservation, and recovery before adoption |
-| Automated inbox processing | The user needs unattended intake | Documented triggers, preservation guarantees, conflict handling, and recovery |
+| Scheduled unattended intake | The user requests an automatic trigger beyond the existing explicit inbox runner | Documented scheduling, preservation guarantees, conflict handling, and recovery |
 
 These options are not scheduled implementations or external tracker issues. Any adopted change must have one observable outcome, explicit exclusions, justified prerequisites, meaningful acceptance checks, and a working intermediate state.
 
 A possible storage evaluation would keep Markdown directly readable and test attachment storage. It must explain how a fresh checkout obtains its content, how relative links keep working, and how content survives maintenance. No storage backend is selected. A watcher or local model is likewise only a possible component of future unattended intake.
 
 When a planned outcome is complete, record its completion and validation in `activity/`, update the relevant system documentation, and remove it from the active roadmap. Preserve historical planning context in the activity archive when needed; do not accumulate completed-work sections here.
-
-## Container-only Coding Jobs
-
-Replace required host clones/worktrees with development inside local Docker dev containers. GitHub configuration discovery must precede preparation; missing configuration requires explicit consent to infer and try one. Preserve pinned sources, verification/publication reconciliation, cancellation, archives and recovery. See the [bounded candidate and acceptance checks](devcontainers/README.md). The setup-only candidate is not enabled as the job runner: durable workspace recovery, container-side agent authentication and end-to-end publication verification remain required. Complete this as a coherent runtime/registration change, without a host fallback.
