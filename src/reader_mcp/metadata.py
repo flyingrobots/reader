@@ -236,7 +236,16 @@ class FrontmatterError(ValueError):
         self.code = code
 
 
-def decode_frontmatter(data):
+class SourceDateLoader(UniqueLoader):
+    """Keep timestamp scalars lexical for source projection; retain safe YAML rules."""
+
+    yaml_constructors = {
+        **UniqueLoader.yaml_constructors,
+        'tag:yaml.org,2002:timestamp': yaml.SafeLoader.construct_scalar,
+    }
+
+
+def decode_frontmatter(data, *, preserve_date_scalars=False):
     """Read a bounded UTF-8 header once; keep body bytes and source values intact."""
     offset = 3 if data.startswith(b'\xef\xbb\xbf') else 0
     payload = data[offset:]
@@ -256,7 +265,7 @@ def decode_frontmatter(data):
     except UnicodeDecodeError as exc:
         raise FrontmatterError('invalid_encoding', 'Frontmatter must use valid UTF-8 bytes.') from exc
     try:
-        raw = yaml.load(header, Loader=UniqueLoader)
+        raw = yaml.load(header, Loader=SourceDateLoader if preserve_date_scalars else UniqueLoader)
         if not isinstance(raw, dict):
             raise ValueError('frontmatter must be a mapping')
     except (yaml.YAMLError, ValueError, RecursionError) as exc:
@@ -264,9 +273,9 @@ def decode_frontmatter(data):
     return raw, payload[opening.end() + closing.end():], header
 
 
-def source_frontmatter(data):
-    """Decode safe source YAML without imposing Reader's authored-document schema."""
-    raw, body, _ = decode_frontmatter(data)
+def source_frontmatter(data, *, preserve_date_scalars=False):
+    """Decode safe source YAML; optionally retain date text for catalog projection."""
+    raw, body, _ = decode_frontmatter(data, preserve_date_scalars=preserve_date_scalars)
     return ({}, body) if raw is None else (_json_value(raw), body)
 
 

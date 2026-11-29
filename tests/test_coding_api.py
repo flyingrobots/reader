@@ -181,6 +181,9 @@ def test_the_job_stream_refuses_a_cursor_that_is_not_ascii_digits(site, after):
 def test_container_discovery_does_not_register_or_start_a_job(site, monkeypatch):
     from reader_mcp.github import GitHubError
     world, server, request = site
+    # WebLibrary starts recovery asynchronously. Establish its worker before
+    # comparing discovery's effects; otherwise startup races this snapshot.
+    assert world.jobs.own()
     calls = []
     commit, tree = 'a' * 40, 'b' * 40
     def revision(repo, ref):

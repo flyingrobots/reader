@@ -2,7 +2,8 @@
 
 Date: 2026-11-28
 
-Status: Accepted; implementation pending.
+Status: Accepted; source-date projection implemented. Private-label filing and
+cloud-consent changes remain pending.
 
 Reader will file user-submitted material in the user's private vault without
 requiring a second approval merely because the material says “confidential,”
@@ -10,8 +11,9 @@ requiring a second approval merely because the material says “confidential,”
 catalog metadata and report a warning, while preserving supplied bytes.
 Permission to send content to a cloud model remains a separate decision.
 
-This record explains the decision for Reader users and implementers. It does
-not announce shipped behavior. The accepted decision was approved by the
+This record explains the decision for Reader users and implementers. Only the
+source-date portion is implemented; the other behavior below remains proposed.
+The accepted decision was approved by the
 maintainer; this agent-written document still needs human editorial review.
 
 ## Context
@@ -119,6 +121,15 @@ guarantee that an installation is private. Implementers must not substitute an
 LLM's judgment for the application's destination and routing policy.
 
 ## Implementation acceptance
+
+The source-date portion is implemented by
+[`source_dates.py`](../../src/reader_mcp/source_dates.py) through the catalog
+planner used by preview and filing. Regression evidence lives in
+[`test_catalog_preserved_invalid.py`](../../tests/test_catalog_preserved_invalid.py)
+and `test_source_date_repairs_file_with_receipt_and_report_warning` in
+[`test_intake.py`](../../tests/test_intake.py). These cover acceptance items 1–2;
+items 3–5 remain outside this implementation. The current date contract is in
+[metadata reference](../metadata.md#source-date-projection).
 
 Use synthetic fixtures; do not copy private submissions into public tests.
 

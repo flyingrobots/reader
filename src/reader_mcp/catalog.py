@@ -1,5 +1,6 @@
 """Versioned frontmatter and a rebuildable, exact SQLite metadata mirror."""
 from contextlib import contextmanager
+from copy import deepcopy
 from datetime import date
 import fcntl
 import hashlib
@@ -26,8 +27,9 @@ MAX_GENERATED_BYTES = 256 * 1024 * 1024
 MAX_SQL_PAGES = 131072  # 512 MiB at the standard page size.
 BLOCK = 1024 * 1024
 from .metadata import (CatalogEnvelope as Metadata,
-                       frontmatter, validate_record)
+                       frontmatter, source_frontmatter, validate_record)
 from .junk import os_junk
+from .source_dates import project_dates, date_notices
 
 # Every schema field has its own SQL column. JSON columns preserve compound types;
 # frontmatter_json also preserves all custom top-level properties without flattening.
@@ -189,6 +191,65 @@ class Catalog:
         return {p for p, entry in files.items() if entry.sha256.encode() in hashes
                 or 'originals' in PurePosixPath(p).parts or 'snapshot' in PurePosixPath(p).parts}
 
+    def new_record(self, path, original, body, *, markdown, direct):
+        """Build and validate the exact metadata owner before admitting its fields."""
+        metadata = dict(original) if direct else project_dates(original)
+        tags = metadata.get('tags', [])
+        if tags is None and not direct:
+            metadata.setdefault('original_frontmatter', deepcopy(original))
+            metadata['tags'] = tags = []
+        if not isinstance(tags, list) or any(not isinstance(t, str) for t in tags):
+            if 'original_frontmatter' in original:
+                raise ValueError(f'Original metadata preservation field already occupied: {path}')
+            metadata['original_frontmatter'] = deepcopy(original)
+            values = tags if isinstance(tags, list) else [tags]
+            if any(type(t) not in (str, int, float, bool) for t in values):
+                raise ValueError(f'Tags require manual normalization: {path}')
+            metadata['tags'] = [str(t) for t in values]
+        title = original.get('title')
+        if not isinstance(title, str) or not title.strip():
+            heading = re.search(rb'^#\s+(.+?)\r?$', body, re.M) if markdown else None
+            title = heading[1].decode('utf-8') if heading else Path(path).name
+        if 'schema_version' in metadata:
+            metadata.setdefault('original_frontmatter', dict(original))
+            metadata.pop('schema_version')
+        if not direct and 'frontmatter_schema_version' in original:
+            metadata.setdefault('original_frontmatter', dict(original))
+        metadata.update(frontmatter_schema_version=VERSION,
+                        document_revision=original.get('document_revision', 1) if direct else 1,
+                        document_id=str(uuid4()), document_path=path,
+                        title=title, type=original.get('type') or ('document' if markdown else 'attachment'),
+                        added=metadata.get('added'), metadata_created=date.today().isoformat())
+        try:
+            meta = validated(metadata)
+        except ValueError as exc:
+            raise ValueError(f'{path}: {exc}') from exc
+        if direct:
+            owner, data = path, emit(meta, body)
+        else:
+            owner = 'catalog/metadata/' + path.removeprefix('library/') + '.md'
+            # Vault-relative embeds avoid ambiguous basename resolution.
+            if any(c in path for c in '[]|#'):
+                raise ValueError(f'Path needs explicit Obsidian embed encoding: {path}')
+            from urllib.parse import quote
+            link = quote(os.path.relpath(self.root / path, (self.root / owner).parent))
+            wrapper = ('\n# ' + title + '\n\nReader metadata for the unchanged original. '
+                       'The embed depends on Obsidian support for this file format.\n\n'
+                       f'![[{path}]]\n\n[Open the original]({link})\n').encode()
+            notices = date_notices(meta)
+            if notices:
+                wrapper += ('\n## Source date notices\n\n' + '\n'.join('- ' + notice for notice in notices) + '\n').encode()
+            data = emit(meta, wrapper)
+        if len(data) > MAX_METADATA_BYTES and owner != path:
+            raise ValueError(f'Metadata too large: {owner}')
+        # Validate the exact emitted header before any migration writes.
+        frontmatter(data)
+        return owner, data, meta
+
+    def editable_source(self, path, original):
+        return ('added' in original or Path(path).name in ('index.md', 'reading-record.md')
+                or path.startswith(('library/reactions/', 'library/connections/', 'library/reflections/')))
+
     def prepare(self, migrate=False):
         files = self.inventory()
         sidecars = self.sidecars()
@@ -201,8 +262,18 @@ class Catalog:
             markdown = Path(path).suffix.lower() == '.md'
             # Only Markdown carries direct frontmatter; other sources are known by their entry alone.
             source = self.source(path, entry) if markdown else None
+            recovered_record = None
             try:
-                original, body = frontmatter(source) if markdown else ({}, None)
+                original, body = source_frontmatter(source, preserve_date_scalars=True) if markdown else ({}, None)
+                # Unversioned independent sources are not metadata owners. Do not
+                # let YAML date construction reject them before projection.
+                source_only = (path not in protected and not self.editable_source(path, original)
+                               and not any(key in original for key in (
+                                   'schema_version', 'frontmatter_schema_version', 'document_revision', 'document_id')))
+                if markdown and not source_only:
+                    strict_original, body = frontmatter(source)
+                    if path not in protected:
+                        original = strict_original
             except ValueError:
                 if path not in protected:
                     raise
@@ -213,6 +284,16 @@ class Catalog:
                 original = {'original_metadata_status': result.status,
                             'original_metadata_diagnostics': result.diagnostics}
                 body = source
+                try:
+                    candidate, candidate_body = source_frontmatter(source, preserve_date_scalars=True)
+                    if project_dates(candidate) != candidate:
+                        # Use the same builder as migration, including emitted
+                        # header limits. Retain the diagnostic fallback on failure.
+                        recovered_record = self.new_record(
+                            path, candidate, candidate_body, markdown=True, direct=False)
+                        original, body = candidate, candidate_body
+                except ValueError:
+                    pass
             if path in sidecars:
                 owner, data, meta = sidecars[path]
                 if original.get('document_id') == meta['document_id']:
@@ -225,54 +306,11 @@ class Catalog:
             else:
                 # Only librarian-managed Markdown gets edited directly. Everything else
                 # receives a wrapper, even if an unrecognized source has no manifest.
-                direct = markdown and path not in protected and (
-                    'added' in original or Path(path).name in ('index.md', 'reading-record.md')
-                    or path.startswith(('library/reactions/', 'library/connections/', 'library/reflections/')))
-                metadata = dict(original)
-                tags = metadata.get('tags', [])
-                if not isinstance(tags, list) or any(not isinstance(t, str) for t in tags):
-                    if 'original_frontmatter' in metadata:
-                        raise ValueError(f'Original metadata preservation field already occupied: {path}')
-                    metadata['original_frontmatter'] = dict(original)
-                    values = tags if isinstance(tags, list) else [tags]
-                    if any(type(t) not in (str, int, float, bool) for t in values):
-                        raise ValueError(f'Tags require manual normalization: {path}')
-                    metadata['tags'] = [str(t) for t in values]
-                title = original.get('title')
-                if not isinstance(title, str) or not title.strip():
-                    heading = re.search(rb'^#\s+(.+?)\r?$', body, re.M) if markdown else None
-                    title = heading[1].decode('utf-8') if heading else Path(path).name
-                if 'schema_version' in metadata:
-                    metadata.setdefault('original_frontmatter', dict(original))
-                    metadata.pop('schema_version')
-                if not direct and 'frontmatter_schema_version' in original:
-                    metadata.setdefault('original_frontmatter', dict(original))
-                metadata.update(frontmatter_schema_version=VERSION,
-                                document_revision=original.get('document_revision', 1) if direct else 1,
-                                document_id=str(uuid4()), document_path=path,
-                                title=title, type=original.get('type') or ('document' if markdown else 'attachment'),
-                                added=original.get('added'), metadata_created=date.today().isoformat())
-                try:
-                    meta = validated(metadata)
-                except ValueError as exc:
-                    raise ValueError(f'{path}: {exc}') from exc
-                if direct:
-                    owner, data = path, emit(meta, body)
-                else:
-                    owner = 'catalog/metadata/' + path.removeprefix('library/') + '.md'
-                    # Vault-relative embeds avoid ambiguous basename resolution.
-                    if any(c in path for c in '[]|#'):
-                        raise ValueError(f'Path needs explicit Obsidian embed encoding: {path}')
-                    from urllib.parse import quote
-                    link = quote(os.path.relpath(self.root / path, (self.root / owner).parent))
-                    wrapper = ('\n# ' + title + '\n\nReader metadata for the unchanged original. '
-                               'The embed depends on Obsidian support for this file format.\n\n'
-                               f'![[{path}]]\n\n[Open the original]({link})\n').encode()
-                    data = emit(meta, wrapper)
-                if len(data) > MAX_METADATA_BYTES and owner != path:
-                    raise ValueError(f'Metadata too large: {owner}')
-                # Validate the exact emitted header before any migration writes.
-                frontmatter(data)
+                direct = markdown and path not in protected and self.editable_source(path, original)
+                if markdown and not direct and path not in protected:
+                    original, body = source_frontmatter(source, preserve_date_scalars=True)
+                owner, data, meta = recovered_record or self.new_record(
+                    path, original, body, markdown=markdown, direct=direct)
                 writes[owner] = data
             if meta['document_path'] != path:
                 raise ValueError(f'Metadata path mismatch: {path}; update document_path after moving')

@@ -383,6 +383,13 @@ Starting a run authorizes that bounded operation; it does not authorize arbitrar
 
 ## Blocked states
 
+Source dates do not need manual editing before filing. Reader projects recognizable
+ISO timestamps into date-only catalog fields without converting timezones. Invalid
+or ambiguous optional dates stay unknown. The final report and catalog sidecar show
+date notices, and the sidecar retains the original values and reasons. Documents
+and delivery receipts remain unchanged. These repairs do not relax receipt,
+path-safety, or existing catalog validation.
+
 The page explains active claims, another owner, missing coding CLI, interrupted reconciliation, empty inventory and unreadable state. These are not interchangeable with no arrivals. Do not steal claims, start a second runner or delete run records just to clear a warning. Confirm the owning process and reconcile its actual state.
 
 ## Live activity

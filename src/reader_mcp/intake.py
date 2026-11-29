@@ -735,6 +735,15 @@ def apply_plan(root, runtime, plan):
     catalog.atomic_write = lambda relative, data, expected=None: journal.write(relative, data)
     catalog.run('migrate')
     catalog.run('check')
+    from .source_dates import date_notices
+    owned_sources = {entry['destination'] + '/originals/' + file['path']
+                     for entry in entries for file in entry['files']}
+    for source, (_, _, metadata) in catalog.sidecars().items():
+        if source in owned_sources:
+            for notice in date_notices(metadata):
+                warning = source + ': ' + notice
+                if warning not in warnings:
+                    warnings.append(warning)
     if (root / 'indexes/settings.json').is_file():
         Browse(root).run(writer=journal.write)
         if Browse(root).run(check=True)['status'] != 'current':
