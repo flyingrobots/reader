@@ -3,6 +3,19 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @source "./";
+/* Outcome fills are fixed semantic pairs so success/error remain recognizable across reading themes. */
+:root { --keyboard-accepted: #166534; --keyboard-invalid: #991b1b; --keyboard-on-outcome: #ffffff; }
+#key-feedback { align-self:stretch; }
+.keyboard-history { position:absolute; bottom:calc(100% + 28px); left:0; width: min(22rem,calc(100vw - 24px)); gap:6px; pointer-events:none; }
+.keyboard-history-row { background:var(--card); color:var(--foreground); transition:opacity 400ms ease; }
+.keyboard-history-row[data-phase=fading] { opacity:0; }
+.keyboard-history-row[data-key-outcome=accepted] [data-slot=kbd] { background:var(--keyboard-accepted); color:var(--keyboard-on-outcome); }
+.keyboard-history-row[data-key-outcome=invalid] [data-slot=kbd] { background:var(--keyboard-invalid); color:var(--keyboard-on-outcome); }
+.keyboard-history-row[data-key-outcome=invalid] { animation:keyboard-reject 180ms ease-out; }
+.keyboard-completions { position:absolute; bottom:calc(100% + 28px); left:0; width:min(24rem,calc(100vw - 24px)); max-height: min(45vh,24rem); overflow:auto; }
+/* Completion list follows history in paint order and may cover it, without stealing page focus. */
+@keyframes keyboard-reject { 50% { opacity:.35; } }
+@media (prefers-reduced-motion:reduce) { .keyboard-history-row { animation:none!important; transition:none; } }
 /* The reader surfaces outside web/src are plain modules. Utilities they name are built too. */
 @source "../../src/reader_mcp/web_ui/*.mjs";
 @custom-variant dark (&:where([data-theme="ink"], [data-theme="ink"] *, [data-theme$="-dark"], [data-theme$="-dark"] *));

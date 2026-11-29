@@ -13,17 +13,17 @@ import {Tooltip, TooltipContent, TooltipProvider, TooltipTrigger} from './compon
 import {CircleMark} from './circle-mark';
 import {useSpeaking, SpeechControl} from './speech-control';
 import {cn} from 'cn';
-import {Card} from './components/ui/card';
+import {KeyboardFeedback, emptyKeyboard, type KeyboardModel} from './keyboard-feedback';
 import {MobileDock, ColorControl} from './mobile-dock';
 
 type Crumb={label?:string;title?:string;folder?:string;current?:boolean;collapsed?:boolean};
 export type StatusTrail={items:Crumb[];hidden:{label:string;folder:string}[];path:string|null};
-export type StatusModel={mode:string;modeLive:string;keys:string;lastKey:string;keySuggestions:string;position:string;section:string;trail:StatusTrail;reading:boolean;command:boolean;pending:string;
+export type StatusModel={mode:string;modeLive:string;keys:string;keyboard:KeyboardModel;position:string;section:string;trail:StatusTrail;reading:boolean;command:boolean;pending:string;
   search:{query:string;at:number;total:number}|null;split:{label:string;title:string}|null;prose:{label:string;intensity:string}|null;quickfix:string;
   version:{text:string;newer:boolean;historical:boolean;title:string;label:string}|null;layout:string;inbox:number};
-export type StatusActions={home:()=>void;quickfix:()=>void;versions:()=>void;layoutSwap:()=>void;backstage:()=>void;openFolder:(folder:string)=>void;statusChanged:()=>void;dockTool:(tool:string)=>void;dockSave:(slots:string[])=>void;proseSet:(value:string)=>void};
+export type StatusActions={keyboardAccept:(index:number)=>void;home:()=>void;quickfix:()=>void;versions:()=>void;layoutSwap:()=>void;backstage:()=>void;openFolder:(folder:string)=>void;statusChanged:()=>void;dockTool:(tool:string)=>void;dockSave:(slots:string[])=>void;proseSet:(value:string)=>void};
 
-let status:StatusModel={mode:'NORMAL',modeLive:'',keys:'<kbd>Space e</kbd> files <kbd>/</kbd> find <kbd>?</kbd> keys',lastKey:'',keySuggestions:'',position:'',section:'',trail:{items:[],hidden:[],path:null},reading:false,command:false,pending:'',
+let status:StatusModel={mode:'NORMAL',modeLive:'',keys:'<kbd>Space e</kbd> files <kbd>/</kbd> find <kbd>?</kbd> keys',keyboard:emptyKeyboard,position:'',section:'',trail:{items:[],hidden:[],path:null},reading:false,command:false,pending:'',
   search:null,split:null,prose:null,quickfix:'',version:null,layout:'scroll',inbox:0};
 const listeners=new Set<()=>void>();
 const subscribe=(listener:()=>void)=>{listeners.add(listener);return ()=>{listeners.delete(listener);};};
@@ -61,12 +61,7 @@ export function StatusLine({actions,progress,pages,outline,width,theme,dock}:{ac
   const s=useSyncExternalStore(subscribe,getStatus),keys=useMemo(()=>hints(s.keys),[s.keys]),spread=s.layout==='spread',waiting=s.inbox;
   return <TooltipProvider delay={300}>
     {s.reading?<nav id="reading-progress" data-status-priority="1" className="reading-progress" aria-label="Reading position"><div id="progress-controls-slot">{progress}</div></nav>:null}
-    <div id="key-feedback" data-status-priority="3" className="relative flex items-center gap-1" aria-label="Keyboard feedback">
-      {s.lastKey?<Kbd title="Last recognized key">{s.lastKey}</Kbd>:null}
-      {s.pending?<Kbd id="status-pending" aria-label="Current chord">{s.pending}</Kbd>:null}
-      <span id="key-suggestions-live" className="sr-only" aria-live="polite" aria-atomic="true">{s.pending?hints(s.keySuggestions):null}</span>
-      {s.pending&&s.keySuggestions?<Card id="key-suggestions" className="absolute bottom-full left-0 mb-8 max-h-64 w-72 flex-row flex-wrap items-center gap-2 overflow-auto p-3" aria-label="Next keys">{hints(s.keySuggestions)}</Card>:null}
-    </div>
+    <KeyboardFeedback model={s.keyboard} accept={actions.keyboardAccept}/>
     <span id="vim-mode" data-status-priority="1" hidden aria-hidden="true">{s.mode}</span>
     <Tip label="Back to library"><Button id="reader-home" data-status-priority="1" variant="ghost" size="icon-sm" className="reader-home" aria-label="Back to library" onClick={actions.home}><CircleMark/></Button></Tip>
     {s.split?<Badge id="split-indicator" data-status-priority="1" variant="outline" className={cn('text-primary',DENSE)} role="status" title={s.split.title}>{s.split.label}</Badge>:null}

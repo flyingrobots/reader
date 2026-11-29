@@ -80,7 +80,7 @@ test('leader: comma is an alias, unknown keys are swallowed, status names the ne
   type(',');assert.match(keys.status().keys,/theme editor/);
   type('t');assert.deepEqual(calls.map(c=>c.name),['theme']);
   type(',','e');assert.deepEqual(calls.map(c=>c.name),['theme','files'],'comma starts the leader');
-  const [,x]=type(' ','x');assert.equal(x.prevented,true);assert.deepEqual(calls.map(c=>c.name),['theme','files'],'an unknown leader key never runs x');
+  const [,x]=type(' ','x');assert.equal(x.prevented,true);assert.deepEqual(calls.map(c=>c.name),['theme','files','x'],'a new valid command cancels the leader');
   type(' ');await wait(80);assert.equal(keys.status(),null,'the leader times out');
 });
 
@@ -159,14 +159,3 @@ test('a key typed in time continues its sequence even when the timeout ran first
   assert.deepEqual(calls.map(c=>c.name),['top'],'too late: no second gg');
   assert.deepEqual(keys.pending().keys,['g'],'the late g is pending on its own');
 });
-
- test('feedback records recognized shortcuts and prefixes, never typing or declined bindings',()=>{
-  let typing=false;const {keys,type}=setup({guard:()=>typing});
-  keys.map({keys:'j',run:()=>{}},{keys:'gg',hint:'top',run:()=>{}},{keys:'x',run:()=>false},{keys:'<F10>',global:true,run:()=>{}});
-  type('j');assert.equal(keys.feedback().lastKey,'j');
-  typing=true;type('g');assert.equal(keys.feedback().lastKey,'j');assert.deepEqual(keys.pending().keys,[]);
-  typing=false;type('x');assert.equal(keys.feedback().lastKey,'j');
-  type('g');assert.match(keys.feedback().keySuggestions,/top/);
-  type('Escape');assert.equal(keys.feedback().lastKey,'Escape');assert.equal(keys.feedback().keySuggestions,'');
-  type('F10');assert.equal(keys.feedback().lastKey,'F10');
- });

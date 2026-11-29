@@ -26,12 +26,12 @@ const {chromium}=require(process.env.READER_PLAYWRIGHT||'playwright-core');
      assert.ok(explorer.y+explorer.height<=footer.y,'File Explorer clears the mobile footer including its safe area: '+JSON.stringify({explorer,footer}));
     }else if(scenario==='keyboard-resize'){
      await page.keyboard.press('j');await page.setViewportSize({width:390,height:844});await page.keyboard.press('k');await page.setViewportSize({width:1300,height:900});
-     assert.equal(await page.locator('#key-feedback kbd').first().textContent(),'k','desktop feedback reflects the latest recognized key after resizing');
+     assert.equal(await page.locator('#keyboard-history [data-key-outcome]').last().locator('kbd').first().textContent(),'k','newest history entry reflects the latest recognized key after resizing');
     }else if(scenario==='mode-live'){
      await page.setViewportSize({width:390,height:844});assert.notEqual(await page.locator('#mode-live').evaluate(el=>getComputedStyle(el).display),'none','mobile retains its screen-reader mode announcement');
     }else if(scenario==='suggestions-live'){
      assert.equal(await page.locator('#key-suggestions-live[aria-live=polite]').count(),1,'suggestion live region exists before a chord starts');
-     await page.keyboard.press('Space');assert.match(await page.locator('#key-suggestions-live').textContent(),/chat/);
+     await page.keyboard.press('Space');assert.match(await page.locator('#key-suggestions-live').textContent(),/Tab or Right Arrow to accept/);
     }else if(scenario==='versions'){
      await page.goto(url+'#read=library/essays/tidal/tidal.md');await page.locator('[data-version-chip]').waitFor();await page.setViewportSize({width:568,height:320});
      await page.locator('#main').focus();await page.keyboard.press('Space');await page.keyboard.press('v');await page.locator('#versions-panel').waitFor();

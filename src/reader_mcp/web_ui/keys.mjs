@@ -50,7 +50,18 @@ export const LIMITS={sequenceMs:650,leaderMs:1200,history:100,count:9999};
  */
 export function createKeys({drawHelp=()=>{},guard=()=>false,escape=()=>{},changed=()=>{},notify=()=>{},storage=globalThis.localStorage,suggestions=null,showPending=null,showLine=null}={}){
   const table=[],commands=[],modes=new Map(),before=[],groups=new Map(),prefixes=new Map();
-  const stack=['normal'];let sectionOrder=[];let pending=[],count='',register=null,timer=0,lastKey='';
+  const stack=['normal'];let sectionOrder=[];let pending=[],count='',register=null,timer=0;
+  let keyboardHistory=[],historyId=0,choice=0,activity=0;
+  const sequence=typed=>[...(count?[count]:[]),...(register!==null?['"'+register]:[]),...typed].map(keyLabel);
+  function record(tokens,label,outcome){
+    const id=++historyId;
+    keyboardHistory=[...keyboardHistory,{id,tokens,label,outcome}].slice(-5);
+    return id;
+  }
+  function cancel(label='Cancelled'){
+    if(pending.length||count||register!==null)record(sequence(pending),label,'cancelled');
+    clearPending();
+  }
   const mode=()=>stack.at(-1);
   const emit=()=>{changed();renderPending();};
   /** Add bindings: {mode:'normal'|'visual'|[…], keys:'gg', when?, run({count,register,args,event}), help?, hint?, group?, display?, global?}.
@@ -69,50 +80,62 @@ export function createKeys({drawHelp=()=>{},guard=()=>false,escape=()=>{},change
   const leads=token=>token==='<Space>'||prefixes.has(token);
   /** Register a mode beyond NORMAL: {label(), hints(), escape()}; enter() pushes it, leave() pops it. */
   function defineMode(name,spec){modes.set(name,spec);}
-  function enter(name){if(mode()!==name)stack.push(name);clearPending();emit();}
-  function leave(name){const i=stack.lastIndexOf(name);if(i>0)stack.splice(i);clearPending();emit();}
+  function enter(name){if(mode()!==name)stack.push(name);cancel();emit();}
+  function leave(name){const i=stack.lastIndexOf(name);if(i>0)stack.splice(i);cancel();emit();}
   const live=(entry,event)=>entry.run&&(!entry.when||entry.when(event));
-  function clearPending(){clearTimeout(timer);timer=0;pending=[];count='';register=null;lapsed=null;}
+  function clearPending(){clearTimeout(timer);timer=0;pending=[];count='';register=null;lapsed=null;choice=0;}
   // A sequence the timer gave up on, and until when its next key still counts. The timer can run late, after a key that
   // was typed in time but is still queued behind a busy page; that key's own timestamp decides, not when it is handled.
   let lapsed=null;
-  function call(entry,args,event){
+  function call(entry,args,event,tokens=sequence(entry.tokens)){
     const context={count:count?Math.min(LIMITS.count,+count):0,register,args,event,keys:api};
     clearPending();
     const result=entry.run(context);
     if(result&&typeof result.catch==='function')result.catch(error=>{console.error(error);notify(error.message||String(error),'error');});
+    if(result!==false)record(tokens,entry.hint||entry.help||entry.keys,'accepted');
     return result!==false;
   }
   /** Run the first live exact binding that does not decline; true when one ran. */
-  function runExact(list,event){for(const {entry,args} of list)if(call(entry,args,event))return true;return false;}
+  function runExact(list,event,typed=pending){
+    const tokens=sequence(typed),savedCount=count,savedRegister=register;
+    for(const {entry,args} of list){count=savedCount;register=savedRegister;if(call(entry,args,event,tokens))return true;}
+    return false;
+  }
   function candidates(typed,event){
     const out=[];for(const entry of table){if(!entry.modes.includes(mode())||entry.global||!live(entry,event))continue;const m=matchKeys(entry.tokens,typed);if(m)out.push({entry,...m});}
     return out;
   }
   /** Feed one key token; returns true when the keymap used it. */
   function feed(token,event){
+    activity++;
     const counting=mode()==='normal'||mode()==='visual';
     if(!pending.length&&counting){
       // "a names the register for the next action; an invalid name cancels it.
-      if(register===''){register=/^[a-z"]$/.test(token)?token:null;lastKey=keyLabel(token);emit();return true;}
-      if(token==='"'&&register===null){register='';lastKey=keyLabel(token);emit();return true;}
-      if(/^[1-9]$/.test(token)||count&&/^[0-9]$/.test(token)){count+=token;lastKey=keyLabel(token);emit();return true;}
+      if(register===''){if(/^[a-z"]$/.test(token))register=token;else{record(sequence([token]),'Unrecognized','invalid');clearPending();}emit();return true;}
+      if(token==='"'&&register===null){register='';emit();return true;}
+      if(/^[1-9]$/.test(token)||count&&/^[0-9]$/.test(token)){count+=token;emit();return true;}
     }
     if(!pending.length&&token===','&&mode()==='normal')token='<Space>';
-    if(!pending.length&&lapsed&&Number.isFinite(event?.timeStamp)&&event.timeStamp<=lapsed.until)({keys:pending,count,register}=lapsed);
+    if(!pending.length&&lapsed&&Number.isFinite(event?.timeStamp)&&event.timeStamp<=lapsed.until){
+      keyboardHistory=keyboardHistory.filter(row=>row.id!==lapsed.historyId);
+      ({keys:pending,count,register}=lapsed);
+    }
     lapsed=null;
     const typed=[...pending,token],found=candidates(typed,event);
     const exact=found.filter(c=>c.kind==='exact'),longer=found.filter(c=>c.kind==='prefix');
     if(!found.length){
-      const leader=leads(pending[0]);const had=pending.length;clearPending();emit();
-      if(leader)return true;  // An unknown key after the leader is swallowed, never typed into the page.
-      return had?feed(token,event):false;
+      const leader=leads(pending[0]),had=pending.length;
+      // A valid fresh prefix/action replaces an unfinished sequence. Otherwise the whole chord is invalid.
+      const restart=had&&(candidates([token],event).length||token===','||/^[1-9"]$/.test(token));
+      if(restart){cancel();return feed(token,event);}
+      if(had||count||register!==null||token.length===1)record(sequence(typed),'Unrecognized','invalid');
+      clearPending();emit();return !!had||leader;
     }
-    if(exact.length&&!longer.length){const ran=runExact(exact,event);if(ran)lastKey=keyLabel(token);emit();if(!ran&&typed.length===1)return false;return true;}
-    lastKey=keyLabel(token);pending=typed;clearTimeout(timer);
+    if(exact.length&&!longer.length){const tokens=sequence(typed),ran=runExact(exact,event,typed);if(!ran)record(tokens,'Unavailable','invalid');emit();if(!ran&&typed.length===1)return false;return true;}
+    pending=typed;choice=0;clearTimeout(timer);
     const ms=pending[0]==='<Space>'?LIMITS.leaderMs:prefixes.get(pending[0])?.ms??LIMITS.sequenceMs,until=Number.isFinite(event?.timeStamp)?event.timeStamp+ms:-Infinity;
     timer=setTimeout(()=>{timer=0;const waiting=candidates(pending,event).filter(c=>c.kind==='exact');
-      if(waiting.length)runExact(waiting,event);else{const kept={keys:pending,count,register,until};clearPending();lapsed=kept;}emit();},ms);
+      if(waiting.length)runExact(waiting,event);else{const kept={keys:pending,count,register,until,historyId:record(sequence(pending),'Timed out','cancelled')};clearPending();lapsed=kept;}emit();},ms);
     emit();return true;
   }
   /** The page's keydown listener. */
@@ -121,16 +144,23 @@ export function createKeys({drawHelp=()=>{},guard=()=>false,escape=()=>{},change
     for(const hook of before)if(hook(event))return;
     const token=keyToken(event);if(!token)return;
     const global=table.find(entry=>entry.global&&live(entry,event)&&entry.keys===token&&!event.metaKey&&!event.altKey);
-    if(global){lastKey=keyLabel(token);event.preventDefault();clearPending();call(global,[],event);emit();return;}
+    if(global){activity++;cancel();event.preventDefault();call(global,[],event,[keyLabel(token)]);emit();return;}
     if(token==='<Esc>'){
-      if(!guard(event)){lastKey=keyLabel(token);emit();}
       // One step toward NORMAL: pending keys first, then the current mode, then the page's own Escape.
-      if(pending.length||count||register!==null){clearPending();emit();if(!guard(event)){event.preventDefault();return;}}
+      if(pending.length||count||register!==null){cancel();emit();if(!guard(event)){event.preventDefault();return;}}
       const spec=modes.get(mode());
       if(mode()!=='normal'&&spec?.escape&&!guard(event)){event.preventDefault();spec.escape();emit();return;}
       escape(event);return;
     }
     if(guard(event)||event.metaKey||event.altKey)return;
+    const options=completions(event);
+    if(!event.shiftKey&&options.length&&(token==='<Tab>'||token==='<Right>')){
+      if(options[choice]?.tokens.length){event.preventDefault();acceptCompletion(choice,event);return;}
+    }
+    if(options.length>1&&(token==='<Down>'||token==='<Up>')){
+      event.preventDefault();choice=(choice+(token==='<Down>'?1:-1)+options.length)%options.length;emit();return;
+    }
+    if(token==='<Tab>'||token==='<Right>'&&!candidates([token],event).length)return;
     if(feed(token,event))event.preventDefault();
   }
   /** Hooks that see keys before the table (a panel's own keys); return true to consume. */
@@ -153,7 +183,35 @@ export function createKeys({drawHelp=()=>{},guard=()=>false,escape=()=>{},change
     return null;
   }
   function renderPending(){showPending?.((count||'')+(register!==null?'"'+register:'')+pending.map(keyLabel).join(' '));}
-  const feedback=()=>({lastKey,keySuggestions:pending.length?hintsFor(pending):''});
+  function completions(event){
+    if(!pending.length)return [];
+    const seen=new Set(),out=[];
+    for(const {entry,kind} of candidates(pending,event)){
+      if(kind!=='prefix')continue;
+      const remainder=entry.tokens.slice(pending.length),slot=remainder.findIndex(token=>PLACEHOLDERS[token]);
+      const tokens=slot<0?remainder:remainder.slice(0,slot);
+      const signature=remainder.join('');if(seen.has(signature))continue;seen.add(signature);
+      out.push({tokens,keys:remainder.map(keyLabel),label:entry.hint||entry.help||entry.keys});
+    }
+    return out;
+  }
+  function acceptCompletion(index,event){
+    const option=completions(event)[index];
+    if(!option?.tokens.length)return false;
+    for(const token of option.tokens){
+      const ctrl=token.match(/^<C-(.+)>$/),base=ctrl?(ctrl[1].length===1?ctrl[1]:`<${ctrl[1]}>`):token;
+      const named=Object.entries(NAMED).find(([,value])=>value===base)?.[0];
+      // Commands that forward the event (e.g. Search) must see the completed key, not Tab.
+      const completed={key:named||base,ctrlKey:!!ctrl,altKey:false,metaKey:false,shiftKey:base.length===1&&base!==base.toLowerCase(),
+        target:event?.target||globalThis.document?.activeElement,timeStamp:event?.timeStamp,preventDefault:()=>event?.preventDefault()};
+      feed(token,completed);
+    }
+    return true;
+  }
+  const feedback=()=>{
+    const choices=completions();choice=Math.min(choice,Math.max(0,choices.length-1));
+    return {keyboard:{active:sequence(pending),choices,selected:choice,ghost:(choices[choice]?.tokens||[]).map(keyLabel),history:keyboardHistory,activity}};
+  };
 
   // Command line --------------------------------------------------------------
   /** Register an Ex command: {name, aliases?, args?, help, complete?(prefix)→[{value,label?}]|Promise, run(args, {bang})}. */
@@ -291,6 +349,6 @@ export function createKeys({drawHelp=()=>{},guard=()=>false,escape=()=>{},change
   defineMode('command',{label:()=>'COMMAND',hints:()=>'',escape:()=>closeLine()});
   /** The help's section order; sections not named follow in the order their first key was mapped. */
   function order(names){sectionOrder=[...names];scheduleHelp();}
-  const api={map,group,prefix,order,defineMode,enter,leave,mode,handle,intercept,status,feedback,command,openLine,closeLine,execute,renderHelp,listed,feed,clear(){clearPending();emit();},pending:()=>({keys:[...pending],count,register}),commands:()=>visibleCommands().map(c=>c.name)};
+  const api={map,group,prefix,order,defineMode,enter,leave,mode,handle,intercept,status,feedback,acceptCompletion,command,openLine,closeLine,execute,renderHelp,listed,feed,clear(){cancel();emit();},pending:()=>({keys:[...pending],count,register}),commands:()=>visibleCommands().map(c=>c.name)};
   return api;
 }
