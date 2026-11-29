@@ -201,7 +201,7 @@ const {chromium}=require(process.env.READER_PLAYWRIGHT||'playwright-core');
    await page.locator('[data-chat-message]').first().waitFor();
    const box=await page.locator('#chat-panel').boundingBox();
    const dock=await page.locator('#reading-progress').boundingBox();
-   assert.ok(box.x>=0&&box.x+box.width<=391&&box.y>=0&&box.y+box.height<=dock.y+1,'bottom sheet within the viewport and above the dock: '+JSON.stringify({box,dock}));
+   assert.ok(box.x>=0&&box.x+box.width<=391&&box.y>0&&box.height>0&&box.y+box.height<=dock.y+1,'bottom sheet within the viewport and above the dock: '+JSON.stringify({box,dock}));
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'no horizontal scroll at phone width');
    await page.screenshot({path:'.reader/web-dev/chat-phone.png'});
    await context.close();}
