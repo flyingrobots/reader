@@ -44,6 +44,7 @@ LOCAL_PROMPT_CHARS = 24_000 * 4
 FAILURES = {
     'missing': 'is not installed', 'quota': 'is out of usage', 'auth': 'is not signed in',
     'timeout': 'did not answer in time', 'invalid': 'gave an answer that could not be accepted',
+    'token-cap': 'stopped at the token cap before finishing its answer',
     'unavailable': 'could not be reached', 'off': 'is not running and starting it is turned off',
     'too-large': 'cannot fit this document', 'model': 'does not recognize its chosen model', 'failed': 'failed'}
 # Worth no second try this run: repeating them only delays the next provider, once per document.
@@ -456,18 +457,25 @@ class Chain:
                    'Every field is required; use an empty string, never null, when one does not apply:\n' + json.dumps(schema))
         if len(request) > LOCAL_PROMPT_CHARS:
             raise ModelFailure('too-large')
-        from .local_model import GPULock
+        from .local_model import Client, GPULock, TokenCap
         local = read_config(self.root)['local']
         client = self.local_client()
         self.start_local(client, local)
         model = self.local_model_name(client, local)
         self.say(f'Asking the local model ({model})…', provider='local', state='asking', model=model)
         messages = [{'role': 'user', 'content': request}]
-        limits = {'max_output': LOCAL_OUTPUT_TOKENS, 'reasoning': LOCAL_REASONING_TOKENS}
+        options = {'max_output': LOCAL_OUTPUT_TOKENS, 'reasoning': LOCAL_REASONING_TOKENS,
+                   'response_format': {'type': 'json_schema', 'json_schema': {
+                       'name': 'reader_inbox_decision', 'strict': True, 'schema': schema,
+                   }}}
         lock = self.gpu or GPULock(self.root)
         with lock('Reader inbox classification'):
-            log.write('local-request.json', json.dumps({'model': model, 'messages': messages, **limits}, indent=2))
-            answer = client.chat(model, messages, timeout=CALL_TIMEOUT, **limits)
+            log.write('local-request.json', json.dumps(Client.chat_body(model, messages, **options), indent=2))
+            try:
+                answer = client.chat(model, messages, timeout=CALL_TIMEOUT, **options)
+            except TokenCap as exc:
+                log.write('local-response.json', json.dumps(exc.response, indent=2))
+                raise ModelFailure('token-cap') from exc
             response = {key: answer[key] for key in ('text', 'finish_reason', 'usage') if key in answer}
             log.write('local-response.json', json.dumps(response, indent=2))
         reply = answer['text']

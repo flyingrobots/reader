@@ -164,6 +164,13 @@ class Rejected(ValueError):
     pass
 
 
+class TokenCap(Rejected):
+    def __init__(self, text: str, reasoning_chars: int, events: int) -> None:
+        super().__init__('Stopped at the token cap before finishing')
+        self.response = {'reason': 'token-cap', 'text': text, 'finish_reason': 'length',
+                         'events': events, 'reasoning_chars': reasoning_chars, 'answer_chars': len(text)}
+
+
 # Client --------------------------------------------------------------------
 
 def connect_direct(parts, timeout):
@@ -290,9 +297,12 @@ class Client:
         return vectors
 
     @staticmethod
-    def chat_body(model, messages, max_output=OUTPUT_TOKENS, reasoning=REASONING_TOKENS):
-        return {'model': model, 'messages': messages, 'stream': True, 'temperature': 0.2,
+    def chat_body(model, messages, max_output=OUTPUT_TOKENS, reasoning=REASONING_TOKENS, *, response_format=None):
+        body = {'model': model, 'messages': messages, 'stream': True, 'temperature': 0.2,
                 'max_tokens': max_output + reasoning, 'stream_options': {'include_usage': True}}
+        if response_format is not None:
+            body['response_format'] = response_format
+        return body
 
     def request_template(self, model, max_output=OUTPUT_TOKENS, reasoning=REASONING_TOKENS):
         """The chat request as archived in an LLM log: the body without messages, no credentials, and the
@@ -303,13 +313,13 @@ class Client:
                 'body': body, 'api_key': bool(self.api_key)}
 
     def chat(self, model, messages, *, on_delta=None, cancelled=lambda: False, timeout=ITEM_TIMEOUT,
-             max_output=OUTPUT_TOKENS, reasoning=REASONING_TOKENS):
+             max_output=OUTPUT_TOKENS, reasoning=REASONING_TOKENS, response_format=None):
         """A chat completion, streamed when the server streams. Returns text, reasoning, finish reason and rates.
 
         Accepts the variants local servers send: `reasoning_content` (LM Studio, llama.cpp) or
         `reasoning` (Ollama) beside `content`; usage, LM Studio `stats` or llama.cpp `timings`
         for the rate; a plain JSON answer when the server ignores `stream`; and an error event."""
-        body = self.chat_body(model, messages, max_output, reasoning)
+        body = self.chat_body(model, messages, max_output, reasoning, response_format=response_format)
         started = time.monotonic()
         deadline = started + timeout
         connection = self.connection(min(timeout, 30))
@@ -412,7 +422,7 @@ class Client:
         elapsed = time.monotonic() - (first or started)
         measured = round(tokens / elapsed, 1) if tokens and elapsed > .05 else None
         if finish == 'length':
-            raise Rejected('Stopped at the token cap before finishing')
+            raise TokenCap(''.join(text), sum(map(len, thinking)), tokens)
         completion = (usage or {}).get('completion_tokens') if isinstance(usage, dict) else None
         return {'text': ''.join(text), 'reasoning': ''.join(thinking), 'finish_reason': finish, 'usage': usage,
                 'tokens': completion or tokens,

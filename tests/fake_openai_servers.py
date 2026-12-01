@@ -63,7 +63,8 @@ class FakeServer:
             def authorized(self, request=None):
                 auth = self.headers.get('Authorization')
                 fake.requests.append({'method': self.command, 'path': self.path, 'model': (request or {}).get('model'),
-                                      'auth': bool(auth), 'stream': (request or {}).get('stream')})
+                                      'auth': bool(auth), 'stream': (request or {}).get('stream'),
+                                      'response_format': (request or {}).get('response_format')})
                 key = fake.options['api_key']
                 if key and auth != 'Bearer ' + key:
                     message = 'invalid api key' + (f' (got {auth})' if fake.options['echo_auth'] else '')
@@ -135,6 +136,14 @@ class FakeServer:
                     raw(b': keep-alive\n\n')
                     if fake.flavor == 'llamacpp':
                         event(chunk({'role': 'assistant', 'content': None}))
+                    if fake.options.get('reasoning_only'):
+                        event(chunk({'reasoning_content': 'one '}))
+                        event(chunk({'reasoning_content': 'two'}))
+                        event(chunk({}, 'length'))
+                        raw(b'data: [DONE]\n\n')
+                        self.wfile.write(b'0\r\n\r\n')
+                        self.wfile.flush()
+                        return
                     if fake.options['thinking']:
                         field = 'reasoning' if fake.flavor == 'ollama' else 'reasoning_content'
                         for thought in ('Reading ', 'the ', 'note. '):

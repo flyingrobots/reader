@@ -39,10 +39,14 @@ source text: as a line in the Activity transcript, and under `model_chain` in
 description depends on it. Each decision's prompt, steps and accepted answer are
 archived under `logs/llm/inbox/` and committed on their own at the end of the run.
 For local calls, open **Admin → LLM logs**, filter to **inbox**, and open the
-decision entry. `local-request.json` holds the model name, the messages Reader
-sent, including the schema, and the token limits. `local-response.json` holds the
-reply text before parsing and any finish reason or usage the server supplied.
-Reader records the reply even when it fails parsing or validation.
+decision entry. `local-request.json` holds the request body Reader sent,
+including the model name, messages, token cap and strict JSON Schema in
+`response_format`. Reader still applies its editorial validator to the reply.
+`local-response.json` holds the reply text before parsing and any finish reason
+or usage the server supplied. Reader records the reply even when it fails
+parsing or validation. If the server reports a length stop, the attempt records
+`token-cap` and archives the number of output events, reasoning characters and
+answer characters alongside any partial reply.
 
 | Provider | How it is confined |
 | --- | --- |

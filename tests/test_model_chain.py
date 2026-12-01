@@ -364,6 +364,30 @@ def test_rejected_local_reply_reaches_run_details(setup, capsys, reply, detail):
     assert response['text'] == reply
 
 
+def test_local_schema_on_wire_and_reasoning_only_token_cap(setup):
+    from fake_openai_servers import FakeServer, guarded_connect
+    from reader_mcp.local_model import Client
+
+    root, runtime, _, make = setup
+    write_config(root, {'order': ['local'], 'local': {'start': 'off'}})
+    with FakeServer('llamacpp', reasoning_only=True) as server:
+        client = Client(server.url, connect=guarded_connect)
+        with pytest.raises(model_chain.NoModelAnswered, match='token cap'):
+            decide(make(client=client), runtime)
+        call, = [request for request in server.requests if request['method'] == 'POST']
+    assert call['response_format'] == {'type': 'json_schema', 'json_schema': {
+        'name': 'reader_inbox_decision', 'strict': True, 'schema': SCHEMA,
+    }}
+    progress = json.loads((runtime / model_chain.STATE).read_text())
+    assert [step['reason'] for step in progress['steps'] if step.get('state') == 'failed'] == ['token-cap']
+    archive, = (root / 'logs/llm/inbox').glob('*/*/*/*')
+    request = json.loads(gzip.decompress((archive / 'local-request.json.gz').read_bytes()))
+    assert request['response_format'] == call['response_format']
+    response = json.loads(gzip.decompress((archive / 'local-response.json.gz').read_bytes()))
+    assert response == {'reason': 'token-cap', 'text': '', 'finish_reason': 'length',
+                        'events': 2, 'reasoning_chars': 7, 'answer_chars': 0}
+
+
 def test_a_provider_out_of_usage_is_not_retried_this_run_but_a_timeout_is(setup):
     root, runtime, bin_dir, make = setup
     counter = bin_dir / 'count'
