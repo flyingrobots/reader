@@ -451,7 +451,7 @@ class Chain:
                     raise ModelFailure('unavailable', 'did not come up after starting') from None
                 time.sleep(1)
 
-    def call_local(self, schema, prompt, validate):
+    def call_local(self, schema, prompt, validate, log):
         request = (prompt + '\n\nAnswer with one JSON object and nothing else, matching this JSON Schema. '
                    'Every field is required; use an empty string, never null, when one does not apply:\n' + json.dumps(schema))
         if len(request) > LOCAL_PROMPT_CHARS:
@@ -462,10 +462,14 @@ class Chain:
         self.start_local(client, local)
         model = self.local_model_name(client, local)
         self.say(f'Asking the local model ({model})…', provider='local', state='asking', model=model)
+        messages = [{'role': 'user', 'content': request}]
+        limits = {'max_output': LOCAL_OUTPUT_TOKENS, 'reasoning': LOCAL_REASONING_TOKENS}
         lock = self.gpu or GPULock(self.root)
         with lock('Reader inbox classification'):
-            answer = client.chat(model, [{'role': 'user', 'content': request}], timeout=CALL_TIMEOUT,
-                                 max_output=LOCAL_OUTPUT_TOKENS, reasoning=LOCAL_REASONING_TOKENS)
+            log.write('local-request.json', json.dumps({'model': model, 'messages': messages, **limits}, indent=2))
+            answer = client.chat(model, messages, timeout=CALL_TIMEOUT, **limits)
+            response = {key: answer[key] for key in ('text', 'finish_reason', 'usage') if key in answer}
+            log.write('local-response.json', json.dumps(response, indent=2))
         reply = answer['text']
         try:
             # Local servers may return null for a string that does not apply.
@@ -510,7 +514,7 @@ class Chain:
             try:
                 request = STAND_IN + prompt if standing_in else prompt
                 if name == 'local':
-                    value = self.call_local(schema, request, validate)
+                    value = self.call_local(schema, request, validate, log)
                 else:
                     value = validate(self.call_cli(name, schema, request, work))
             except ModelFailure as exc:

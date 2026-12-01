@@ -36,8 +36,13 @@ Every step appears as it happens, naming the provider and the reason but never
 source text: as a line in the Activity transcript, and under `model_chain` in
 `GET /api/inbox`. The provider that decided each arrival is recorded as
 `editorial_models` in the batch evidence, because the quality of a title or
-description depends on it. Each decision's prompt, steps and answer are archived
-under `logs/llm/inbox/` and committed on their own at the end of the run.
+description depends on it. Each decision's prompt, steps and accepted answer are
+archived under `logs/llm/inbox/` and committed on their own at the end of the run.
+For local calls, open **Admin → LLM logs**, filter to **inbox**, and open the
+decision entry. `local-request.json` holds the model name, the messages Reader
+sent, including the schema, and the token limits. `local-response.json` holds the
+reply text before parsing and any finish reason or usage the server supplied.
+Reader records the reply even when it fails parsing or validation.
 
 | Provider | How it is confined |
 | --- | --- |

@@ -1,4 +1,5 @@
 """The prescribed model order, with fake CLIs and fake local servers: no real provider is ever called."""
+import gzip
 import json
 import os
 from pathlib import Path
@@ -211,8 +212,12 @@ def test_local_is_the_last_resort_and_skips_embedding_models(setup):
 
 
 def test_local_answer_tolerates_a_code_fence(setup):
-    root, runtime, bin_dir, make = setup
-    assert decide(make(client=FakeClient('```json\n' + json.dumps(ANSWER) + '\n```')), runtime)[0] == ANSWER
+    root, runtime, _, make = setup
+    reply = '```json\n' + json.dumps(ANSWER) + '\n```'
+    assert decide(make(client=FakeClient(reply)), runtime)[0] == ANSWER
+    archive, = (root / 'logs/llm/inbox').glob('*/*/*/*')
+    response = json.loads(gzip.decompress((archive / 'local-response.json.gz').read_bytes()))
+    assert response['text'] == reply
 
 
 def test_reader_starts_lm_studio_when_it_is_down_and_loads_the_chosen_model(setup):
@@ -348,6 +353,15 @@ def test_rejected_local_reply_reaches_run_details(setup, capsys, reply, detail):
     else:
         assert json.dumps(reply) in stderr
     assert reply not in (runtime / model_chain.STATE).read_text()
+    archive, = (root / 'logs/llm/inbox').glob('*/*/*/*')
+    request = json.loads(gzip.decompress((archive / 'local-request.json.gz').read_bytes()))
+    response = json.loads(gzip.decompress((archive / 'local-response.json.gz').read_bytes()))
+    assert request['model'] == 'small-model'
+    assert request['messages'] == [{'role': 'user', 'content': (
+        'Classify.\n\nAnswer with one JSON object and nothing else, matching this JSON Schema. '
+        'Every field is required; use an empty string, never null, when one does not apply:\n' + json.dumps(SCHEMA)
+    )}]
+    assert response['text'] == reply
 
 
 def test_a_provider_out_of_usage_is_not_retried_this_run_but_a_timeout_is(setup):
