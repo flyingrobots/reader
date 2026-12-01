@@ -239,6 +239,12 @@ the reported cause, then explicitly retry `start`, including when the inbox is
 empty because the batch already moved. Retries reconcile recorded destinations
 and bytes; they never infer completion from an empty inbox.
 
+In Admin, open **Run details** for a failed run to see the end of its stderr log.
+When Reader receives and rejects a local model reply, this log includes the
+model name, the rejection reason and the reply as JSON-quoted text. Long replies
+show the beginning and end with a truncation marker. The reply can quote the
+arrival and is kept in the ignored run log until the next run or retry replaces it.
+
 A hook refusal remains an uncommitted batch. Repair the hook's reported cause;
 do not bypass it. The built-in whitespace check covers generated outputs, not
 preserved payloads. A vault hook that rejects original source whitespace requires

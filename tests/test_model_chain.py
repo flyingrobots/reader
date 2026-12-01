@@ -314,6 +314,42 @@ def test_an_invalid_answer_falls_through_and_never_quotes_the_model(setup):
     assert 'SECRET-EXCERPT' not in (runtime / model_chain.STATE).read_text()
 
 
+@pytest.mark.parametrize(('reply', 'detail'), [
+    ('I could not classify this document.', 'returned no JSON'),
+    ('{"title": }', 'returned malformed JSON'),
+    ('{"title": ""}', 'A title is required'),
+    ('start of reply ' + '🙂' * 6000 + ' end of reply', 'returned no JSON'),
+], ids=['no-json', 'malformed-json', 'validation-failed', 'truncated-unicode'])
+def test_rejected_local_reply_reaches_run_details(setup, capsys, reply, detail):
+    from reader_mcp.inbox_view import InboxView
+
+    root, runtime, _, make = setup
+    write_config(root, {'order': ['local']})
+
+    def validate(value):
+        if not value['title']:
+            raise ValueError('A title is required')
+        return value
+
+    with pytest.raises(model_chain.NoModelAnswered, match='stays safely in the inbox'):
+        make(client=FakeClient(reply)).decide('Classify.', SCHEMA, validate, runtime)
+    captured = capsys.readouterr()
+    (runtime / 'stderr.log').write_text(captured.err, encoding='utf-8')
+    (runtime / 'events.jsonl').write_text(captured.out, encoding='utf-8')
+    (runtime / 'state.json').write_text(json.dumps({'status': 'failed', 'message': 'Open run details.'}))
+
+    stderr = InboxView(root).events()['stderr_tail']
+    assert stderr is not None
+    assert 'small-model' in stderr and detail in stderr
+    if reply.startswith('start of reply'):
+        assert 'start of reply' in stderr and 'end of reply' in stderr
+        assert '[reply truncated]' in stderr
+        assert (runtime / 'stderr.log').stat().st_size < 8 * 1024
+    else:
+        assert json.dumps(reply) in stderr
+    assert reply not in (runtime / model_chain.STATE).read_text()
+
+
 def test_a_provider_out_of_usage_is_not_retried_this_run_but_a_timeout_is(setup):
     root, runtime, bin_dir, make = setup
     counter = bin_dir / 'count'

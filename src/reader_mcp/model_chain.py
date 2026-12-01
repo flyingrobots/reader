@@ -359,9 +359,7 @@ class Chain:
 
     # Providers -----------------------------------------------------------
 
-    def call(self, name, schema, prompt, work):
-        if name == 'local':
-            return self.call_local(schema, prompt)
+    def call_cli(self, name, schema, prompt, work):
         executable = find_cli(name, self.environ, self.codex if name == 'codex' else None)
         if not executable:
             raise ModelFailure('missing')
@@ -453,7 +451,7 @@ class Chain:
                     raise ModelFailure('unavailable', 'did not come up after starting') from None
                 time.sleep(1)
 
-    def call_local(self, schema, prompt):
+    def call_local(self, schema, prompt, validate):
         request = (prompt + '\n\nAnswer with one JSON object and nothing else, matching this JSON Schema. '
                    'Every field is required; use an empty string, never null, when one does not apply:\n' + json.dumps(schema))
         if len(request) > LOCAL_PROMPT_CHARS:
@@ -468,10 +466,23 @@ class Chain:
         with lock('Reader inbox classification'):
             answer = client.chat(model, [{'role': 'user', 'content': request}], timeout=CALL_TIMEOUT,
                                  max_output=LOCAL_OUTPUT_TOKENS, reasoning=LOCAL_REASONING_TOKENS)
-        # Nothing enforces the schema on a local server, and small models write null for "not applicable".
-        names = schema.get('properties', {})
-        return {key: '' if value is None and names.get(key, {}).get('type') == 'string' else value
-                for key, value in parse_json_object(answer['text']).items()}
+        reply = answer['text']
+        try:
+            # Local servers may return null for a string that does not apply.
+            names = schema.get('properties', {})
+            parsed = {key: '' if value is None and names.get(key, {}).get('type') == 'string' else value
+                      for key, value in parse_json_object(reply).items()}
+            return validate(parsed)
+        except (ModelFailure, ValueError, KeyError, TypeError) as exc:
+            # Keep the diagnostic within the 8 KiB Run details tail. JSON quoting keeps control characters inert.
+            quoted = json.dumps(reply)
+            if len(quoted) > 6000:
+                quoted = quoted[:3000] + ' … [reply truncated] … ' + quoted[-3000:]
+            detail = json.dumps(str(exc)[:160])[:1000]
+            model_label = json.dumps(model[:160])[:400]
+            print(f'Reader model chain: {model_label}: rejected local reply ({type(exc).__name__} {detail})\n{quoted}',
+                  file=sys.stderr, flush=True)
+            raise
 
     # The walk ------------------------------------------------------------
 
@@ -497,13 +508,17 @@ class Chain:
                 self.say(f'Asking {label}…', provider=name, state='asking')
             started = time.monotonic()
             try:
-                value = validate(self.call(name, schema, STAND_IN + prompt if standing_in else prompt, work))
+                request = STAND_IN + prompt if standing_in else prompt
+                if name == 'local':
+                    value = self.call_local(schema, request, validate)
+                else:
+                    value = validate(self.call_cli(name, schema, request, work))
             except ModelFailure as exc:
                 reason, text = exc.reason, str(exc)
             except subprocess.TimeoutExpired:
                 reason, text = 'timeout', FAILURES['timeout']
             except (ValueError, KeyError, TypeError) as exc:
-                # A validator's message can quote model output, so only the kind of failure is shown or logged.
+                # Keep provider summaries free of text that a validator might quote.
                 reason, text = 'invalid', FAILURES['invalid']
                 print(f'Reader model chain: {label}: rejected answer ({type(exc).__name__})', file=sys.stderr, flush=True)
             except Exception as exc:
