@@ -4,7 +4,7 @@
 
 ## 0.2.0 - 2026-12-05
 
-- Keyboard: an unfinished key sequence (`g`, the leader, Ctrl-w) no longer times out. It waits until you finish it, start another shortcut or press Escape, and the **Timed out** entry in Keyboard history is gone. A command that also starts a longer one still runs by itself after a short wait ([ADR 0004](docs/decisions/0004-sequences-do-not-time-out.md)).
+- Keyboard: an unfinished key sequence (`g`, the leader, Ctrl-w) no longer times out. It waits until you finish it, start another shortcut or press Escape, and the **Timed out** entry in Keyboard history is gone. A command that also starts a longer one (the homepage's `]` while `]q` is available) no longer runs after a pause: Enter or the next key runs it, and the completion list offers Enter first ([ADR 0004](docs/decisions/0004-sequences-do-not-time-out.md), closes #364).
 - Inbox: source documents with imperfect date metadata are filed; the date is projected into catalog metadata and the source bytes stay unchanged (#362).
 - Inbox: run details show a rejected local model reply with the model name and the parse or validation failure.
 - Inbox: local model prompts and replies are archived before validation.

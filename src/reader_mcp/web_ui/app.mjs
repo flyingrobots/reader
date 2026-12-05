@@ -1506,7 +1506,7 @@ function stepLink(delta,{count}){
 function seekEdge(end){jumps.record();if(reading.hasBook()){reading.seek(end?1:0);return;}scrollToPosition(end?document.documentElement.scrollHeight:0);placeKeeper.edge(end,motion());}
 const R='Reading',L='Leader: Space or comma',H='Homepage',S='Search page',M='Marks and jumps',Q='Lists',P='In panels',W='Split view: Ctrl w or Space W',X='Scratch pad';
 keys.group('<Space>,','more');
-keys.prefix('<C-w>',{label:'WINDOW',ms:1500});
+keys.prefix('<C-w>',{label:'WINDOW'});
 keys.order([R,'Selecting (v, V)',M,Q,L,W,X,H,S,P]);
 /** In a split pane, the shell owns the queue, chat and help: the pane forwards those keys. */
 /** The raw bytes of the open current document or inbox preview, in a new tab; a historical view has no raw route. */

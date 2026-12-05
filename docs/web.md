@@ -221,9 +221,11 @@ quickly disappear. A valid new shortcut cancels an unfinished sequence; the old
 sequence appears as **Cancelled**. Escape cancels pending input first.
 
 Pending input waits, and stays visible, until you complete it, start another
-shortcut or press Escape; no timeout cancels it. Only a command that also starts a
-longer one, such as the homepage's `]` while `]q` is available, runs by itself after a short wait (0.65 seconds;
-1.2 seconds after the leader). History holds up to five entries: accepted/cancelled
+shortcut or press Escape; no timeout cancels or runs it. When the keys you have
+typed are already a command and also start a longer one, such as the homepage's
+`]` while `]q` is available, the completion offers **Enter** first: Enter (or Tab)
+runs the shorter command, and any key that cannot extend it runs it and then
+counts on its own. History holds up to five entries: accepted/cancelled
 entries start fading after 1.2 seconds of no shortcut input; rejected entries after
 0.18 seconds. Fades last 0.4 seconds. Reduced-motion mode disables movement and
 flashing and removes entries when fading would start. Green confirms dispatch was accepted, not that an asynchronous operation
@@ -380,7 +382,7 @@ top or bottom of the window in continuous reading.
 Deliberate changes from the earlier keys: Escape with a pending leader or
 sequence now only cancels it (one step), instead of also closing panels; `"`,
 `v`, `V`, `:`, `m`, `'`, `%`, `K`, `z`, digits and Ctrl-o / Ctrl-i are now bound in NORMAL;
-in the homepage `]` waits 650 ms for a second key while a location list exists.
+in the homepage `]` waits for Enter or another key while a location list exists.
 Every other key behaves as before.
 
 ### Dates and time zones
