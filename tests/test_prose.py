@@ -112,6 +112,7 @@ def test_full_request_with_34x_output_succeeds_in_bounded_batches(tmp_path):
         assert set(result['segments']) == {'s0', 's1', 's2', 's3'}
         assert all(result['segments'][key] for key in result['segments'])
         sizes = [int(line) for line in calls.read_text().split()]
+        assert len(sizes) == 2, 'four 128 KiB segments make exactly two calls'
         assert max(size * 34 for size in sizes) < prose_module.MAX_OUTPUT, 'each call stays under the output cap'
     finally:
         calls.unlink(missing_ok=True)
