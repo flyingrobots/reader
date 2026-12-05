@@ -32,6 +32,10 @@ MAX_DOCUMENT_TEXT = 4 * 1024**2
 MAX_SEGMENT_TEXT = 128 * 1024
 MAX_SEGMENTS = 2000
 MAX_OUTPUT = 16 * 1024**2
+# One `colorful ir` call takes at most this much text. Colorful's IR measured about 33x its
+# input (flyingrobots/colorful-language#325), so 256 KiB leaves a worst case near 8.5 MiB,
+# about half of MAX_OUTPUT. Two maximum-size segments always fit in one call.
+MAX_CALL_TEXT = 256 * 1024
 TIMEOUT = 10
 SEPARATOR = '\n\n'
 INSTALL = 'cargo install --path crates/colorful-cli --locked'  # in a colorful-language checkout
@@ -404,17 +408,32 @@ class Prose:
             while len(self.budgets) > 256:
                 self.budgets.popitem(last=False)
         if missing:
-            chunk = [texts[i] for i in missing]
-            for index, value in zip(missing, self.run(status['path'], chunk)):
-                results[index] = value
-                with self.lock:
-                    self.cache[keys[index]] = value
-                    self.cache_bytes += 16 + 12 * len(value)
-                    while self.cache_bytes > 64 * 1024**2 and self.cache:
-                        _, old = self.cache.popitem(last=False)
-                        self.cache_bytes -= 16 + 12 * len(old)
+            for batch in self.batches(texts, missing):
+                chunk = [texts[i] for i in batch]
+                for index, value in zip(batch, self.run(status['path'], chunk)):
+                    results[index] = value
+                    with self.lock:
+                        self.cache[keys[index]] = value
+                        self.cache_bytes += 16 + 12 * len(value)
+                        while self.cache_bytes > 64 * 1024**2 and self.cache:
+                            _, old = self.cache.popitem(last=False)
+                            self.cache_bytes -= 16 + 12 * len(old)
         return {'segments': {segment['id']: results[index] for index, segment in enumerate(segments)},
                 'version': status['version'], 'roles': list(ROLES)}
+
+    @staticmethod
+    def batches(texts, indexes):
+        """Split ``indexes`` at segment boundaries into groups of at most MAX_CALL_TEXT bytes."""
+        batch, size = [], 0
+        for index in indexes:
+            cost = len(texts[index].encode()) + len(SEPARATOR)
+            if batch and size + cost > MAX_CALL_TEXT:
+                yield batch
+                batch, size = [], 0
+            batch.append(index)
+            size += cost
+        if batch:
+            yield batch
 
     def run(self, binary, texts):
         """``colorful ir -`` with bounded time and output, then admission and projection."""

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Prose colors: a full 512 KiB request no longer fails on Colorful's 16 MiB output cap. Uncached segments go to Colorful in calls of at most 256 KiB, split at segment boundaries (#169).
+
 ## 0.2.0 - 2026-12-05
 
 - Keyboard: an unfinished key sequence (`g`, the leader, Ctrl-w) no longer times out. It waits until you finish it, start another shortcut or press Escape, and the **Timed out** entry in Keyboard history is gone. A command that also starts a longer one (the homepage's `]` while `]q` is available) no longer runs after a pause: Enter or the next key runs it, and the completion list offers Enter first ([ADR 0004](docs/decisions/0004-sequences-do-not-time-out.md), closes #364).
