@@ -101,6 +101,22 @@ def test_timeout_output_cap_and_request_limits(tmp_path, monkeypatch):
     engine.colorize(('library/b.md', '1' * 64), [{'id': 'p', 'text': 'a different library holds it'}])
 
 
+def test_full_request_with_34x_output_succeeds_in_bounded_batches(tmp_path):
+    binary = fake(tmp_path, 'wide')
+    calls = FAKE.with_name(FAKE.name + '.calls')
+    calls.unlink(missing_ok=True)
+    try:
+        segments = [{'id': f's{i}', 'text': (f'the library {i} ' * 10_000)[:128 * 1024]} for i in range(4)]
+        assert sum(len(s['text'].encode()) for s in segments) == 512 * 1024
+        result = Prose(binary).colorize(DOC, segments)
+        assert set(result['segments']) == {'s0', 's1', 's2', 's3'}
+        assert all(result['segments'][key] for key in result['segments'])
+        sizes = [int(line) for line in calls.read_text().split()]
+        assert max(size * 34 for size in sizes) < prose_module.MAX_OUTPUT, 'each call stays under the output cap'
+    finally:
+        calls.unlink(missing_ok=True)
+
+
 def test_missing_binary_and_version_floor_messages(tmp_path):
     empty = tmp_path / 'empty'
     empty.mkdir()
