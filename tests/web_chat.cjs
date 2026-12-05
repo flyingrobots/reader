@@ -98,12 +98,15 @@ const {chromium}=require(process.env.READER_PLAYWRIGHT||'playwright-core');
   await page.locator('[data-chat-message][data-author=Claude]').nth(1).waitFor({timeout:15000});
   await answer.locator('[data-chat-quote]').click();
   await page.waitForFunction(()=>document.querySelector('[data-chat-message][data-author=Claude]')?.hasAttribute('data-chat-flash'));
-  const seen=await reply.evaluate(el=>{const r=el.getBoundingClientRect(),p=document.querySelector('#chat-panel').getBoundingClientRect();return r.bottom>p.top&&r.top<p.bottom;});
+  // In view means inside the scroller's viewport, which the header and composer do not cover. Overlap, not containment,
+  // so a reply taller than the viewport still counts.
+  const inViewport=el=>{const r=el.getBoundingClientRect(),v=document.querySelector('#chat-panel [data-slot="message-scroller-viewport"]').getBoundingClientRect();return r.bottom>v.top&&r.top<v.bottom;};
+  const seen=await reply.evaluate(inViewport);
   assert.ok(seen,'the quoted message is scrolled into view');
   // Content that arrives after the jump (a streamed reply growing) must not pull the view back to the end.
   await page.evaluate(()=>new Promise(done=>{const content=document.querySelector('#chat-panel [data-slot=message-scroller-content]'),late=document.createElement('div');late.dataset.lateContent='';late.style.height='600px';content.append(late);
    requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(done)));}));
-  const held=await reply.evaluate(el=>{const r=el.getBoundingClientRect(),p=document.querySelector('#chat-panel').getBoundingClientRect();return r.bottom>p.top&&r.top<p.bottom;});
+  const held=await reply.evaluate(inViewport);
   await page.evaluate(()=>document.querySelector('[data-late-content]')?.remove());
   assert.ok(held,'the quoted message stays in view when content arrives after the jump');
   // Typing straight past the mention list keeps every character.
