@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Prose colors: a full 512 KiB request no longer fails on Colorful's 16 MiB output cap. Uncached segments go to Colorful in calls of at most 256 KiB, split at segment boundaries (#169).
+- Prose colors: a full 512 KiB request no longer fails on Colorful's 16 MiB output cap. Uncached segments go to Colorful in calls of about 256 KiB, split at segment boundaries (#169).
 
 ## 0.2.0 - 2026-12-05
 

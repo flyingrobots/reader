@@ -35,7 +35,7 @@ MAX_SEGMENTS = 2000
 MAX_OUTPUT = 16 * 1024**2
 # One `colorful ir` call takes at most this much text: two maximum-size segments and the
 # separator between them. Colorful's IR measured about 33x its input
-# (flyingrobots/colorful-language#325), so a call's worst case is about 8.6 MiB, half of
+# (flyingrobots/colorful-language#325), so a call's worst case is about 8.25 MiB, half of
 # MAX_OUTPUT. A 512 KiB request needs at most 3 calls.
 MAX_CALL_TEXT = 2 * MAX_SEGMENT_TEXT + len(SEPARATOR)
 TIMEOUT = 10
