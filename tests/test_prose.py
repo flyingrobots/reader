@@ -118,6 +118,16 @@ def test_full_request_with_34x_output_succeeds_in_bounded_batches(tmp_path):
         calls.unlink(missing_ok=True)
 
 
+def test_batches_need_at_most_three_calls_for_a_full_request():
+    sizes = [100 * 1024] * 4 + [112 * 1024]
+    texts = ['a' * size for size in sizes]
+    groups = list(Prose.batches(texts, range(len(texts))))
+    assert len(groups) == 3
+    assert [i for group in groups for i in group] == list(range(5)), 'order and membership are kept'
+    for group in groups:
+        assert len('\n\n'.join(texts[i] for i in group).encode()) <= prose_module.MAX_CALL_TEXT
+
+
 def test_missing_binary_and_version_floor_messages(tmp_path):
     empty = tmp_path / 'empty'
     empty.mkdir()

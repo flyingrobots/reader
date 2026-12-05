@@ -30,14 +30,15 @@ MIN_VERSION_TEXT = '.'.join(map(str, MIN_VERSION))
 MAX_REQUEST_TEXT = 512 * 1024
 MAX_DOCUMENT_TEXT = 4 * 1024**2
 MAX_SEGMENT_TEXT = 128 * 1024
+SEPARATOR = '\n\n'
 MAX_SEGMENTS = 2000
 MAX_OUTPUT = 16 * 1024**2
-# One `colorful ir` call takes at most this much text. Colorful's IR measured about 33x its
-# input (flyingrobots/colorful-language#325), so 256 KiB leaves a worst case near 8.5 MiB,
-# about half of MAX_OUTPUT. Two maximum-size segments always fit in one call.
-MAX_CALL_TEXT = 256 * 1024
+# One `colorful ir` call takes at most this much text: two maximum-size segments and the
+# separator between them. Colorful's IR measured about 33x its input
+# (flyingrobots/colorful-language#325), so a call's worst case is about 8.6 MiB, half of
+# MAX_OUTPUT. A 512 KiB request needs at most 3 calls.
+MAX_CALL_TEXT = 2 * MAX_SEGMENT_TEXT + len(SEPARATOR)
 TIMEOUT = 10
-SEPARATOR = '\n\n'
 INSTALL = 'cargo install --path crates/colorful-cli --locked'  # in a colorful-language checkout
 ROLES = ('function', 'proper', 'quote', 'number', 'punct', 'noun', 'verb', 'adjective', 'adverb')
 TOKEN_KINDS = {'WORD', 'NUMBER', 'PUNCTUATION', 'QUOTE'}
@@ -426,10 +427,11 @@ class Prose:
         """Split ``indexes`` at segment boundaries into groups of at most MAX_CALL_TEXT bytes."""
         batch, size = [], 0
         for index in indexes:
-            cost = len(texts[index].encode()) + len(SEPARATOR)
+            cost = len(texts[index].encode()) + (len(SEPARATOR) if batch else 0)
             if batch and size + cost > MAX_CALL_TEXT:
                 yield batch
                 batch, size = [], 0
+                cost = len(texts[index].encode())
             batch.append(index)
             size += cost
         if batch:
