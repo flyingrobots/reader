@@ -57,7 +57,7 @@ name = json.load(sys.stdin).get("toolCall", {}).get("name")
 print(json.dumps({"decision": "allow" if name == "finish" else "deny", "reason": "Reader gives this call no tools"}))
 '''
 LIBRARIAN = 'codex'
-STAND_IN = ('Codex, the Reader librarian, is out of office, so you are working as a stand-in for this one bounded task. '
+STAND_IN = ('The usual Reader intake model is out of office, so you are working as a stand-in for this one bounded task. '
             'You are not the librarian: do not adopt their persona, voice or name, and do not claim their past work or judgment. '
             'Do this task on its own terms.\n\n')
 # An alias the Claude CLI resolves to its current Opus. Reader always names a model, so an interactive default it

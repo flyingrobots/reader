@@ -396,18 +396,20 @@ def validate_paths(root: Path, paths=(), *, allow_legacy=False, profile='auto') 
 NEUTRAL_LIBRARIAN = 'Reader'
 
 
+# Role labels written into catalogs before the librarian name became vault configuration (#139).
+# Matched as a prefix so suffixed forms such as `... (curator)` stay recognised.
+LEGACY_INTAKE_ROLES = ('Reader librarian', 'Reader intake')
+
+
 def is_intake_role(name: str, librarian: str | None = None) -> bool:
     """True when an author label names the vault's librarian or the intake automation rather than a source writer.
 
-    The librarian is the vault's configured navigation author; the neutral fallback is always recognised.
-    A name matches itself or itself followed by a space or parenthesis (a role suffix). The neutral
-    fallback also matches only as a role (`Reader librarian ...`), so a source author such as `Reader Digest` is kept."""
+    Recognised: the exact neutral name, the legacy role labels (prefix), and the configured librarian
+    name (exact, or followed by a space or parenthesis; choose a distinctive name)."""
     configured = (librarian or '').strip()
-    if configured and configured != NEUTRAL_LIBRARIAN and (name == configured or name.startswith((configured + ' ', configured + '('))):
+    if configured != NEUTRAL_LIBRARIAN and configured and name.startswith((configured + ' ', configured + '(')):
         return True
-    if name == NEUTRAL_LIBRARIAN or name.startswith((NEUTRAL_LIBRARIAN + ' librarian', NEUTRAL_LIBRARIAN + ' (')):
-        return True
-    return name == 'Reader intake'
+    return name in {NEUTRAL_LIBRARIAN, configured} - {''} or name.startswith(LEGACY_INTAKE_ROLES)
 
 
 _BYLINE_PLACEHOLDERS = {

@@ -27,7 +27,10 @@ SKIP_PREFIXES = ('src/reader_mcp/web_ui/controls/', 'src/reader_mcp/web_ui/vendo
 # A quoted string literal on one line, in Python, JavaScript or TypeScript.
 LITERAL = re.compile(r'''(['"`])([^'"`\\\n]{1,100})\1''')
 # Explicit exceptions: (file, digest of the literal) -> reason. Keep this list short.
-ALLOWED = {}
+ALLOWED = {
+    ('src/reader_mcp/metadata.py', '5de8b9f1bb9725d57075388debcdebd324de414efd013c5066e9685865b21e2b'):
+        "legacy byline recognition for catalogs written before #139",
+}
 
 
 def digest(text):
