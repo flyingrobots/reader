@@ -75,7 +75,8 @@ export function createKeys({drawHelp=()=>{},guard=()=>false,escape=()=>{},change
   /** Name a key prefix for the leader hints, e.g. group('<Space>,','more'). */
   function group(prefix,hint){groups.set(prefix,hint);}
   /** A key that starts a family like the leader does, e.g. prefix('<C-w>',{label:'WINDOW',ms:1500}): while it waits, the
-   *  status line shows the label and the family's hints, and an unknown next key is swallowed. */
+   *  status line shows the label and the family's hints, and an unknown next key is swallowed. `ms` is how long a
+   *  command in the family that also starts a longer one waits before it runs; the family itself never times out. */
   function prefix(token,{label,ms=LIMITS.leaderMs}={}){prefixes.set(token,{label,ms});}
   const leads=token=>token==='<Space>'||prefixes.has(token);
   /** Register a mode beyond NORMAL: {label(), hints(), escape()}; enter() pushes it, leave() pops it. */
@@ -83,10 +84,7 @@ export function createKeys({drawHelp=()=>{},guard=()=>false,escape=()=>{},change
   function enter(name){if(mode()!==name)stack.push(name);cancel();emit();}
   function leave(name){const i=stack.lastIndexOf(name);if(i>0)stack.splice(i);cancel();emit();}
   const live=(entry,event)=>entry.run&&(!entry.when||entry.when(event));
-  function clearPending(){clearTimeout(timer);timer=0;pending=[];count='';register=null;lapsed=null;choice=0;}
-  // A sequence the timer gave up on, and until when its next key still counts. The timer can run late, after a key that
-  // was typed in time but is still queued behind a busy page; that key's own timestamp decides, not when it is handled.
-  let lapsed=null;
+  function clearPending(){clearTimeout(timer);timer=0;pending=[];count='';register=null;choice=0;}
   function call(entry,args,event,tokens=sequence(entry.tokens)){
     const context={count:count?Math.min(LIMITS.count,+count):0,register,args,event,keys:api};
     clearPending();
@@ -116,11 +114,6 @@ export function createKeys({drawHelp=()=>{},guard=()=>false,escape=()=>{},change
       if(/^[1-9]$/.test(token)||count&&/^[0-9]$/.test(token)){count+=token;emit();return true;}
     }
     if(!pending.length&&token===','&&mode()==='normal')token='<Space>';
-    if(!pending.length&&lapsed&&Number.isFinite(event?.timeStamp)&&event.timeStamp<=lapsed.until){
-      keyboardHistory=keyboardHistory.filter(row=>row.id!==lapsed.historyId);
-      ({keys:pending,count,register}=lapsed);
-    }
-    lapsed=null;
     const typed=[...pending,token],found=candidates(typed,event);
     const exact=found.filter(c=>c.kind==='exact'),longer=found.filter(c=>c.kind==='prefix');
     if(!found.length){
@@ -132,14 +125,18 @@ export function createKeys({drawHelp=()=>{},guard=()=>false,escape=()=>{},change
       clearPending();emit();return !!had||leader;
     }
     if(exact.length&&!longer.length){const tokens=sequence(typed),ran=runExact(exact,event,typed);if(!ran)record(tokens,'Unavailable','invalid');emit();if(!ran&&typed.length===1)return false;return true;}
-    pending=typed;pendingEvent=event;choice=0;armTimeout(event);
+    pending=typed;pendingEvent=event;choice=0;armTimeout();
     emit();return true;
   }
-  function armTimeout(event){
-    clearTimeout(timer);const original=pendingEvent;
-    const ms=pending[0]==='<Space>'?LIMITS.leaderMs:prefixes.get(pending[0])?.ms??LIMITS.sequenceMs,until=Number.isFinite(event?.timeStamp)?event.timeStamp+ms:-Infinity;
-    timer=setTimeout(()=>{timer=0;const waiting=candidates(pending,original).filter(c=>c.kind==='exact');
-      if(waiting.length){const tokens=sequence(pending);if(!runExact(waiting,original))record(tokens,'Unavailable','invalid');}else{const kept={keys:pending,count,register,until,historyId:record(sequence(pending),'Timed out','cancelled')};clearPending();lapsed=kept;}emit();},ms);
+  // An unfinished sequence waits until it is completed, replaced or cancelled; no deadline cancels it. The one timer
+  // left settles an ambiguity: a sequence that is a command and also starts a longer one (] and ]]) runs when no
+  // further key arrives.
+  function armTimeout(){
+    clearTimeout(timer);timer=0;const original=pendingEvent;
+    if(!candidates(pending,original).some(c=>c.kind==='exact'))return;
+    const ms=pending[0]==='<Space>'?LIMITS.leaderMs:prefixes.get(pending[0])?.ms??LIMITS.sequenceMs;
+    timer=setTimeout(()=>{timer=0;const waiting=candidates(pending,original).filter(c=>c.kind==='exact');if(!waiting.length)return;
+      const tokens=sequence(pending);if(!runExact(waiting,original))record(tokens,'Unavailable','invalid');emit();},ms);
   }
   /** The page's keydown listener. */
   function handle(event){
@@ -162,7 +159,7 @@ export function createKeys({drawHelp=()=>{},guard=()=>false,escape=()=>{},change
       if(options[choice]?.tokens.length){event.preventDefault();acceptCompletion(choice,event);return;}
     }
     if(options.length>1&&(token==='<Down>'||token==='<Up>')){
-      event.preventDefault();choice=(choice+(token==='<Down>'?1:-1)+options.length)%options.length;activity++;armTimeout(event);emit();return;
+      event.preventDefault();choice=(choice+(token==='<Down>'?1:-1)+options.length)%options.length;activity++;armTimeout();emit();return;
     }
     if(token==='<Tab>'||token==='<Right>'&&!candidates([token],event).length)return;
     if(feed(token,event))event.preventDefault();

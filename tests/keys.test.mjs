@@ -1,4 +1,4 @@
-// The keymap's sequence parser: tokens, counts, "a registers, multi-key timeouts, leader swallowing,
+// The keymap's sequence parser: tokens, counts, "a registers, multi-key sequences, leader swallowing,
 // declining bindings and the mode stack's Escape. No DOM: keys.mjs only touches the page when it exists.
 import './jail_guard.cjs';
 import test from 'node:test';
@@ -52,15 +52,23 @@ test('counts and registers reach the binding', () => {
   type('"','A','y');assert.equal(calls[3].register,null,'an invalid register name cancels it');
 });
 
-test('a prefix waits for the rest of its sequence, then times out', async () => {
+test('a prefix waits for the rest of its sequence with no deadline', t => {
+  t.mock.timers.enable({apis:['setTimeout']});
   const {keys,calls,log,type}=setup();
-  keys.map({keys:'gg',run:log('gg')},{keys:']',run:log(']')},{keys:']]',run:log(']]')},{keys:'j',run:log('j')});
-  type('g','g');assert.deepEqual(calls.map(c=>c.name),['gg']);
-  type('g');assert.deepEqual(keys.pending().keys,['g']);
-  await wait(60);assert.deepEqual(keys.pending().keys,[],'a lone g expires');
-  type(']');await wait(60);assert.deepEqual(calls.map(c=>c.name),['gg',']'],'an exact match that is also a prefix runs on the timeout');
-  type(']',']');assert.deepEqual(calls.map(c=>c.name),['gg',']',']]']);
-  type('g','j');assert.deepEqual(calls.map(c=>c.name),['gg',']',']]','j'],'a broken sequence retries the last key on its own');
+  keys.map({keys:'gg',run:log('gg')},{keys:'j',run:log('j')});
+  type('g');t.mock.timers.tick(LIMITS.leaderMs*1000);
+  assert.deepEqual(keys.pending().keys,['g'],'a lone g is still pending after a long pause');
+  type('g');assert.deepEqual(calls.map(c=>c.name),['gg'],'the sequence completes after the pause');
+  type('g','j');assert.deepEqual(calls.map(c=>c.name),['gg','j'],'a broken sequence retries the last key on its own');
+});
+
+test('a command that also starts a longer one runs when no further key arrives', t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  const {keys,calls,log,type}=setup();
+  keys.map({keys:']',run:log(']')},{keys:']]',run:log(']]')});
+  type(']');t.mock.timers.tick(LIMITS.sequenceMs);
+  assert.deepEqual(calls.map(c=>c.name),[']'],'the shorter command runs once the wait for a longer one ends');
+  type(']',']');assert.deepEqual(calls.map(c=>c.name),[']',']]']);
 });
 
 test('arguments: m{a-z} and \'{mark}', () => {
@@ -70,7 +78,8 @@ test('arguments: m{a-z} and \'{mark}', () => {
   assert.deepEqual(calls.map(c=>[c.name,c.args[0]]),[['m','q'],["'","'"]]);
 });
 
-test('leader: comma is an alias, unknown keys are swallowed, status names the next keys', async () => {
+test('leader: comma is an alias, unknown keys are swallowed, status names the next keys', t => {
+  t.mock.timers.enable({apis:['setTimeout']});
   const {keys,calls,log,type}=setup();
   keys.group('<Space>,','more');
   keys.map({keys:'<Space>e',run:log('files'),hint:'files'},{keys:'<Space>,t',run:log('theme'),hint:'theme editor'},{keys:'x',run:log('x')});
@@ -81,7 +90,8 @@ test('leader: comma is an alias, unknown keys are swallowed, status names the ne
   type('t');assert.deepEqual(calls.map(c=>c.name),['theme']);
   type(',','e');assert.deepEqual(calls.map(c=>c.name),['theme','files'],'comma starts the leader');
   const [,x]=type(' ','x');assert.equal(x.prevented,true);assert.deepEqual(calls.map(c=>c.name),['theme','files','x'],'a new valid command cancels the leader');
-  type(' ');await wait(80);assert.equal(keys.status(),null,'the leader times out');
+  type(' ');t.mock.timers.tick(LIMITS.leaderMs*1000);assert.equal(keys.status()?.mode,'LEADER','the leader keeps waiting through a long pause');
+  type('Escape');assert.equal(keys.status(),null,'Escape cancels the leader');
 });
 
 test('when() and declining bindings choose between rows for one key', () => {
@@ -144,18 +154,4 @@ test('a prefix family (Ctrl-w) labels the status line, waits its own time and sw
   // Another binding can enter the family (Space W).
   keys.map({keys:'<Space>W',run:()=>{keys.feed('<C-w>');}});
   type(' ','W','s');assert.deepEqual(calls.map(c=>c.name),['vsplit','j','split']);
-});
-
-test('a key typed in time continues its sequence even when the timeout ran first', async () => {
-  const {keys,calls,log,type}=setup();
-  keys.map([{keys:'gg',run:log('top')},{keys:'G',run:log('end')}]);
-  // A busy page: the second g was pressed 10 ms after the first but is handled after the 40 ms timeout has run.
-  type(key('g',{timeStamp:1000}));await wait(LIMITS.sequenceMs+20);
-  assert.deepEqual(keys.pending().keys,[],'the timeout cleared the pending g');
-  type(key('g',{timeStamp:1010}));
-  assert.deepEqual(calls.map(c=>c.name),['top'],'gg still runs: the second key was typed before the deadline');
-  // A key typed after the deadline starts afresh.
-  type(key('g',{timeStamp:5000}));await wait(LIMITS.sequenceMs+20);type(key('g',{timeStamp:5000+LIMITS.sequenceMs+1}));
-  assert.deepEqual(calls.map(c=>c.name),['top'],'too late: no second gg');
-  assert.deepEqual(keys.pending().keys,['g'],'the late g is pending on its own');
 });

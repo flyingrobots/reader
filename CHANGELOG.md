@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keyboard: an unfinished key sequence (`g`, the leader, Ctrl-w) no longer times out. It waits until you finish it, start another shortcut or press Escape, and the **Timed out** entry in Keyboard history is gone. A command that also starts a longer one still runs by itself after a short wait ([ADR 0004](docs/decisions/0004-sequences-do-not-time-out.md)).
+
 - Chat: historical messages no longer steal a quote jump when a streaming turn completes. The phone sheet also keeps its header on screen in short landscape and safe-area viewports.
 
 - Chat: a jump to a quoted message now holds when a reply streams in or other content arrives after it. The jump goes through the message scroller, which then stops following the end; before, the view could return to the newest message (#288).

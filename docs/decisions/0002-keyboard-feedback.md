@@ -26,7 +26,6 @@ for outcomes. A keydown alone is not evidence that a command was accepted.
 | Accepted | Active sequence clears | Green keycaps alongside the applied command label |
 | Unrecognized or unavailable | Active sequence clears | Red keycaps, brief flash, then quick fade |
 | Cancelled | New sequence starts, or footer clears | Previous sequence with a neutral cancellation label |
-| Timed out | Footer clears | Previous sequence labelled **Timed out** |
 
 An entry's keys and label move and fade as one row. The newest row is nearest
 the footer; older rows move upward. Keep at most five outcomes in memory and
@@ -60,12 +59,9 @@ starts the new one. This also applies to leader sequences; genuinely unknown
 leader input remains swallowed and receives an unrecognized outcome.
 Escape cancels pending input before exiting the current mode, as before.
 
-The parser's existing sequence deadlines remain in force. Selecting a completion
-with Up/Down renews the waiting deadline and the history idle delay. The active display
-does not fade while the parser is awaiting input. A timeout resolves that state
-first. If the event loop handles a key late but its timestamp proves it was
-entered before the deadline, continue the sequence and remove its provisional
-timeout entry.
+An unfinished sequence has no deadline: [ADR 0004](0004-sequences-do-not-time-out.md)
+replaced the timeout this decision first kept, and the **Timed out** outcome with it.
+The active display does not fade while the parser is awaiting input.
 
 History begins fading after 1,200 ms without shortcut input and disappears
 400 ms later. Unrecognized input begins fading after 180 ms and disappears
@@ -115,7 +111,7 @@ The [synthetic interface capture](../images/keyboard-history.png) shows the stac
 with each command label attached to its sequence.
 [Parser tests](../../tests/keyboard-feedback.test.mjs) cover full accepted
 sequences, replacement, rejection, guard behavior, completion, arguments,
-timeouts, event forwarding, declined candidates and bounded history.
+waiting, event forwarding, declined candidates and bounded history.
 [Browser acceptance](../../tests/web_keyboard_history.cjs) checks rendered
 labels, stack geometry, green/red keycaps, completion, cancellation, controlled
 expiry, editable fields and mobile visibility against a synthetic vault.

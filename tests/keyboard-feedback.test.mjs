@@ -84,11 +84,11 @@ test('editing and composition preserve native completion keys',t=>{
   assert.deepEqual(model()?.active,['g'],'guarded keys do not alter the pending chord');assert.deepEqual(ran,[]);
 });
 
-test('waiting stays active until parser timeout, which records cancellation',t=>{
-  const {press,model}=setup(t);press('g');t.mock.timers.tick(LIMITS.sequenceMs-1);
-  assert.deepEqual(model()?.active,['g'],'waiting sequence remains visible before its deadline');
-  t.mock.timers.tick(1);assert.deepEqual(model().active,[]);
-  assert.equal(model().history.at(-1).label,'Timed out');
+test('a waiting sequence stays active through a long pause and is not cancelled',t=>{
+  const {press,model,ran}=setup(t);press('g');t.mock.timers.tick(LIMITS.leaderMs*1000);
+  assert.deepEqual(model()?.active,['g'],'the waiting sequence remains visible');
+  assert.deepEqual(model().history,[],'no outcome is recorded while the sequence waits');
+  press('g');assert.deepEqual(ran,['top'],'the sequence completes after the pause');
 });
 
 test('history is bounded and ignores ordinary unbound focus navigation',t=>{
@@ -110,12 +110,12 @@ test('timed exact candidates that all decline record the full rejected sequence'
   assert.deepEqual(model().active,[]);
 });
 
-test('completion navigation renews the idle deadline and records activity',t=>{
+test('completion navigation keeps the chord and records activity',t=>{
   const {press,model}=setup(t);press('g');const activity=model().activity;
   for(let i=0;i<3;i++){t.mock.timers.tick(LIMITS.sequenceMs-1);press('ArrowDown');}
   assert.deepEqual(model().active,['g'],'a chord stays active while navigating suggestions');
   assert.equal(model().activity,activity+3,'selection input resets feedback idle timers');
-  t.mock.timers.tick(LIMITS.sequenceMs);assert.deepEqual(model().active,[],'idle completion still times out');
+  t.mock.timers.tick(LIMITS.leaderMs*1000);assert.deepEqual(model().active,['g'],'an idle chord with open suggestions keeps waiting');
 });
 
 test('unavailable restart keys reject the whole chord in the current mode',t=>{

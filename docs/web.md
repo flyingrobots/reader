@@ -220,8 +220,10 @@ each label with its sequence. Unrecognized sequences appear in red, flash once a
 quickly disappear. A valid new shortcut cancels an unfinished sequence; the old
 sequence appears as **Cancelled**. Escape cancels pending input first.
 
-Pending input stays visible until it completes, is cancelled or reaches the
-keymap's existing timeout. Up/Down selection renews that timeout. History holds up to five entries: accepted/cancelled
+Pending input waits, and stays visible, until you complete it, start another
+shortcut or press Escape; no timeout cancels it. Only a command that also starts a
+longer one, such as `]` before `]]`, runs by itself after a short wait (0.65 seconds;
+1.2 seconds after the leader). History holds up to five entries: accepted/cancelled
 entries start fading after 1.2 seconds of no shortcut input; rejected entries after
 0.18 seconds. Fades last 0.4 seconds. Reduced-motion mode disables movement and
 flashing and removes entries when fading would start. Green confirms dispatch was accepted, not that an asynchronous operation
@@ -4811,7 +4813,7 @@ comments, `]c`, counts, command-line completion, history and suggestions, no key
 capture while typing, marks, `''`, Ctrl-o, registers and Ctrl-r, `:grep` with
 `]q`, footnotes, `]l` with `K`, `]f`, `gd` and two-page VISUAL turning the spread,
 with no page errors or external requests. `node --test tests/keys.test.mjs` covers
-the parser: counts, registers, timeouts, the leader, declining rows and Escape.
+the parser: counts, registers, waiting sequences, the leader, declining rows and Escape.
 
 `web_page_turn.cjs` launches Chrome with SwiftShader WebGL (`--use-angle=swiftshader`),
 so it needs no GPU.
