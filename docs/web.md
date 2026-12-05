@@ -220,8 +220,12 @@ each label with its sequence. Unrecognized sequences appear in red, flash once a
 quickly disappear. A valid new shortcut cancels an unfinished sequence; the old
 sequence appears as **Cancelled**. Escape cancels pending input first.
 
-Pending input stays visible until it completes, is cancelled or reaches the
-keymap's existing timeout. Up/Down selection renews that timeout. History holds up to five entries: accepted/cancelled
+Pending input waits, and stays visible, until you complete it, start another
+shortcut or press Escape; no timeout cancels or runs it. When the keys you have
+typed are already a command and also start a longer one, such as the homepage's
+`]` while `]q` is available, the completion offers **Enter** first: Enter (or Tab)
+runs the shorter command, and any key that cannot extend it runs it and then
+counts on its own. History holds up to five entries: accepted/cancelled
 entries start fading after 1.2 seconds of no shortcut input; rejected entries after
 0.18 seconds. Fades last 0.4 seconds. Reduced-motion mode disables movement and
 flashing and removes entries when fading would start. Green confirms dispatch was accepted, not that an asynchronous operation
@@ -378,7 +382,7 @@ top or bottom of the window in continuous reading.
 Deliberate changes from the earlier keys: Escape with a pending leader or
 sequence now only cancels it (one step), instead of also closing panels; `"`,
 `v`, `V`, `:`, `m`, `'`, `%`, `K`, `z`, digits and Ctrl-o / Ctrl-i are now bound in NORMAL;
-in the homepage `]` waits 650 ms for a second key while a location list exists.
+in the homepage `]` waits for Enter or another key while a location list exists.
 Every other key behaves as before.
 
 ### Dates and time zones
@@ -4811,7 +4815,7 @@ comments, `]c`, counts, command-line completion, history and suggestions, no key
 capture while typing, marks, `''`, Ctrl-o, registers and Ctrl-r, `:grep` with
 `]q`, footnotes, `]l` with `K`, `]f`, `gd` and two-page VISUAL turning the spread,
 with no page errors or external requests. `node --test tests/keys.test.mjs` covers
-the parser: counts, registers, timeouts, the leader, declining rows and Escape.
+the parser: counts, registers, waiting sequences, the leader, declining rows and Escape.
 
 `web_page_turn.cjs` launches Chrome with SwiftShader WebGL (`--use-angle=swiftshader`),
 so it needs no GPU.

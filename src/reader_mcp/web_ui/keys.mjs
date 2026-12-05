@@ -39,7 +39,7 @@ export function closest(word,names){
   let best=null,score=Infinity;for(const name of names){const d=distance(word,name)-(name.startsWith(word.slice(0,2))?.5:0);if(d<score){score=d;best=name;}}
   return score<=Math.max(2,word.length/2)?best:null;
 }
-export const LIMITS={sequenceMs:650,leaderMs:1200,history:100,count:9999};
+export const LIMITS={history:100,count:9999};
 
 /**
  * Create the keymap. Options:
@@ -50,7 +50,7 @@ export const LIMITS={sequenceMs:650,leaderMs:1200,history:100,count:9999};
  */
 export function createKeys({drawHelp=()=>{},guard=()=>false,escape=()=>{},changed=()=>{},notify=()=>{},storage=globalThis.localStorage,suggestions=null,showPending=null,showLine=null}={}){
   const table=[],commands=[],modes=new Map(),before=[],groups=new Map(),prefixes=new Map();
-  const stack=['normal'];let sectionOrder=[];let pending=[],count='',register=null,timer=0,pendingEvent=null;
+  const stack=['normal'];let sectionOrder=[];let pending=[],count='',register=null,pendingEvent=null;
   let keyboardHistory=[],historyId=0,choice=0,activity=0;
   const sequence=typed=>[...(count?[count]:[]),...(register!==null?['"'+register]:[]),...typed].map(keyLabel);
   function record(tokens,label,outcome){
@@ -74,19 +74,16 @@ export function createKeys({drawHelp=()=>{},guard=()=>false,escape=()=>{},change
   }
   /** Name a key prefix for the leader hints, e.g. group('<Space>,','more'). */
   function group(prefix,hint){groups.set(prefix,hint);}
-  /** A key that starts a family like the leader does, e.g. prefix('<C-w>',{label:'WINDOW',ms:1500}): while it waits, the
+  /** A key that starts a family like the leader does, e.g. prefix('<C-w>',{label:'WINDOW'}): while it waits, the
    *  status line shows the label and the family's hints, and an unknown next key is swallowed. */
-  function prefix(token,{label,ms=LIMITS.leaderMs}={}){prefixes.set(token,{label,ms});}
+  function prefix(token,{label}={}){prefixes.set(token,{label});}
   const leads=token=>token==='<Space>'||prefixes.has(token);
   /** Register a mode beyond NORMAL: {label(), hints(), escape()}; enter() pushes it, leave() pops it. */
   function defineMode(name,spec){modes.set(name,spec);}
   function enter(name){if(mode()!==name)stack.push(name);cancel();emit();}
   function leave(name){const i=stack.lastIndexOf(name);if(i>0)stack.splice(i);cancel();emit();}
   const live=(entry,event)=>entry.run&&(!entry.when||entry.when(event));
-  function clearPending(){clearTimeout(timer);timer=0;pending=[];count='';register=null;lapsed=null;choice=0;}
-  // A sequence the timer gave up on, and until when its next key still counts. The timer can run late, after a key that
-  // was typed in time but is still queued behind a busy page; that key's own timestamp decides, not when it is handled.
-  let lapsed=null;
+  function clearPending(){pending=[];count='';register=null;choice=0;}
   function call(entry,args,event,tokens=sequence(entry.tokens)){
     const context={count:count?Math.min(LIMITS.count,+count):0,register,args,event,keys:api};
     clearPending();
@@ -116,15 +113,18 @@ export function createKeys({drawHelp=()=>{},guard=()=>false,escape=()=>{},change
       if(/^[1-9]$/.test(token)||count&&/^[0-9]$/.test(token)){count+=token;emit();return true;}
     }
     if(!pending.length&&token===','&&mode()==='normal')token='<Space>';
-    if(!pending.length&&lapsed&&Number.isFinite(event?.timeStamp)&&event.timeStamp<=lapsed.until){
-      keyboardHistory=keyboardHistory.filter(row=>row.id!==lapsed.historyId);
-      ({keys:pending,count,register}=lapsed);
-    }
-    lapsed=null;
     const typed=[...pending,token],found=candidates(typed,event);
     const exact=found.filter(c=>c.kind==='exact'),longer=found.filter(c=>c.kind==='prefix');
     if(!found.length){
       const leader=leads(pending[0]),had=pending.length;
+      // The pending keys are already a command that was waiting for a longer one (] before ]q). No clock settles that:
+      // Enter runs the command, and any other key that cannot extend it runs the command and then counts on its own.
+      const waiting=had?exactNow(pendingEvent):[];
+      if(waiting.length){
+        const tokens=sequence(pending);
+        if(!runExact(waiting,pendingEvent)){record(tokens,'Unavailable','invalid');clearPending();}
+        emit();return token==='<CR>'?true:feed(token,event);
+      }
       // A valid fresh prefix/action replaces an unfinished sequence. Otherwise the whole chord is invalid.
       const restart=had&&(candidates([token],event).length||(mode()==='normal'&&token===','&&candidates(['<Space>'],event).length)||(counting&&/^[1-9"]$/.test(token)));
       if(restart){cancel();return feed(token,event);}
@@ -132,15 +132,11 @@ export function createKeys({drawHelp=()=>{},guard=()=>false,escape=()=>{},change
       clearPending();emit();return !!had||leader;
     }
     if(exact.length&&!longer.length){const tokens=sequence(typed),ran=runExact(exact,event,typed);if(!ran)record(tokens,'Unavailable','invalid');emit();if(!ran&&typed.length===1)return false;return true;}
-    pending=typed;pendingEvent=event;choice=0;armTimeout(event);
+    pending=typed;pendingEvent=event;choice=0;
     emit();return true;
   }
-  function armTimeout(event){
-    clearTimeout(timer);const original=pendingEvent;
-    const ms=pending[0]==='<Space>'?LIMITS.leaderMs:prefixes.get(pending[0])?.ms??LIMITS.sequenceMs,until=Number.isFinite(event?.timeStamp)?event.timeStamp+ms:-Infinity;
-    timer=setTimeout(()=>{timer=0;const waiting=candidates(pending,original).filter(c=>c.kind==='exact');
-      if(waiting.length){const tokens=sequence(pending);if(!runExact(waiting,original))record(tokens,'Unavailable','invalid');}else{const kept={keys:pending,count,register,until,historyId:record(sequence(pending),'Timed out','cancelled')};clearPending();lapsed=kept;}emit();},ms);
-  }
+  // An unfinished sequence waits until a key completes, replaces or cancels it; nothing here keeps time.
+  const exactNow=event=>candidates(pending,event).filter(c=>c.kind==='exact');
   /** The page's keydown listener. */
   function handle(event){
     if(event.isComposing||event.defaultPrevented)return;
@@ -162,7 +158,7 @@ export function createKeys({drawHelp=()=>{},guard=()=>false,escape=()=>{},change
       if(options[choice]?.tokens.length){event.preventDefault();acceptCompletion(choice,event);return;}
     }
     if(options.length>1&&(token==='<Down>'||token==='<Up>')){
-      event.preventDefault();choice=(choice+(token==='<Down>'?1:-1)+options.length)%options.length;activity++;armTimeout(event);emit();return;
+      event.preventDefault();choice=(choice+(token==='<Down>'?1:-1)+options.length)%options.length;activity++;emit();return;
     }
     if(token==='<Tab>'||token==='<Right>'&&!candidates([token],event).length)return;
     if(feed(token,event))event.preventDefault();
@@ -189,8 +185,11 @@ export function createKeys({drawHelp=()=>{},guard=()=>false,escape=()=>{},change
   function renderPending(){showPending?.((count||'')+(register!==null?'"'+register:'')+pending.map(keyLabel).join(' '));}
   function completions(event){
     if(!pending.length)return [];
-    const seen=new Set(),out=[];
-    for(const {entry,kind} of candidates(pending,event)){
+    const seen=new Set(),out=[],found=candidates(pending,event);
+    // A command the pending keys already spell is offered first: Enter (or accepting the ghost) runs it.
+    const now=found.find(c=>c.kind==='exact');
+    if(now&&!candidates([...pending,'<CR>'],event).length)out.push({tokens:['<CR>'],keys:[keyLabel('<CR>')],label:now.entry.hint||now.entry.help||now.entry.keys});
+    for(const {entry,kind} of found){
       if(kind!=='prefix')continue;
       const remainder=entry.tokens.slice(pending.length),slot=remainder.findIndex(token=>PLACEHOLDERS[token]);
       const tokens=slot<0?remainder:remainder.slice(0,slot);

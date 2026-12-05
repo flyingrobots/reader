@@ -1,9 +1,11 @@
 import './jail_guard.cjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createKeys,LIMITS} from '../src/reader_mcp/web_ui/keys.mjs';
+import {createKeys} from '../src/reader_mcp/web_ui/keys.mjs';
 
-// Oracle: ADR 0002's active-sequence, outcome and completion contracts.
+// Oracle: ADR 0002's active-sequence, outcome and completion contracts; ADR 0004 for waiting sequences.
+// Far past the deadlines the keymap once had (650 ms, 1,200 ms after the leader).
+const PAUSE=60_000;
 function setup(t){
   t.mock.timers.enable({apis:['setTimeout']});
   let editing=false;const ran=[];
@@ -84,11 +86,11 @@ test('editing and composition preserve native completion keys',t=>{
   assert.deepEqual(model()?.active,['g'],'guarded keys do not alter the pending chord');assert.deepEqual(ran,[]);
 });
 
-test('waiting stays active until parser timeout, which records cancellation',t=>{
-  const {press,model}=setup(t);press('g');t.mock.timers.tick(LIMITS.sequenceMs-1);
-  assert.deepEqual(model()?.active,['g'],'waiting sequence remains visible before its deadline');
-  t.mock.timers.tick(1);assert.deepEqual(model().active,[]);
-  assert.equal(model().history.at(-1).label,'Timed out');
+test('a waiting sequence stays active through a long pause and is not cancelled',t=>{
+  const {press,model,ran}=setup(t);press('g');t.mock.timers.tick(PAUSE);
+  assert.deepEqual(model()?.active,['g'],'the waiting sequence remains visible');
+  assert.deepEqual(model().history,[],'no outcome is recorded while the sequence waits');
+  press('g');assert.deepEqual(ran,['top'],'the sequence completes after the pause');
 });
 
 test('history is bounded and ignores ordinary unbound focus navigation',t=>{
@@ -101,21 +103,30 @@ test('history is bounded and ignores ordinary unbound focus navigation',t=>{
   assert.deepEqual(model().history.map(row=>row.id),ids);
 });
 
-test('timed exact candidates that all decline record the full rejected sequence',t=>{
+test('a waiting command whose candidates all decline records the full rejected sequence when chosen',t=>{
   const {keys,press,model}=setup(t);
   keys.map({keys:'g',run:()=>false});
-  press('3');press('g');t.mock.timers.tick(LIMITS.sequenceMs);
+  press('3');press('g');press('Enter');
   assert.deepEqual(model().history.map(({tokens,label,outcome})=>({tokens,label,outcome})),
-    [{tokens:['3','g'],label:'Unavailable',outcome:'invalid'}],'timed rejection keeps its count and unavailable outcome');
+    [{tokens:['3','g'],label:'Unavailable',outcome:'invalid'}],'the rejection keeps its count and unavailable outcome');
   assert.deepEqual(model().active,[]);
 });
 
-test('completion navigation renews the idle deadline and records activity',t=>{
+test('a command the pending keys already spell is offered first and accepted like any completion',t=>{
+  const {keys,press,model,ran}=setup(t);
+  keys.map({keys:'g',hint:'Go',run:()=>ran.push('go')});
+  press('g');
+  assert.deepEqual(model().choices[0],{tokens:['<CR>'],keys:['Enter'],label:'Go'},'Enter is the first completion');
+  press('Tab');assert.deepEqual(ran,['go'],'accepting the ghost runs the command');
+  assert.deepEqual(model().active,[]);
+});
+
+test('completion navigation keeps the chord and records activity',t=>{
   const {press,model}=setup(t);press('g');const activity=model().activity;
-  for(let i=0;i<3;i++){t.mock.timers.tick(LIMITS.sequenceMs-1);press('ArrowDown');}
+  for(let i=0;i<3;i++){t.mock.timers.tick(PAUSE);press('ArrowDown');}
   assert.deepEqual(model().active,['g'],'a chord stays active while navigating suggestions');
   assert.equal(model().activity,activity+3,'selection input resets feedback idle timers');
-  t.mock.timers.tick(LIMITS.sequenceMs);assert.deepEqual(model().active,[],'idle completion still times out');
+  t.mock.timers.tick(PAUSE);assert.deepEqual(model().active,['g'],'an idle chord with open suggestions keeps waiting');
 });
 
 test('unavailable restart keys reject the whole chord in the current mode',t=>{

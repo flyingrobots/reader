@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.2.0 - 2026-12-05
+
+- Keyboard: an unfinished key sequence (`g`, the leader, Ctrl-w) no longer times out. It waits until you finish it, start another shortcut or press Escape, and the **Timed out** entry in Keyboard history is gone. A command that also starts a longer one (the homepage's `]` while `]q` is available) no longer runs after a pause: Enter or the next key runs it, and the completion list offers Enter first ([ADR 0004](docs/decisions/0004-sequences-do-not-time-out.md), closes #364).
+- Inbox: source documents with imperfect date metadata are filed; the date is projected into catalog metadata and the source bytes stay unchanged (#362).
+- Inbox: run details show a rejected local model reply with the model name and the parse or validation failure.
+- Inbox: local model prompts and replies are archived before validation.
+- Inbox: local model replies are constrained with the decision JSON Schema, and a server length stop is reported as a token cap (#363).
+
+## 0.1.0 - 2026-11-28
+
 - Chat: historical messages no longer steal a quote jump when a streaming turn completes. The phone sheet also keeps its header on screen in short landscape and safe-area viewports.
 
 - Chat: a jump to a quoted message now holds when a reply streams in or other content arrives after it. The jump goes through the message scroller, which then stops following the end; before, the view could return to the newest message (#288).
