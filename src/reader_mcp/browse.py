@@ -139,23 +139,29 @@ class Browse:
         self.diagnostics = []
         self.navigation_author = NEUTRAL_LIBRARIAN
 
-    def read(self, path, limit):
+    def charge(self, size):
+        self.bytes_read += size
+        if self.bytes_read > MAX_METADATA_BYTES:
+            raise ValueError('Browse metadata exceeds 32 MiB; no publication')
+
+    def read(self, path, limit, charged=True):
         if path.is_symlink() or not path.resolve().is_relative_to(self.root):
             raise ValueError(f'Unsafe browse input: {path.name}')
         with path.open('rb') as f:
             data = f.read(limit)
-        self.bytes_read += len(data)
-        if self.bytes_read > MAX_METADATA_BYTES:
-            raise ValueError('Browse metadata exceeds 32 MiB; no publication')
+        if charged:
+            self.charge(len(data))
         return data
 
     def _header_and_byline(self, path):
         if not path.is_file():
             return {}, None
-        data = self.read(path, MAX_HEADER + 1)
+        data = self.read(path, MAX_HEADER + 1, charged=False)
         try:
             meta, body = source_frontmatter(data)
+            self.charge(len(data) - len(body))
         except ValueError as exc:
+            self.charge(len(data))
             self.diagnostics.append({'path':path.relative_to(self.root).as_posix(), 'issue':str(exc)[:300]})
             return {}, None
         return meta, opening_byline(body)

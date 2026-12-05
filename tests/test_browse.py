@@ -180,6 +180,22 @@ def test_limits_and_unowned_outputs_preserve_prior_publication(vault,monkeypatch
     assert (vault/'indexes/by-topic.md').read_text()=='A human-owned page.'
 
 
+def test_long_documents_with_short_frontmatter_stay_within_the_metadata_budget(vault,monkeypatch):
+    import reader_mcp.browse as module
+    monkeypatch.setattr(module,'MAX_METADATA_BYTES',20_000)
+    for i in range(10):note(vault,f'library/essays/w{i}.md',f'title: W{i}\nauthor: A','x'*20_000)
+    browse=Browse(vault);browse.run(today=TODAY)
+    assert 0<browse.bytes_read<=20_000
+
+
+@pytest.mark.parametrize('header',['title: T\nnotes: '+'y'*10_000,'title: T\nnotes: '+'y'*20_000])
+def test_oversized_frontmatter_still_exhausts_the_metadata_budget(vault,monkeypatch,header):
+    import reader_mcp.browse as module
+    monkeypatch.setattr(module,'MAX_METADATA_BYTES',20_000)
+    for i in range(3):note(vault,f'library/essays/w{i}.md',header)
+    with pytest.raises(ValueError,match='32 MiB'):Browse(vault).run(today=TODAY)
+
+
 def test_symlink_and_concurrent_changes_refuse_before_publication(vault,monkeypatch):
     outside=vault/'outside';outside.mkdir();(vault/'indexes').symlink_to(outside,target_is_directory=True)
     with pytest.raises(ValueError,match='Unsafe'):Browse(vault).run(today=TODAY)

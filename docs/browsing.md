@@ -51,7 +51,7 @@ All-time records describe indexed entries, not merit. “Longest primary text by
 
 ## Limits and recovery
 
-Metadata discovery reads at most 32 MiB across headers, receipts and settings; permits 10,000 work entries and 100,000 visited discovery entries; and caps rendered output at 16 MiB. Headers use the existing safe bounded YAML codec. Binary attachment bodies are not loaded/hashed. This is a separate metadata navigation projection, not a full-file SQL/search catalog refresh; existing catalog limits/failures remain unchanged. Invalid headers receive diagnostics rather than fabricated metadata.
+Metadata discovery charges at most 32 MiB across header bytes, receipts and settings (a header is charged for its frontmatter bytes, or its whole bounded read when the frontmatter is unterminated or invalid; document body length is not charged); permits 10,000 work entries and 100,000 visited discovery entries; and caps rendered output at 16 MiB. Headers use the existing safe bounded YAML codec. Binary attachment bodies are not loaded/hashed. This is a separate metadata navigation projection, not a full-file SQL/search catalog refresh; existing catalog limits/failures remain unchanged. Invalid headers receive diagnostics rather than fabricated metadata.
 
 Discovery is checked again before rendering. Symlinked inputs/outputs, unsafe receipt paths, duplicate receipt identities, malformed README markers, changed discovery snapshots and limit breaches refuse publication. A limit failure does not publish a truncated “successful” index. Source integrity remains an intake check.
 
