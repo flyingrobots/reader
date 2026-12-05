@@ -75,3 +75,10 @@ def test_the_pattern_catches_quoted_literals_only():
     for line in (f"VOICES = ('{synthetic}',)", f'name = "{synthetic}"', f'const v=`{synthetic}`;'):
         assert any(digest(m.group(2).strip()) in names for m in LITERAL.finditer(line)), line
     assert not any(digest(m.group(2).strip()) in names for m in LITERAL.finditer(f'# {synthetic} in a comment'))
+
+
+def test_the_stand_in_prompt_names_no_deployment_role():
+    from reader_mcp.model_chain import STAND_IN
+    words = re.findall(r"[A-Za-z']+", STAND_IN)
+    windows = {digest(' '.join(words[i:i + n])) for n in (1, 2, 3) for i in range(len(words))}
+    assert not windows & DEPLOYMENT_NAMES, 'STAND_IN must name the neutral Reader intake model, not a deployment role'

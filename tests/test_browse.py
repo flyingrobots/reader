@@ -352,3 +352,19 @@ def test_catalog_wrapper_author_heuristic_honours_the_configured_name(vault):
     works={u['title']:u for u in json.loads((vault/'indexes/coverage.json').read_text())['works']}
     assert 'Aurora Archivist' not in str(works['Aurora Archivist wrapper']['authors'])
     assert works['Quill Keeper wrapper']['authors']==['Quill Keeper (intake worker)']
+
+
+def wrapper_authors(vault, author):
+    note(vault,'library/reports/w/index.md',f'title: Wrapper\ntype: report\nkind: catalog\nauthor: {author}')
+    note(vault,'library/reports/w/source.md','title: Source\nauthor: Source Writer')
+    Browse(vault).run(today=TODAY)
+    return {u['title']:u for u in json.loads((vault/'indexes/coverage.json').read_text())['works']}['Wrapper']['authors']
+
+
+def test_a_legacy_librarian_wrapper_is_still_a_role_not_an_author(vault):
+    assert 'Reader librarian (curator)' not in wrapper_authors(vault,'Reader librarian (curator)')
+
+
+@pytest.mark.parametrize('author',['Reader (ed.)','Reader Digest'])
+def test_real_authors_starting_with_the_neutral_name_are_kept(vault,author):
+    assert wrapper_authors(vault,author)==[author]
