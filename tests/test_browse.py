@@ -324,3 +324,34 @@ def test_project_normalization_aliases_compound_labels_and_receipt_wrappers(vaul
     assert units['Repo tooling']==['reader-code']
     assert units['Taskalisk backlog']==['Taskalisk']
     assert units['Curated wrapper receipt']==['Luma']
+
+
+def navigation_authors(vault):
+    pages=[p for p in (vault/'indexes').glob('*.md')]
+    assert pages
+    return {next(l for l in p.read_text().splitlines() if l.startswith('author:')) for p in pages}
+
+
+def test_navigation_author_without_settings_is_the_neutral_fallback(vault):
+    note(vault,'library/essays/a.md','title: A\nauthor: A')
+    Browse(vault).run(today=TODAY)
+    assert navigation_authors(vault)=={'author: Reader'}
+
+
+def test_navigation_author_uses_the_configured_name(vault):
+    note(vault,'library/essays/a.md','title: A\nauthor: A')
+    (vault/'indexes').mkdir();(vault/'indexes/settings.json').write_text(json.dumps({'navigation_author':'Aurora Archivist'}))
+    Browse(vault).run(today=TODAY)
+    assert navigation_authors(vault)=={'author: Aurora Archivist'}
+
+
+def test_catalog_wrapper_author_heuristic_honours_the_configured_name(vault):
+    for name in ('Aurora Archivist','Quill Keeper'):
+        folder=vault/'library/reports'/name.split()[0].lower()
+        note(vault,f'library/reports/{name.split()[0].lower()}/index.md',f'title: {name} wrapper\ntype: report\nkind: catalog\nauthor: {name} (intake worker)')
+        note(vault,f'library/reports/{name.split()[0].lower()}/source.md',f'title: {name} source\nauthor: Source Writer')
+    (vault/'indexes').mkdir();(vault/'indexes/settings.json').write_text(json.dumps({'navigation_author':'Aurora Archivist'}))
+    Browse(vault).run(today=TODAY)
+    works={u['title']:u for u in json.loads((vault/'indexes/coverage.json').read_text())['works']}
+    assert 'Aurora Archivist' not in str(works['Aurora Archivist wrapper']['authors'])
+    assert works['Quill Keeper wrapper']['authors']==['Quill Keeper (intake worker)']
