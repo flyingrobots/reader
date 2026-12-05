@@ -8,6 +8,7 @@ starts an audit; rebuilds verify only the projections they can affect."""
 from collections import deque
 from contextlib import closing
 from datetime import datetime, timezone
+from . import clock
 import fcntl
 import json
 import os
@@ -50,7 +51,7 @@ LEGACY_FILES = ('search.sqlite3', 'search.sqlite3-wal', 'search.sqlite3-shm', 's
 
 
 def stamp():
-    return datetime.now(timezone.utc).isoformat(timespec='seconds')
+    return clock.now().isoformat(timespec='seconds')
 
 
 def short(error):

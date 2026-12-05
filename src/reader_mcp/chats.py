@@ -4,7 +4,6 @@ The writer follows the annotation pattern (flock, atomic replace, idempotent req
 IDs, size caps). Chat files are committed to the vault, one chat (and its LLM run logs) per commit, through
 `git locks with … .git/` when git-locks is installed."""
 from contextlib import contextmanager
-from datetime import datetime, timezone
 import fcntl
 import json
 import os
@@ -14,6 +13,7 @@ import subprocess
 import tempfile
 from uuid import UUID, uuid4
 
+from . import clock
 from .companions import repo_env
 
 MAX_CHATS = 5000
@@ -32,7 +32,7 @@ def chime_ins(chat):
 
 
 def now():
-    return datetime.now(timezone.utc).isoformat()
+    return clock.now().isoformat()
 
 
 def git_locks_tool(root=None):

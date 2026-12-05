@@ -6,7 +6,7 @@ leaving the original bytes unchanged, and is refused when the base file changed 
 Only that one file is committed, through `git locks with ... .git/` when it is installed (as chat commits
 are), with `Reader-Writing` and `Reader-Participant` trailers. Collection navigation (`library/index.md`,
 `writings/`, browse indexes) is librarian upkeep and is never touched here."""
-from datetime import datetime
+from . import clock as clock_module
 import fcntl
 import hashlib
 import json
@@ -48,7 +48,7 @@ class Writing:
         self.root = Path(root).resolve(strict=True)
         self.resolve, self.digest = resolve, digest  # WebLibrary.path and .digest: validated, symlink-safe reads.
         self.git_locks = git_locks
-        self.clock = clock or (lambda: datetime.now().astimezone())
+        self.clock = clock or (lambda: clock_module.now().astimezone())
         self.runtime = self.root / '.reader'
         self.guard = threading.Lock()
         self.prompts, self.conversations = prompts, conversations

@@ -1,5 +1,4 @@
 """Create provenance-bearing, unwrapped reading copies without editing originals."""
-from datetime import datetime, timezone
 import hashlib
 import json
 import os
@@ -13,6 +12,7 @@ from uuid import uuid4
 
 import yaml
 
+from . import clock
 from .metadata import frontmatter, source_frontmatter, parse_metadata, CatalogEnvelope
 
 REVISION = 'c167101b32bbe37954429e9de5db33efcdc0a16c'
@@ -109,7 +109,7 @@ def reading_copy(root: Path, source_path: str, *, writer=None) -> dict:
         raise ValueError('Reading-copy destination already exists with different content; preserve it and reconcile explicitly')
     if formatted == original:
         return dict(result, status='unchanged', reading_copy=None)
-    today = datetime.now(timezone.utc).date().isoformat()
+    today = clock.now().date().isoformat()
     title = metadata.get('title')
     if not isinstance(title, str) or not title.strip() or len(title) > 980:
         title = source.stem

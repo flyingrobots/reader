@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Tests: chat, notebook, reading-copy, catalog, maintenance and health calendar timestamps now follow `reader_mcp.clock`, so `READER_TEST_CLOCK` pins them (closes #162).
+
 ## 0.2.0 - 2026-12-05
 
 - Keyboard: an unfinished key sequence (`g`, the leader, Ctrl-w) no longer times out. It waits until you finish it, start another shortcut or press Escape, and the **Timed out** entry in Keyboard history is gone. A command that also starts a longer one (the homepage's `]` while `]q` is available) no longer runs after a pause: Enter or the next key runs it, and the completion list offers Enter first ([ADR 0004](docs/decisions/0004-sequences-do-not-time-out.md), closes #364).
