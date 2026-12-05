@@ -29,12 +29,17 @@ No deadline cancels an unfinished sequence. It ends in one of these ways:
 | --- | --- |
 | A key that completes a command | The command runs |
 | A key that cannot continue it but starts another shortcut | The old sequence is **Cancelled** and the new one starts |
-| Any other key | The whole sequence is **Unrecognized** |
+| Any other key that reaches the parser | The whole sequence is **Unrecognized** |
 | Escape | The sequence is **Cancelled** |
 
+Keys the parser does not receive leave the sequence waiting: Up and Down
+select a completion, Tab and Right Arrow accept one or keep their native
+action, and keys typed in an editable field belong to that field
+([ADR 0002](0002-keyboard-feedback.md#completion-at-the-point-of-input)).
+
 One timer remains, and it runs a command instead of cancelling one. Some
-sequences are a command and also the start of a longer one: `]` and `]]` in
-the parser tests. The parser cannot tell which you mean until another key
+sequences are a command and also the start of a longer one: on the homepage,
+`]` is the next issue and `]q` the next location while a location list exists. The parser cannot tell which you mean until another key
 arrives or does not. After the former deadline (650 ms; 1,200 ms after the
 leader; the family's `ms` after a prefix such as Ctrl-w) with no further key,
 the shorter command runs. Up and Down in the completion list restart that

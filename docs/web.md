@@ -222,7 +222,7 @@ sequence appears as **Cancelled**. Escape cancels pending input first.
 
 Pending input waits, and stays visible, until you complete it, start another
 shortcut or press Escape; no timeout cancels it. Only a command that also starts a
-longer one, such as `]` before `]]`, runs by itself after a short wait (0.65 seconds;
+longer one, such as the homepage's `]` while `]q` is available, runs by itself after a short wait (0.65 seconds;
 1.2 seconds after the leader). History holds up to five entries: accepted/cancelled
 entries start fading after 1.2 seconds of no shortcut input; rejected entries after
 0.18 seconds. Fades last 0.4 seconds. Reduced-motion mode disables movement and
