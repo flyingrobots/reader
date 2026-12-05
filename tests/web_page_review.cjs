@@ -33,7 +33,7 @@ const THEMES=['user-reader-test','user-reader-test-dark'];
   await Promise.all(Object.entries(PROFILES).map(async([profile,options])=>{const url=await start();await Promise.all(THEMES.map(async theme=>{
    const context=await browser.newContext({...options,reducedMotion:'reduce'});
    await context.addInitScript(value=>{try{localStorage.setItem('reader.preferences.v1',value);}catch{}},JSON.stringify({smooth:false,theme,nextReads:false,backlinks:false}));
-   const page=await context.newPage(),errors=[];
+   const page=await context.newPage(),errors=[];page.on('response',r=>{if(/api\/(queue|reading)/.test(r.url()))(globalThis.__resp??=[]).push(r.status()+' '+r.url().split('/api/')[1].slice(0,40));});
    // 503 and 500 are states some pages show; 429 is the server's admission control refusing a poll while suites run
    // side by side, which the next poll recovers from. Page errors and other console errors still fail the review.
    page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&!/status of (50[03]|429)/.test(m.text()))errors.push(m.text());});
@@ -41,7 +41,7 @@ const THEMES=['user-reader-test','user-reader-test-dark'];
     const name=`${section}-${profile}-${theme}`;errors.length=0;
     try{
      const [route,ready,keys,opened]=PAGES[section];await page.goto(url+'/'+route);await page.locator(ready).first().waitFor({timeout:20000});
-     if(keys){await page.locator('#main').focus();for(const key of keys)await page.keyboard.press(key);await page.locator(opened).first().waitFor({timeout:20000});}
+     if(keys){await page.locator('#main').focus();for(const key of keys)await page.keyboard.press(key);try{await page.locator(opened).first().waitFor({timeout:20000});}catch(e){console.log('DIAG '+name+' '+JSON.stringify(await page.evaluate(()=>{const q=document.querySelector('#queue-panel');return {panel:!!q,hidden:q?.hidden,rows:document.querySelectorAll('[data-queue-row]').length,active:document.activeElement?.id||document.activeElement?.tagName,hash:location.hash,text:q?.textContent?.slice(0,160)};}))+' resp='+JSON.stringify(window.__resp||[]));throw e;}}
      await page.waitForTimeout(900);   // Status polls answer and loading states settle.
      const overflow=await page.evaluate(()=>{const doc=document.documentElement,wide=[...document.querySelectorAll('#main *')].filter(el=>el.getBoundingClientRect().right>doc.clientWidth+1).map(el=>el.id||el.getAttribute('data-slot')||el.className.toString().slice(0,60)).slice(0,5);return {scroll:doc.scrollWidth-doc.clientWidth,wide};});
      await page.screenshot({path:`${shots}/${name}.png`,fullPage:true});
