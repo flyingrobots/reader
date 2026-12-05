@@ -13,7 +13,7 @@ import re
 import tempfile
 from urllib.parse import quote
 
-from .metadata import MAX_HEADER, is_intake_role, opening_byline, source_frontmatter
+from .metadata import MAX_HEADER, NEUTRAL_LIBRARIAN, is_intake_role, opening_byline, source_frontmatter
 from .store import relative_path
 from .junk import os_junk
 
@@ -50,13 +50,13 @@ def strings(value):
     return []
 
 
-def catalog_author(m, *, catalog=False):
+def catalog_author(m, *, catalog=False, librarian=None):
     """Explicit source author, or catalog author unless it only credits Reader intake/librarian."""
     source = m.get('source_author')
     if strings(source):
         return source
     author = m.get('author')
-    if (catalog or m.get('kind') == 'catalog') and any(is_intake_role(a) for a in strings(author)):
+    if (catalog or m.get('kind') == 'catalog') and any(is_intake_role(a, librarian) for a in strings(author)):
         return None
     return author
 
@@ -137,6 +137,7 @@ class Browse:
         self.output = self.root / 'indexes'
         self.bytes_read = 0
         self.diagnostics = []
+        self.navigation_author = NEUTRAL_LIBRARIAN
 
     def charge(self, size):
         self.bytes_read += size
@@ -287,7 +288,7 @@ class Browse:
             if sm.get('type') and wm.get('kind') == 'catalog':
                 merged['type'] = sm['type']
             make(wrapper if wrapper.is_file() else primary, merged, title=r.get('title'),
-                 author=first_text(provenance.get('author'), catalog_author(wm, catalog=True), sm.get('source_author'), sm.get('author')),
+                 author=first_text(provenance.get('author'), catalog_author(wm, catalog=True, librarian=self.navigation_author), sm.get('source_author'), sm.get('author')),
                  arrival=r.get('received_at'), basis='receipt received_at (UTC)',
                  project=first_text(wm.get('project'), provenance.get('project'), sm.get('project')), identity='receipt:'+identity,
                  primary=primary)
@@ -305,7 +306,7 @@ class Browse:
             m = metadata(p)
             originals = [f for pattern in ('*.pdf', '*.txt', 'originals/*.pdf', 'originals/*.txt') for f in p.parent.glob(pattern) if f.is_file() and not f.is_symlink()]
             primary = max(originals, key=lambda f:f.stat().st_size) if originals else p
-            make(p, m, author=catalog_author(m), primary=primary,
+            make(p, m, author=catalog_author(m, librarian=self.navigation_author), primary=primary,
                  arrival=m.get('added') or m.get('metadata_created'), basis='catalog filing date',
                  kind='Book' if p.relative_to(self.library).parts[0]=='books' else None,
                  project=m.get('project'))
@@ -344,7 +345,7 @@ class Browse:
         result = json.loads(self.read(path, 128 * 1024))
         if not isinstance(result, dict):
             raise ValueError('Browse settings must be an object')
-        author = result.get('navigation_author', 'Reader librarian')
+        author = result.get('navigation_author', NEUTRAL_LIBRARIAN)
         if not isinstance(author, str) or not 0 < len(author.strip()) <= 100 or '\n' in author:
             raise ValueError('navigation_author must be a one-line name of 1–100 characters')
         self.navigation_author = author.strip()
@@ -379,7 +380,7 @@ class Browse:
             for key, field in VIEWS.items():
                 for name in ([u['week']] if key=='week' else u[field]):
                     groups[key][name].append(u)
-        header = f'---\nfrontmatter_schema_version: 1\ndocument_revision: 1\nauthor: {yaml_name(getattr(self, "navigation_author", "Reader librarian"))}\ncreated: {today}\nupdated: {today}\ntype: navigation\n'
+        header = f'---\nfrontmatter_schema_version: 1\ndocument_revision: 1\nauthor: {yaml_name(self.navigation_author)}\ncreated: {today}\nupdated: {today}\ntype: navigation\n'
         common = f'{MARKER}\n\nSnapshot `{generation[:12]}` · **{len(units):,} work entries**. '
         common += 'Deliveries and cataloged packages are grouped; standalone writing is separate. This is navigation, not proof of reading or source verification.\n\n'
         result = {}

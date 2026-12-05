@@ -262,11 +262,9 @@ def test_receipt_timezone_defines_week_and_retains_precise_recency(vault):
     assert u['arrival_time']=='2026-10-19T01:30:00+00:00'
 
 
-def test_navigation_author_comes_from_settings_and_defaults_unchanged(vault):
+def test_navigation_author_comes_from_settings_and_quotes_when_not_plain(vault):
     note(vault,'library/a.md','title: A\nauthor: Someone\nadded: 2026-10-20')
-    Browse(vault).run(today=TODAY)
-    assert '\nauthor: Reader librarian\n' in (vault/'indexes/index.md').read_text(),'default bytes unchanged'
-    (vault/'indexes/settings.json').write_text(json.dumps({'navigation_author':'Demo: the editors'}))
+    (vault/'indexes').mkdir();(vault/'indexes/settings.json').write_text(json.dumps({'navigation_author':'Demo: the editors'}))
     Browse(vault).run(today=TODAY)
     assert '\nauthor: "Demo: the editors"\n' in (vault/'indexes/by-author.md').read_text(),'quoted when not plain'
     (vault/'indexes/settings.json').write_text(json.dumps({'navigation_author':'two\nlines'}))
@@ -340,3 +338,49 @@ def test_project_normalization_aliases_compound_labels_and_receipt_wrappers(vaul
     assert units['Repo tooling']==['reader-code']
     assert units['Taskalisk backlog']==['Taskalisk']
     assert units['Curated wrapper receipt']==['Luma']
+
+
+def navigation_authors(vault):
+    pages=[p for p in (vault/'indexes').glob('*.md')]
+    assert pages
+    return {next(l for l in p.read_text().splitlines() if l.startswith('author:')) for p in pages}
+
+
+def test_navigation_author_without_settings_is_the_neutral_fallback(vault):
+    note(vault,'library/essays/a.md','title: A\nauthor: A')
+    Browse(vault).run(today=TODAY)
+    assert navigation_authors(vault)=={'author: Reader'}
+
+
+def test_navigation_author_uses_the_configured_name(vault):
+    note(vault,'library/essays/a.md','title: A\nauthor: A')
+    (vault/'indexes').mkdir();(vault/'indexes/settings.json').write_text(json.dumps({'navigation_author':'Aurora Archivist'}))
+    Browse(vault).run(today=TODAY)
+    assert navigation_authors(vault)=={'author: Aurora Archivist'}
+
+
+def test_catalog_wrapper_author_heuristic_honours_the_configured_name(vault):
+    for name in ('Aurora Archivist','Quill Keeper'):
+        note(vault,f'library/reports/{name.split()[0].lower()}/index.md',f'title: {name} wrapper\ntype: report\nkind: catalog\nauthor: {name} (intake worker)')
+        note(vault,f'library/reports/{name.split()[0].lower()}/source.md',f'title: {name} source\nauthor: Source Writer')
+    (vault/'indexes').mkdir();(vault/'indexes/settings.json').write_text(json.dumps({'navigation_author':'Aurora Archivist'}))
+    Browse(vault).run(today=TODAY)
+    works={u['title']:u for u in json.loads((vault/'indexes/coverage.json').read_text())['works']}
+    assert 'Aurora Archivist' not in str(works['Aurora Archivist wrapper']['authors'])
+    assert works['Quill Keeper wrapper']['authors']==['Quill Keeper (intake worker)']
+
+
+def wrapper_authors(vault, author):
+    note(vault,'library/reports/w/index.md',f'title: Wrapper\ntype: report\nkind: catalog\nauthor: {author}')
+    note(vault,'library/reports/w/source.md','title: Source\nauthor: Source Writer')
+    Browse(vault).run(today=TODAY)
+    return {u['title']:u for u in json.loads((vault/'indexes/coverage.json').read_text())['works']}['Wrapper']['authors']
+
+
+def test_a_legacy_librarian_wrapper_is_still_a_role_not_an_author(vault):
+    assert 'Reader librarian (curator)' not in wrapper_authors(vault,'Reader librarian (curator)')
+
+
+@pytest.mark.parametrize('author',['Reader (ed.)','Reader Digest'])
+def test_real_authors_starting_with_the_neutral_name_are_kept(vault,author):
+    assert wrapper_authors(vault,author)==[author]

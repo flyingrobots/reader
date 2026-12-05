@@ -28,10 +28,8 @@ SKIP_PREFIXES = ('src/reader_mcp/web_ui/controls/', 'src/reader_mcp/web_ui/vendo
 LITERAL = re.compile(r'''(['"`])([^'"`\\\n]{1,100})\1''')
 # Explicit exceptions: (file, digest of the literal) -> reason. Keep this list short.
 ALLOWED = {
-    ('src/reader_mcp/browse.py', '5de8b9f1bb9725d57075388debcdebd324de414efd013c5066e9685865b21e2b'):
-        "browse navigation_author default and catalog-wrapper heuristic; a separate configuration question, not voice classification (#139)",
     ('src/reader_mcp/metadata.py', '5de8b9f1bb9725d57075388debcdebd324de414efd013c5066e9685865b21e2b'):
-        "catalog-wrapper and intake-role author heuristic shared between browse and intake (#139)",
+        "legacy byline recognition for catalogs written before #139",
 }
 
 
@@ -80,3 +78,10 @@ def test_the_pattern_catches_quoted_literals_only():
     for line in (f"VOICES = ('{synthetic}',)", f'name = "{synthetic}"', f'const v=`{synthetic}`;'):
         assert any(digest(m.group(2).strip()) in names for m in LITERAL.finditer(line)), line
     assert not any(digest(m.group(2).strip()) in names for m in LITERAL.finditer(f'# {synthetic} in a comment'))
+
+
+def test_the_stand_in_prompt_names_no_deployment_role():
+    from reader_mcp.model_chain import STAND_IN
+    words = re.findall(r"[A-Za-z']+", STAND_IN)
+    windows = {digest(' '.join(words[i:i + n])) for n in (1, 2, 3) for i in range(len(words))}
+    assert not windows & DEPLOYMENT_NAMES, 'STAND_IN must name the neutral Reader intake model, not a deployment role'
