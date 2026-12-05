@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Browse: the generated navigation pages are authored `Reader` unless `indexes/settings.json` sets `navigation_author`, and the catalog-wrapper author check recognises that configured name instead of a fixed deployment name. A vault that relied on the old default sets `navigation_author` to keep its author (closes #139).
+
 ## 0.2.0 - 2026-12-05
 
 - Keyboard: an unfinished key sequence (`g`, the leader, Ctrl-w) no longer times out. It waits until you finish it, start another shortcut or press Escape, and the **Timed out** entry in Keyboard history is gone. A command that also starts a longer one (the homepage's `]` while `]q` is available) no longer runs after a pause: Enter or the next key runs it, and the completion list offers Enter first ([ADR 0004](docs/decisions/0004-sequences-do-not-time-out.md), closes #364).

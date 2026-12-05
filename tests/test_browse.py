@@ -246,11 +246,9 @@ def test_receipt_timezone_defines_week_and_retains_precise_recency(vault):
     assert u['arrival_time']=='2026-10-19T01:30:00+00:00'
 
 
-def test_navigation_author_comes_from_settings_and_defaults_unchanged(vault):
+def test_navigation_author_comes_from_settings_and_quotes_when_not_plain(vault):
     note(vault,'library/a.md','title: A\nauthor: Someone\nadded: 2026-10-20')
-    Browse(vault).run(today=TODAY)
-    assert '\nauthor: Reader librarian\n' in (vault/'indexes/index.md').read_text(),'default bytes unchanged'
-    (vault/'indexes/settings.json').write_text(json.dumps({'navigation_author':'Demo: the editors'}))
+    (vault/'indexes').mkdir();(vault/'indexes/settings.json').write_text(json.dumps({'navigation_author':'Demo: the editors'}))
     Browse(vault).run(today=TODAY)
     assert '\nauthor: "Demo: the editors"\n' in (vault/'indexes/by-author.md').read_text(),'quoted when not plain'
     (vault/'indexes/settings.json').write_text(json.dumps({'navigation_author':'two\nlines'}))
@@ -347,7 +345,6 @@ def test_navigation_author_uses_the_configured_name(vault):
 
 def test_catalog_wrapper_author_heuristic_honours_the_configured_name(vault):
     for name in ('Aurora Archivist','Quill Keeper'):
-        folder=vault/'library/reports'/name.split()[0].lower()
         note(vault,f'library/reports/{name.split()[0].lower()}/index.md',f'title: {name} wrapper\ntype: report\nkind: catalog\nauthor: {name} (intake worker)')
         note(vault,f'library/reports/{name.split()[0].lower()}/source.md',f'title: {name} source\nauthor: Source Writer')
     (vault/'indexes').mkdir();(vault/'indexes/settings.json').write_text(json.dumps({'navigation_author':'Aurora Archivist'}))

@@ -27,12 +27,7 @@ SKIP_PREFIXES = ('src/reader_mcp/web_ui/controls/', 'src/reader_mcp/web_ui/vendo
 # A quoted string literal on one line, in Python, JavaScript or TypeScript.
 LITERAL = re.compile(r'''(['"`])([^'"`\\\n]{1,100})\1''')
 # Explicit exceptions: (file, digest of the literal) -> reason. Keep this list short.
-ALLOWED = {
-    ('src/reader_mcp/browse.py', '5de8b9f1bb9725d57075388debcdebd324de414efd013c5066e9685865b21e2b'):
-        "browse navigation_author default and catalog-wrapper heuristic; a separate configuration question, not voice classification (#139)",
-    ('src/reader_mcp/metadata.py', '5de8b9f1bb9725d57075388debcdebd324de414efd013c5066e9685865b21e2b'):
-        "catalog-wrapper and intake-role author heuristic shared between browse and intake (#139)",
-}
+ALLOWED = {}
 
 
 def digest(text):
