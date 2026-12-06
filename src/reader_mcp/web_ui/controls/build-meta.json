@@ -170,7 +170,7 @@
     "src/theme/famous.ts": "b63ea13dd519d5c3e364d3c71161b86cf838b403c648cd01c95fe8a36780d690",
     "src/theme/molecules/fact-list.tsx": "7629025349f7ef8d17ba533754a7c3a58f69624e765d07064c7feba5c6f5e4aa",
     "src/theme/molecules/filter-select.tsx": "c2887c77e468c1eef3194cf419c3ab16d2a50c72e0e4dc69d425229223515a59",
-    "src/theme/molecules/notice.tsx": "29a1ff3e16c6e39ffa823114db80ad089f94978a087cda38e14f524d5cfd52d6",
+    "src/theme/molecules/notice.tsx": "75c5d01154dd0d4c867e0de6ebd300b4313ea27da47cf9296ada10946e9509d5",
     "src/theme/molecules/pager.tsx": "497434f8845abbdf5fa81cbbbe078d4b41063f3925cee4018f70cddb7b123f91",
     "src/theme/molecules/run-row.tsx": "77b5bedddac1e95e38295e04d994bdf51249de6410e1fd7ea5716adf0fa60563",
     "src/theme/molecules/states.tsx": "fe1755228ec0aaf43957714be7ea656bb9e174a96b04206a5ad52bc87094d6c5",
@@ -1006,8 +1006,8 @@
       "sha256": "74ef38039a1e32b1c210ebfef04355d5d856990d9ee7ada861f83b4fc72be12b"
     },
     "reader-controls.js": {
-      "bytes": 1454386,
-      "sha256": "8e67f2539c57bd1ba8de4753a7f81c68d41e510ecd2a5481f501a1c300019487"
+      "bytes": 1454432,
+      "sha256": "f076eb66f3956555210938fc0fb69b1e37423163fe15c5f189f0e4a5f727eb87"
     },
     "reader-controls.js.LEGAL.txt": {
       "bytes": 6705,
