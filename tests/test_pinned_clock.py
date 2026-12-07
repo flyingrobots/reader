@@ -26,7 +26,10 @@ GIT_ENV = {'PATH': os.environ.get('PATH', os.defpath), 'GIT_CONFIG_GLOBAL': '/de
 
 @pytest.fixture(autouse=True)
 def pinned(monkeypatch):
+    """Pin the clock, and run in UTC so local calendar days don't depend on the runner's zone."""
     monkeypatch.setenv('READER_TEST_CLOCK', PINNED)
+    with local_zone('UTC'):
+        yield
 
 
 def test_a_new_chat_is_created_at_the_pinned_instant(tmp_path):

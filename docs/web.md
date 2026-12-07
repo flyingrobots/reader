@@ -4575,7 +4575,7 @@ Suites never depend on when they run. `reader_mcp/clock.py` is the clock behind
 Reader's calendar answers (the library's and history's `today`, the inventory date,
 read and comment timestamps); `READER_TEST_CLOCK` (an ISO instant with an offset,
 set only by tests) starts it at that instant and lets it advance in real time.
-Every durable calendar stamp (chat and message `created_at`, notebook file dates, reading-copy and catalog `metadata_created`, maintenance job and check times, `/api/health` `now`) reads `clock.now()`, so a pinned clock pins them; a new calendar stamp must do the same. Timeouts and durations keep the real clocks. The `--magazine` fixture pins it to
+These durable calendar stamps read `clock.now()`, so a pinned clock pins them: chat and message `created_at`, notebook file dates, reading-copy and catalog `metadata_created`, maintenance job and check times, and `/api/health` `now`. Others still read the wall clock, among them intake notes' dates, `received_at` on deliveries and uploads, and the server's `started_at`; a test must not assume those are pinned. A new calendar stamp should read `clock.now()`. Timeouts and durations keep the real clocks. The `--magazine` fixture pins it to
 Wednesday 2026-10-21 12:00 UTC, dates the issue's pieces from it and reports it as
 `now` on its first line; the suites that show the issue (`web_magazine`, `web_art`,
 `web_art_owner`, `web_art_prompt`, `web_shape`) pass that to `pinDate(context, now)`

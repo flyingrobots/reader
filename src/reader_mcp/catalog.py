@@ -219,7 +219,7 @@ class Catalog:
                         document_revision=original.get('document_revision', 1) if direct else 1,
                         document_id=str(uuid4()), document_path=path,
                         title=title, type=original.get('type') or ('document' if markdown else 'attachment'),
-                        added=metadata.get('added'), metadata_created=clock.now().date().isoformat())
+                        added=metadata.get('added'), metadata_created=clock.now().astimezone().date().isoformat())
         try:
             meta = validated(metadata)
         except ValueError as exc:
