@@ -37,7 +37,8 @@ HEADING = re.compile(r'^ {0,3}##[ \t]+changelog[ \t#]*$', re.IGNORECASE)
 SECTION_END = re.compile(r'^ {0,3}#{1,2}(?:[ \t]|$)')
 # A fence may follow list bullets or blockquote markers, as GitHub renders those as code blocks too.
 FENCE = re.compile(r'^[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+|>[ \t]?)*(`{3,}|~{3,})')
-COMMENT_OR_CODE = re.compile(r'(`+).*?(?<!`)\1(?!`)|<!--.*?-->', re.DOTALL)
+# A code span opens on an unescaped backtick run, closes on a run of the same length, and never crosses a blank line.
+COMMENT_OR_CODE = re.compile(r'(?<![`\\])(`+)(?!`)(?:(?!\n[ \t]*\n).)*?(?<!`)\1(?!`)|<!--.*?-->', re.DOTALL)
 UNRELEASED = re.compile(r'## [ \t]*\[?unreleased\]?[ \t]*(?:\n|\Z)', re.IGNORECASE)
 PAGE_LIMIT = 1000
 HEADER = """# Changelog
@@ -239,8 +240,8 @@ def report(version, tag, included, edited, direct, section, signature):
                       f'Pull requests merged since {tag or "the first commit"}, newest first. Check every entry, and '
                       'above all any description edited after its merge, before you publish.', '',
                       *table, *commits, '',
-                      f'Digest: `{signature}`. Publish with this digest; if any entry changes first, the '
-                      'publish run refuses and you preview again.', '', section])
+                      f'Digest: `{signature}`. Publish with this digest; if the version, the commits or any entry '
+                      'change first, the publish run refuses and you preview again.', '', section])
 
 
 def released_notes(text, version):

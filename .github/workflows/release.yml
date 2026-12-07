@@ -1,7 +1,8 @@
 name: Release
 # Cut the release whose version is in pyproject.toml (CONTRIBUTING.md#releases). Run it first without a digest: the
 # preview job's summary lists the pull requests, the new CHANGELOG.md section and its digest. Run it again with that
-# digest to commit CHANGELOG.md, tag vX.Y.Z and create the GitHub release; it refuses if any entry changed meanwhile.
+# digest to commit CHANGELOG.md, tag vX.Y.Z and create the GitHub release; it refuses if the version, the commits
+# or any entry changed meanwhile.
 on:
   workflow_dispatch:
     inputs:
