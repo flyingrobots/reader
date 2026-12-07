@@ -77,7 +77,7 @@ def main():
         print('usage: colorful ir -', file=sys.stderr)
         return 2
     text = sys.stdin.buffer.read().decode('utf-8')
-    if mode == 'count':
+    if mode in ('count', 'wide'):
         with open(__file__ + '.calls', 'a') as log:
             log.write(str(len(text.encode())) + '\n')
     if mode == 'fail':
@@ -115,7 +115,11 @@ def main():
         artifact['vocabularyHash'] = 'sha256:' + '1' * 64
     elif mode == 'cycle' and len(artifact['structure']) > 1:
         artifact['structure'][1]['childNodeIds'] = [0]
-    sys.stdout.write(json.dumps(artifact, separators=(',', ':'), sort_keys=True))
+    body = json.dumps(artifact, separators=(',', ':'), sort_keys=True)
+    if mode == 'wide':
+        # Real Colorful IR is about 33 times its input; trailing whitespace keeps the JSON valid.
+        body += ' ' * max(0, 34 * len(text.encode()) - len(body))
+    sys.stdout.write(body)
     return 0
 
 

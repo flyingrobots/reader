@@ -321,7 +321,11 @@ quotes take their own hues; Vivid gives every role a distinct saturated hue, und
 names and washes quoted passages. The colors are CSS custom highlights over unchanged
 text, derived per theme (colored roles at 4.5:1 on the page), and the page turn draws them. Code, math, diagrams and embedded documents
 stay uncolored. Every Colorful artifact passes a port of its reference admission
-checks before use. Open-class roles cover only Colorful's small seed lexicon, plain
+checks before use. A request carries at most 512 KiB of text (128 KiB per segment); Reader sends
+uncached segments to Colorful in calls of about 256 KiB (two maximum segments and a 2-byte separator), split at segment boundaries, so a
+full request stays well under the 16 MiB per-call output cap even at Colorful's measured 33x
+output-to-input ratio. A request makes at most 5 calls (3 when its segments are large; many tiny segments add separator bytes), each with its own 10 s timeout
+after a wait of up to 15 s for the running Colorful lock, so the worst case is about 125 s. A larger request is refused before any call starts. Open-class roles cover only Colorful's small seed lexicon, plain
 text is not colored, and its lint diagnostics are not shown.
 
 **Companions** in Reader Admin reports the optional companion projects (AI-TTS,
