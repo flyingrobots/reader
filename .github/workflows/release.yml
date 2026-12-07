@@ -102,4 +102,4 @@ jobs:
         run: gh release create "v$VERSION" --repo "$REPO" --title "Reader v$VERSION" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag
       - name: Remove the temporary branch
         if: always() && env.VERSION != ''
-        run: git push origin --delete "release-attest/v$VERSION" || true
+        run: git push origin --delete "release-attest/v$VERSION" || echo "::warning::Could not delete release-attest/v$VERSION; delete it before publishing this version again."

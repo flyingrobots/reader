@@ -30,7 +30,7 @@ Don't edit `CHANGELOG.md` yourself. The **Changelog** workflow (`.github/workflo
 
 The guard has one exception. A maintainer may correct an entry that is already released, which the workflow can't regenerate, in a pull request labelled `changelog-correction`. The guard passes that pull request and its merge to `main`.
 
-The `changelog-guard` ruleset requires a passing `changelog` check from GitHub Actions before anything reaches `main`, so a pull request that changes `CHANGELOG.md` can't merge. The ruleset also covers the release workflow's own push, and a repository owned by a user account can't exempt GitHub Actions from a ruleset. So the publish job attests its commit: it pushes the release commit to a temporary `release-attest/vX.Y.Z` branch, records a passing `changelog` check run on it with the workflow token, then moves `main` to that commit and deletes the temporary branch. A pull request can also change the guard itself, as with any check that runs from the pull request's own files, so reviewers watch `.github/workflows/changelog.yml` and `scripts/changelog_guard.py`.
+The `changelog-guard` ruleset requires a passing `changelog` check from GitHub Actions before anything reaches `main`, with no bypass for any role and no requirement that a branch be up to date, so a pull request that changes `CHANGELOG.md` can't merge. The ruleset also covers the release workflow's own push, and a repository owned by a user account can't exempt GitHub Actions from a ruleset. So the publish job attests its commit: it pushes the release commit to a temporary `release-attest/vX.Y.Z` branch, records a passing `changelog` check run on it with the workflow token, then moves `main` to that commit and deletes the temporary branch. A pull request can also change the guard itself, as with any check that runs from the pull request's own files, so reviewers watch `.github/workflows/changelog.yml` and `scripts/changelog_guard.py`.
 
 Apart from a labelled correction, an entry in a pull request is the only way into the changelog.
 
@@ -58,8 +58,9 @@ A release can fail partway, or publish an entry that needs correcting. Table 2 l
 
 | What happened | What to do |
 | --- | --- |
-| The run failed before **Commit, tag and push** | Nothing was pushed. Fix the cause and run the workflow again. |
-| The push was rejected because `main` moved | The push is atomic, so neither the commit nor the tag landed. The new commits change the digest, so preview again and publish with the new digest. |
+| The run failed before **Push the release** | Nothing reached `main` and no tag was pushed; the cleanup step deletes any `release-attest/vX.Y.Z` branch. Fix the cause and run the workflow again. |
+| The push was rejected because `main` moved (a non-fast-forward error) | The push is atomic, so neither the commit nor the tag landed. The new commits change the digest, so preview again and publish with the new digest. |
+| The push was rejected by a rule (the error names `changelog-guard` or a required check) | The attestation didn't satisfy the ruleset, and publishing again will fail the same way. Check the **Attest the release commit** step and the `changelog` check run on the release commit (its app must be GitHub Actions). To release meanwhile, set the `changelog-guard` ruleset to disabled, publish, then enable it again. |
 | The tag was pushed but **Create the GitHub release** failed | Rerunning refuses because the version is tagged. Check out the tag (`git fetch --tags && git checkout vX.Y.Z`), then create the release from the committed section: `gh release create vX.Y.Z --verify-tag --title "Reader vX.Y.Z" --notes-file <(uv run python scripts/release_changelog.py --notes-for X.Y.Z)` |
 | A released entry is wrong | Correct `CHANGELOG.md` in a pull request labelled `changelog-correction`, then edit the GitHub release's notes to match. |
 
