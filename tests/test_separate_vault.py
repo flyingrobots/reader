@@ -39,6 +39,24 @@ def test_override_and_invalid_vault(tmp_path, monkeypatch):
     assert module.paths(code) == (code, vault)
 
 
+def test_the_user_default_sits_between_the_environment_and_the_checkout_binding(tmp_path, monkeypatch):
+    """Helpers use the CLI's order (#451): READER_ROOT, the user-level default, the checkout file, then the service."""
+    monkeypatch.delenv('READER_ROOT', raising=False)
+    monkeypatch.setenv('READER_CONFIG_DIR', str(tmp_path / 'settings'))
+    code = tmp_path / 'software'
+    (code / '.reader').mkdir(parents=True)
+    bound, default, named = (tmp_path / name for name in ('bound', 'default', 'named'))
+    for vault in (bound, default, named):
+        (vault / 'library').mkdir(parents=True)
+    (code / '.reader/config.json').write_text(json.dumps({'vault': str(bound)}))
+    assert module.paths(code) == (code, bound), 'an absent user default changes nothing'
+    (tmp_path / 'settings').mkdir()
+    (tmp_path / 'settings/config.json').write_text(json.dumps({'vault': str(default)}))
+    assert module.paths(code) == (code, default)
+    monkeypatch.setenv('READER_ROOT', str(named))
+    assert module.paths(code) == (code, named)
+
+
 def checkout(path):
     path.mkdir(parents=True)
     (path / 'src').mkdir()

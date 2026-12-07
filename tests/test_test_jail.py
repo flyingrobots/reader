@@ -31,6 +31,19 @@ def test_the_service_record_names_the_vault_and_port_to_protect(tmp_path, monkey
     assert 9123 in test_jail.denied_ports()
 
 
+def test_the_vault_this_checkout_is_bound_to_is_protected(tmp_path, monkeypatch):
+    """A `reader` command without --root falls back to the checkout binding (#451), so a test must not reach it."""
+    monkeypatch.setattr(test_jail, 'SERVICE', tmp_path / 'no-service.json')
+    monkeypatch.delenv('READER_ROOT', raising=False)
+    checkout = tmp_path / 'checkout'
+    (checkout / '.reader').mkdir(parents=True)
+    (checkout / '.reader/config.json').write_text('{"vault": "/srv/example-bound-vault"}')
+    assert Path('/srv/example-bound-vault') in test_jail.protected_paths(root=checkout)
+    (checkout / '.reader/config.json').write_text('{not json')
+    with pytest.raises(test_jail.JailError, match='config.json'):
+        test_jail.protected_paths(root=checkout)
+
+
 def test_a_nondefault_child_signal_disposition_is_refused_before_launch(monkeypatch: pytest.MonkeyPatch) -> None:
     import signal
     monkeypatch.setattr(test_jail.signal, 'getsignal', lambda signum: signal.SIG_IGN)

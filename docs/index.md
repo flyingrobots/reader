@@ -14,6 +14,7 @@ This corpus describes how Reader works: its architecture, contracts, capabilitie
 - [ADR 0001: Private-vault intake](decisions/0001-private-vault-intake.md) — accepted rationale for date repair, private filing and separate cloud consent; implementation pending.
 - [ADR 0002: Keyboard feedback](decisions/0002-keyboard-feedback.md) — active sequences, inline completion and temporary command history.
 - [ADR 0004: Unfinished key sequences do not time out](decisions/0004-sequences-do-not-time-out.md) — a started sequence waits for its next key or Escape.
+- [ADR 0005: Vault resolution order](decisions/0005-vault-resolution-order.md) — `--root`, `READER_ROOT`, a user-level default, then the checkout binding.
 - [Obsidian Reader sidebar](obsidian-plugin.md) — relationships, dates, filtering, library search, read-aloud, installation, and recovery.
 - [Demo vault](demo.md) — `reader demo`: a disposable example vault with public-domain texts, scripted voices and every feature seeded.
 - [Library website](web.md) — local dashboard, Vim navigation, two-page reading, automatic bookmarks and shared margins.

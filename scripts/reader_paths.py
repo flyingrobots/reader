@@ -35,17 +35,25 @@ def serving(code):
     return state if mine and mine == git_common_dir(state['repo']) else None
 
 
+def user_default():
+    """The user-level default vault that `reader config vault PATH` records, or None (src/reader_mcp/vault_config.py)."""
+    import runpy
+    return runpy.run_path(str(Path(__file__).resolve().parents[1] / 'src/reader_mcp/vault_config.py'))['read_default']()
+
+
 def paths(code=None):
     code = Path(code or Path(__file__).resolve().parents[1]).resolve()
     config = code / '.reader/config.json'
     value = os.environ.get('READER_ROOT')
+    if not value:
+        value = user_default()
     if not value and config.is_file():
         value = json.loads(config.read_text()).get('vault')
     if not value:
         state = serving(code)
         value = state.get('vault') if state else None
     if not value:
-        raise ValueError('No private vault configured. Run scripts/install.py --vault PATH or set READER_ROOT.')
+        raise ValueError('No private vault configured. Run scripts/install.py --vault PATH, reader config vault PATH, or set READER_ROOT.')
     vault = Path(value).expanduser().resolve(strict=True)
     if vault == code or not (vault / 'library').is_dir():
         raise ValueError('Expected a separate Reader vault with a library/ directory')
