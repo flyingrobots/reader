@@ -4,13 +4,13 @@ The web server never manages launchd or Tailscale itself: it runs the service
 script with explicit argv, a timeout and a bounded output. Actions that restart
 the server are handed to launchd (the updater agent, or a detached `restart`) so
 they outlive the request that asked for them."""
-from datetime import datetime, timezone
 import fcntl
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
+from . import clock
 
 CODE = Path(__file__).resolve().parents[2]
 SCRIPT = CODE / 'scripts' / 'reader_service.py'
@@ -118,4 +118,4 @@ def health(library, started_at):
     except (OSError, ValueError, KeyError):
         reader_version = None
     return {'status': 'ok', 'version': reader_version, 'commit': code_commit(), 'pid': os.getpid(),
-            'started_at': started_at, 'now': datetime.now(timezone.utc).isoformat(timespec='seconds'), 'busy': busy}
+            'started_at': started_at, 'now': clock.now().isoformat(timespec='seconds'), 'busy': busy}
