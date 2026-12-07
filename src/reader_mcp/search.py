@@ -10,7 +10,6 @@ Format 2 lives in `.reader/search.v2.sqlite3`. Format 1 (`.reader/search.sqlite3
 is retired: nothing reads it, and only the explicit "Remove legacy search index"
 maintenance job deletes it. A vault that has only format 1 is asked to rebuild."""
 from contextlib import contextmanager, closing
-from datetime import datetime, timezone
 import fcntl
 import hashlib
 import io
@@ -30,6 +29,7 @@ import warnings
 import numpy as np
 from pypdf import PdfReader
 from rapidfuzz import fuzz, process
+from . import clock
 from .metadata import MetadataResult, inspect_metadata, parse_metadata
 from .junk import os_junk
 
@@ -1073,4 +1073,4 @@ class Search:
 
 
 def stamp():
-    return datetime.now(timezone.utc).isoformat()
+    return clock.now().isoformat()

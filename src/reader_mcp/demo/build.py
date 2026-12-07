@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import sys
 from uuid import NAMESPACE_URL, UUID, uuid5
+from .. import clock
 
 CONTENT = Path(__file__).resolve().parent / 'content'
 MARKER = '.reader-demo-vault'
@@ -193,8 +194,8 @@ def yaml_value(key, value):
 class Builder:
     def __init__(self, root, today=None, now=None):
         self.root = Path(root)
-        self.now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc).replace(microsecond=0)
-        self.today = today or datetime.now().date()  # the reader's local calendar day
+        self.now = (now or clock.now()).astimezone(timezone.utc).replace(microsecond=0)
+        self.today = today or clock.now().astimezone().date()  # the reader's local calendar day
         self.base = self.today - timedelta(days=5)  # "MON" in the sources: five days before today
         self.weekstart = self.today - timedelta(days=self.today.weekday())
         self.git_env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')} | {

@@ -13,7 +13,7 @@ The output folder must be new, empty, or an earlier export (it carries `.reader-
 written text file is checked for the vault's absolute path and the user's home folder before the
 export is reported as done, so a machine path can never reach a published site.
 """
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, timedelta
 import hashlib
 import json
 import os
@@ -25,6 +25,7 @@ import threading
 from urllib.error import HTTPError
 from urllib.parse import quote, urlencode
 from urllib.request import urlopen
+from .. import clock
 
 MARKER = '.reader-static-demo'
 MARKER_KIND = 'reader-static-demo'
@@ -338,7 +339,7 @@ def export(root, out, base='/', site_url=None, say=print):
         server.server_close()
         library.close()
         thread.join(5)
-    exported_at = datetime.now(timezone.utc).isoformat(timespec='seconds')
+    exported_at = clock.now().isoformat(timespec='seconds')
     api = out / 'data'
     (api / 'manifest.json').write_text(json.dumps({'format': FORMAT, 'participant': me, 'exported_at': exported_at, 'today': boot['today'],
                                                     'synthetic': list(SYNTHETIC), 'routes': crawl.routes}, ensure_ascii=False, separators=(',', ':')))

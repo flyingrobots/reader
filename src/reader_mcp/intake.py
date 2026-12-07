@@ -3,7 +3,6 @@
 The caller supervises this process group. The model never receives write access
 to the vault; this worker owns snapshots, moves, projections, checks and commits.
 """
-from datetime import datetime, timezone
 import hashlib
 import json
 import os
@@ -18,6 +17,7 @@ from uuid import UUID, uuid4
 
 import yaml
 
+from . import clock
 from . import arrival_choices
 from . import pdf_context
 from .pdf_worker import utf8_prefix
@@ -39,7 +39,7 @@ PLACEHOLDER_LABELS = {'unknown', 'unspecified', 'unspecified author', 'unspecifi
 
 
 def stamp():
-    return datetime.now(timezone.utc).isoformat()
+    return clock.now().isoformat()
 
 
 COUNTS = {}
@@ -394,7 +394,7 @@ def fallback_project(entry, primary_path):
 
 
 def markdown(relative, title, body, author='Reader intake', project=None):
-    today = datetime.now(timezone.utc).date().isoformat()
+    today = clock.now().date().isoformat()
     fields = dict(frontmatter_schema_version=1, document_revision=1, document_id=str(uuid4()),
                   document_path=relative, metadata_created=today, title=title, type='note', added=today,
                   author=author, kind='catalog', tags=[])

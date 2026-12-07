@@ -1,7 +1,11 @@
-"""READER_TEST_CLOCK pins the calendar timestamps #162 named (docs/web.md lists them; #442 has the rest).
+"""READER_TEST_CLOCK pins every calendar timestamp Reader writes or returns (docs/web.md lists them).
 
-Monotonic durations are not in scope."""
+Durations, deadlines, rate-limit windows, lock ages and file times keep the real clocks; the guard at the end lists
+the few wall-clock reads left under src/reader_mcp/ and why."""
+import ast
+from datetime import timedelta
 import hashlib
+import io
 import json
 import os
 from contextlib import contextmanager
@@ -13,13 +17,18 @@ from uuid import uuid4
 import pytest
 import yaml
 
-from reader_mcp import reading
+from reader_mcp import art, clock, coding_store, companions, intake, links, llm_logs, local_model, reading, search, themes, uploads, voice_runner
+from reader_mcp.browse import Browse
+from reader_mcp.demo.build import Builder
+from reader_mcp.model_chain import Chain
+from reader_mcp.store import Store, Submission
 from reader_mcp.catalog import Catalog
 from reader_mcp.chats import Chats
 from reader_mcp.maintenance import Maintenance
 from reader_mcp.reading import reading_copy
 from reader_mcp.service import health
-from reader_mcp.web import WebLibrary
+from reader_mcp.web import WebLibrary, WebServer
+from test_art import scene_file as art_scene_file, vault as art_vault, wait as art_wait
 
 PINNED = '2026-10-21T12:00:00Z'
 DAY = '2026-10-21'
@@ -135,3 +144,130 @@ def test_a_maintenance_job_records_its_start_and_finish_at_the_pinned_instant(tm
         time.sleep(0.05)
     job = m.status()['jobs'][0]
     assert job['started_at'].startswith(DAY + 'T12:00:') and job['finished_at'].startswith(DAY + 'T12:00:')
+
+
+# Each module's stamp helper writes the stamps its records carry: art and local-model jobs, link-graph builds,
+# companion checks, LLM run logs, coding runs, search index updates, voice turns, intake plans and theme saves.
+STAMPS = [(art, 'stamp'), (coding_store, 'stamp'), (companions, 'stamp'), (intake, 'stamp'), (links, 'stamp'),
+          (llm_logs, 'stamp'), (local_model, 'stamp'), (search, 'stamp'), (themes, 'now'), (voice_runner, 'stamp')]
+
+
+@pytest.mark.parametrize('module,name', STAMPS, ids=[m.__name__.rsplit('.', 1)[1] for m, _ in STAMPS])
+def test_a_module_stamp_reads_the_pinned_instant_in_utc(module, name):
+    stamp = getattr(module, name)()
+    assert stamp.startswith(DAY + 'T12:00:') and stamp.endswith('+00:00'), stamp
+
+
+def test_an_intake_note_is_dated_the_pinned_day(tmp_path):
+    fields = yaml.safe_load(intake.markdown('library/topics/a.md', 'A', '# A\n').decode().split('---\n')[1])
+    assert str(fields['metadata_created']) == DAY and str(fields['added']) == DAY
+
+
+def delivery_vault(tmp_path):
+    for name in ('inbox', 'library', '.reader'):
+        (tmp_path / name).mkdir(parents=True, exist_ok=True)
+    return tmp_path
+
+
+def test_a_delivery_is_received_at_the_pinned_instant(tmp_path):
+    receipt = Store(delivery_vault(tmp_path)).ingest(Submission(request_id=uuid4(), title='A', markdown='# A\n'))
+    assert receipt['received_at'].startswith(DAY + 'T12:00:')
+
+
+def test_a_machine_only_upload_is_received_at_the_pinned_instant(tmp_path):
+    stored = {}
+
+    class Private:  # The encrypted store's port: unlocked, and records what it is handed.
+        def unlocked(self, session):
+            return True
+
+        def store(self, session, request_id, meta, payloads):
+            stored.update(meta)
+            return {'status': 'stored'}
+
+    data = b'# Note\n'
+    files = [{'path': 'note.md', 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}]
+    uploads.receive_private(io.BytesIO(data), {'title': 'A note', 'request_id': str(uuid4())}, {}, files, len(data), 0,
+                            {'via': 'local'}, Private(), 'session', float('inf'), time.monotonic)
+    assert stored['received_at'].startswith(DAY + 'T12:00:')
+
+
+def test_a_run_log_is_filed_under_the_pinned_day(tmp_path):
+    log = llm_logs.RunLog(tmp_path, llm_logs.KINDS[0], 'run-1')
+    assert log.meta['started_at'].startswith(DAY + 'T12:00:') and '/2026/10/21/' in log.relative
+
+
+def test_a_model_chain_line_is_stamped_at_the_pinned_instant(tmp_path):
+    lines = []
+    Chain(tmp_path, tmp_path, 'run-1', reporter=lines.append).say('Trying the local model')
+    assert lines[0]['at'].startswith(DAY + 'T12:00:')
+
+
+def test_a_hand_raised_under_the_pinned_clock_is_not_stale_at_once():
+    # Chats stamp a hand's created_at with the pinned clock (#382); its age must be measured on the same clock.
+    assert not voice_runner.stale({'created_at': clock.now().isoformat()})
+    assert voice_runner.stale({'created_at': (clock.now() - timedelta(seconds=voice_runner.HAND_TTL + 60)).isoformat()})
+
+
+def test_health_starts_no_later_than_now(tmp_path):
+    (tmp_path / 'library').mkdir()
+    library = WebLibrary(tmp_path)
+    server = WebServer(('127.0.0.1', 0), library)
+    try:
+        report = health(library, server.started_at)
+    finally:
+        server.server_close()
+        library.close()
+    assert report['started_at'].startswith(DAY + 'T12:00:') and report['started_at'] <= report['now']
+
+
+def test_the_browse_dashboard_is_as_of_the_pinned_day(tmp_path):
+    (tmp_path / 'inbox').mkdir()
+    (tmp_path / 'library').mkdir()
+    (tmp_path / 'README.md').write_text('# Reader\n')
+    Browse(tmp_path).run()
+    assert f'As of **{DAY} UTC**' in (tmp_path / 'README.md').read_text()
+
+
+def test_the_demo_is_built_for_the_pinned_day(tmp_path):
+    builder = Builder(tmp_path)
+    assert builder.today.isoformat() == DAY and builder.now.isoformat().startswith(DAY + 'T12:00:')
+
+
+def test_an_automatic_commission_does_not_retry_art_that_just_failed(tmp_path):
+    # The failure's finished_at is a pinned stamp, so its age must be measured on the pinned clock too.
+    broken = art_scene_file(tmp_path, 'broken.json', {'reader_scene': 1, 'objects': [{'type': 'mesh', 'geometry': {'type': 'teapot'}}]})
+    _, library = art_vault(tmp_path, {'Claude': ['--art-scene', str(broken)]})
+    try:
+        done = art_wait(library.art, library.art.enqueue('library/essay.md', 'voice:Claude')['id'])
+        assert done['state'] == 'failed' and done['finished_at'].startswith(DAY + 'T12:00:')
+        skipped = library.art.commission(['library/essay.md'], 'voice:Claude')['skipped']
+    finally:
+        library.close()
+    assert skipped == [{'path': 'library/essay.md', 'reason': 'failed-recently'}]
+
+
+SRC = Path(__file__).parents[1] / 'src/reader_mcp'
+# The wall-clock reads that stay, with the reason; each file's count must match exactly.
+WALL_CLOCK = {
+    'web.py': (4, 'deadlines that end long-lived streams after an hour: durations, not calendar answers'),
+    'delivery_tokens.py': (2, 'the daily rate-limit window and token use times, behind its own injectable now'),
+}
+
+
+def wall_clock_reads(path):
+    """Calls of datetime.now, datetime.utcnow or date.today (under any module prefix) in one source file."""
+    found = 0
+    for node in ast.walk(ast.parse(path.read_text(), str(path))):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in ('now', 'utcnow', 'today'):
+            owner = node.func.value
+            name = owner.attr if isinstance(owner, ast.Attribute) else getattr(owner, 'id', None)
+            found += name in ('datetime', 'date')
+    return found
+
+
+def test_only_listed_sites_read_the_wall_clock_for_dates():
+    files = [p for p in SRC.rglob('*.py') if p.name != 'clock.py']
+    counts = {p.relative_to(SRC).as_posix(): n for p in files if (n := wall_clock_reads(p))}
+    assert len(files) > 50, 'the guard found too few sources to scan'
+    assert counts == {name: count for name, (count, _) in WALL_CLOCK.items()}

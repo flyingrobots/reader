@@ -11,7 +11,6 @@ some (a reload, a gap, another server) reads them back from the archive.
 output budget; a full budget or a failed write raises `CaptureFailed`, and the job then stops its process
 group and records the failure instead of continuing without evidence."""
 from collections import deque
-from datetime import datetime, timezone
 import gzip
 import json
 import os
@@ -19,6 +18,7 @@ from pathlib import Path
 import re
 import threading
 
+from . import clock
 from . import llm_logs
 
 RUNTIME = '.reader/coding-jobs'
@@ -33,7 +33,7 @@ OUTPUT_BUDGET = 64 * 1024**2
 
 
 def stamp():
-    return datetime.now(timezone.utc).isoformat()
+    return clock.now().isoformat()
 
 
 class InstalledRecordError(OSError):

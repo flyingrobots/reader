@@ -1,12 +1,12 @@
 """Supervise one deterministic, model-assisted intake batch per vault."""
 import argparse
-from datetime import datetime, timezone
 import fcntl
 import json
 import os
 from pathlib import Path
 import resource
 import shutil
+from . import clock
 from . import arrival_choices, process_table
 from .inbox_paths import PREFIX, inbox_dir, sweep
 from .resources import has_capacity, minimum_free_bytes
@@ -47,7 +47,7 @@ def inventory(root, *, strict=True):
 
 
 def write_state(runtime, state):
-    state['updated_at'] = datetime.now(timezone.utc).isoformat()
+    state['updated_at'] = clock.now().isoformat()
     temp = runtime / 'state.next.json'
     temp.write_text(json.dumps(state, indent=2)+'\n')
     temp.replace(runtime / 'state.json')
@@ -184,7 +184,7 @@ def run(root, codex, run_id=None, timeout=1800, workstation_lock_store=None, san
         except BlockingIOError:
             return 2
         state = dict(run_id=run_id or str(uuid4()), status='starting', supervisor_pid=os.getpid(),
-                     started_at=datetime.now(timezone.utc).isoformat(), message='Preparing inbox inventory')
+                     started_at=clock.now().isoformat(), message='Preparing inbox inventory')
         (runtime / 'cancel').unlink(missing_ok=True)
         # Serialize admission with turn-boundary intake claims. The running state
         # then excludes new claims while the long-lived run lock owns this job.
@@ -344,7 +344,7 @@ def run(root, codex, run_id=None, timeout=1800, workstation_lock_store=None, san
         finally:
             if tree:
                 tree.stop()
-            state['finished_at']=datetime.now(timezone.utc).isoformat()
+            state['finished_at']=clock.now().isoformat()
             write_state(runtime,state)
 
 

@@ -11,7 +11,6 @@ name written by Codex would forge that voice, so voices and coding jobs do not u
 
 The order and how to start the local model are per-machine settings in the ignored `.reader/model-chain.json`."""
 from collections import deque
-from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -23,6 +22,7 @@ import sys
 import threading
 import time
 
+from . import clock
 from .portable_links import atomic
 
 ORDER = ('codex', 'claude', 'agy', 'local')
@@ -344,7 +344,7 @@ class Chain:
 
     def say(self, text, **fields):
         """A line in the live transcript and the inbox status. It names providers and reasons, never source text."""
-        record = {'at': datetime.now(timezone.utc).isoformat(), 'message': text, **fields}
+        record = {'at': clock.now().isoformat(), 'message': text, **fields}
         if self.reporter is not None:
             self.reporter(record)
             return

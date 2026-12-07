@@ -23,7 +23,7 @@ and committed to the vault with `Reader-Art:` and `Reader-Log:` trailers. Job hi
 `.reader/art/jobs.json`; jobs owned by another live Reader process are shown but never adopted."""
 from collections import deque
 from contextlib import nullcontext
-from datetime import datetime, timezone
+from datetime import datetime
 import base64
 import fcntl
 import hashlib
@@ -41,7 +41,7 @@ import time
 import traceback
 import uuid
 
-from . import art_scene, llm_logs
+from . import art_scene, clock, llm_logs
 from . import voices as voice_tools
 from .metadata import FrontmatterError, decode_frontmatter
 from .resources import has_capacity, minimum_free_bytes
@@ -79,7 +79,7 @@ ART_RULES = ('This is a Reader art commission, not a chat turn. Do not run turn-
 
 
 def stamp():
-    return datetime.now(timezone.utc).isoformat(timespec='seconds')
+    return clock.now().isoformat(timespec='seconds')
 
 
 def short(error, limit=600):
@@ -433,7 +433,7 @@ class Studio:
         if edition.is_symlink():
             raise ValueError('Art folders must not contain symlinks')
         edition.mkdir(exist_ok=True)
-        generation = meta.get('generation') or datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ') + '-' + secrets.token_hex(2)
+        generation = meta.get('generation') or clock.now().strftime('%Y%m%dT%H%M%SZ') + '-' + secrets.token_hex(2)
         staging = self.runtime / 'staging' / (generation + '-' + secrets.token_hex(4))
         staging.mkdir(parents=True)  # ordinary permissions: this folder becomes the committed version
         created = meta.get('created_at') or stamp()
@@ -615,7 +615,7 @@ class Studio:
                     recent = [j for j in self.jobs.values() if j['path'] == path and j['sha256'] == sha]
                 if any(j['state'] in ACTIVE for j in recent):
                     skipped.append({'path': path, 'reason': 'queued'}); continue
-                if any(j['state'] in ('failed', 'timeout', 'cancelled') and time.time() - self.when(j) < RETRY_AFTER for j in recent):
+                if any(j['state'] in ('failed', 'timeout', 'cancelled') and clock.now().timestamp() - self.when(j) < RETRY_AFTER for j in recent):
                     skipped.append({'path': path, 'reason': 'failed-recently'}); continue
                 queued.append(self.view(self.enqueue(path, producer, auto=True)))
             except (ValueError, OSError) as exc:

@@ -1,7 +1,6 @@
 """Atomic inbox bundles. Original payloads are never edited by ingestion."""
 
 from contextlib import contextmanager
-from datetime import datetime, timezone
 import fcntl
 import hashlib
 import json
@@ -15,6 +14,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from . import clock
 from .inbox_paths import inbox_dir, sweep
 
 MANIFEST = "receipt.json"
@@ -210,7 +210,7 @@ class Store:
                     raise ValueError("Existing delivery has changed or missing files; inspect reader_status")
                 return result
             receipt = {"reader_receipt": 1, "id": request_id, "fingerprint": fingerprint,
-                       "received_at": datetime.now(timezone.utc).isoformat(), **identity}
+                       "received_at": clock.now().isoformat(), **identity}
             destination = self.inbox / request_id
             if destination.exists() or destination.is_symlink():
                 raise ValueError("Destination already exists without a matching receipt")

@@ -8,7 +8,6 @@ file's size and SHA-256. Nothing here prunes or expires: by the user's explicit
 decision, LLM logs are kept forever. Runners refuse to start when free space is low
 instead of dropping logs. Commit the run directory with the vault's other writes
 (`Reader-Log: <kind>/<run-id>` trailer)."""
-from datetime import datetime, timezone
 import fcntl
 import gzip
 import hashlib
@@ -22,6 +21,7 @@ import tempfile
 import threading
 import time
 import uuid
+from . import clock
 
 ROOT = 'logs/llm'
 KINDS = ('chat', 'listen', 'inbox', 'local-model', 'art', 'quiz', 'quiz-review', 'prompt', 'coding-job')
@@ -35,7 +35,7 @@ REDACTED = '<redacted>'
 
 
 def stamp():
-    return datetime.now(timezone.utc).isoformat()
+    return clock.now().isoformat()
 
 
 def reader_version():
@@ -93,7 +93,7 @@ class RunLog:
             raise ValueError('Unknown LLM log kind: ' + str(kind))
         if not isinstance(run_id, str) or not RUN_ID.fullmatch(run_id):
             raise ValueError('Run IDs are 1–80 letters, digits, dots, dashes or underscores')
-        started = now or datetime.now(timezone.utc)
+        started = now or clock.now()
         self.root = Path(root).resolve(strict=True)
         self.relative = f'{ROOT}/{kind}/{started:%Y/%m/%d}/{run_id}'
         self.dir = safe_dir(self.root, self.relative, create=True)
