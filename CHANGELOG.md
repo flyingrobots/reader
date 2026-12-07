@@ -1,6 +1,20 @@
 # Changelog
 
-## Unreleased
+The release workflow writes this file from the `## Changelog` section of each merged pull request. Don't edit it by hand: [CONTRIBUTING.md](CONTRIBUTING.md#changelog) explains how to add an entry.
+
+## 0.3.0 - 2026-12-07
+
+- Intake no longer files the vault's configured librarian name (`navigation_author` in `indexes/settings.json`) as a source's author. This applies whether the name appears in the delivery provenance, the source frontmatter, an opening "Written by" line or the model's decision. An invalid `navigation_author` now stops filing before any arrival moves.
+
+- Prose colors no longer use up a document's 4 MiB coloring allowance when Colorful is busy or a call fails, so the page's retries can still color the text.
+
+- Tests: chat, notebook, reading-copy, catalog, maintenance and health calendar timestamps now follow `reader_mcp.clock`, so `READER_TEST_CLOCK` pins them (closes #162).
+
+- Prose colors: a full 512 KiB request no longer fails on Colorful's 16 MiB output cap. Uncached segments go to Colorful in calls of about 256 KiB, split at segment boundaries (#169).
+
+- Browse: the generated navigation pages are authored `Reader` unless `indexes/settings.json` sets `navigation_author`, and the catalog-wrapper author check recognises that configured name instead of a fixed deployment name. A vault that relied on the old default sets `navigation_author` to keep its author; the old value is the `author` line of the vault's `indexes/index.md`, or of its history if a refresh already ran. A vault that already set `navigation_author` should use a distinctive name, since wrapper authors matching it are no longer counted (closes #139).
+
+- Releases are cut by the Release workflow, which writes `CHANGELOG.md` from the `## Changelog` section of each merged pull request. Don't edit `CHANGELOG.md` by hand; CI fails a pull request that does. [CONTRIBUTING.md](https://github.com/flyingrobots/reader/blob/main/CONTRIBUTING.md#changelog) explains how to add an entry.
 
 - Browse: the 32 MiB metadata budget counts frontmatter bytes instead of the whole bounded read, so long documents no longer exhaust it near 2,000 works. Oversized or unterminated frontmatter is still charged and refused (#161).
 
@@ -235,4 +249,3 @@
 - Archive every local-model run (fixes #82): each worker batch is kept forever under `logs/llm/local-model/<date>/<run>-b<batch>/` with a request template, each item's request and response JSON, and `meta.json` (preset, base URL host only, model, prompt versions, per-item and batch outcome), sealed and committed on its own with a `Reader-Log` trailer. The API key and `Authorization` header never reach the archive (the key is scrubbed from echoed text). **Run** is refused below the 50 GiB free-disk reserve, as for chat, and a run stops before a batch it could not log. Art made by the local model also logs the provider's preset and host. Reader's own `Reader-Log` commits of `logs/llm/` are no longer attributed to a voice running at the time. Embedding requests are not archived (vectors, not text; see docs/web.md LLM logs).
 
 - Chat: one Reader web server per vault owns chat (#20, #72). The owner holds `.reader/voice-runner/supervisor.lock` (flock, released by the kernel when it exits, plus a heartbeat record so a host and a container on one vault also see each other). A second server serves chats read-only: it never recovers turns or rewrites `state.json`, its chat actions answer 409 *Another Reader server owns chat for this vault*, and the chat panel shows that above the composer. It takes over on its next chat action once the owner stops. Recovery now rewrites `state.json` only when it changed a turn, and a server that only reads writes nothing to the vault.
-
