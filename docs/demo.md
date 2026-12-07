@@ -8,6 +8,8 @@ uv run --locked reader demo --open
 ```
 
 It builds the vault, indexes it, prints the URL and serves the web reader until you press Ctrl-C.
+With the command [installed by `uv tool install`](../README.md#install-the-command), type `reader demo --open`
+from any folder; no clone is needed.
 
 ## Options
 

@@ -139,6 +139,32 @@ phone width and can be added to a home screen.
 
 You need Python 3.11 or newer, [uv](https://docs.astral.sh/uv/) and Git.
 
+### Install the command
+
+To put a `reader` command on your PATH without keeping a clone:
+
+```sh
+uv tool install git+https://github.com/flyingrobots/reader
+reader demo --open
+```
+
+uv builds Reader from the repository into its own environment; if it warns that its
+tool folder is not on your PATH, run `uv tool update-shell` once. The package is named
+`reader-library` and the command is `reader`, so later versions and removal go by the
+package name:
+
+```sh
+uv tool upgrade reader-library      # move to the newest commit on the main branch
+uv tool uninstall reader-library
+```
+
+With the command installed, type `reader` wherever this page writes
+`uv run --locked reader`. The helpers under `scripts/` (the always-on service, the
+agent integrations and the tests) are not part of the installed package; they need
+the clone described next.
+
+### Run from a clone
+
 ```sh
 git clone https://github.com/flyingrobots/reader.git
 cd reader
