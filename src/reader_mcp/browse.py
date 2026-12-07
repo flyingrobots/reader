@@ -139,6 +139,10 @@ class Browse:
         self.diagnostics = []
         self.navigation_author = NEUTRAL_LIBRARIAN
 
+    def source_author(self, value):
+        """value, unless it names the librarian or an intake role (as intake decides)."""
+        return None if isinstance(value, str) and is_intake_role(value, getattr(self, 'navigation_author', None)) else value
+
     def charge(self, size):
         self.bytes_read += size
         if self.bytes_read > MAX_METADATA_BYTES:
@@ -164,7 +168,7 @@ class Browse:
             self.charge(len(data))
             self.diagnostics.append({'path':path.relative_to(self.root).as_posix(), 'issue':str(exc)[:300]})
             return {}, None
-        return meta, opening_byline(body)
+        return meta, opening_byline(body, self.navigation_author)
 
     def header(self, path):
         return self._header_and_byline(path)[0]
@@ -214,7 +218,7 @@ class Browse:
                 return bylines.get(rel)
             if suffix == '.txt' and primary.is_file():
                 if rel not in bylines:
-                    bylines[rel] = opening_byline(self.read(primary, 2048))
+                    bylines[rel] = opening_byline(self.read(primary, 2048), self.navigation_author)
                 return bylines[rel]
             return None
         units = []
@@ -288,7 +292,7 @@ class Browse:
             if sm.get('type') and wm.get('kind') == 'catalog':
                 merged['type'] = sm['type']
             make(wrapper if wrapper.is_file() else primary, merged, title=r.get('title'),
-                 author=first_text(provenance.get('author'), catalog_author(wm, catalog=True, librarian=self.navigation_author), sm.get('source_author'), sm.get('author')),
+                 author=first_text(self.source_author(provenance.get('author')), catalog_author(wm, catalog=True, librarian=self.navigation_author), sm.get('source_author'), self.source_author(sm.get('author'))),
                  arrival=r.get('received_at'), basis='receipt received_at (UTC)',
                  project=first_text(wm.get('project'), provenance.get('project'), sm.get('project')), identity='receipt:'+identity,
                  primary=primary)

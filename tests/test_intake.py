@@ -827,3 +827,58 @@ def test_the_report_names_the_pending_work_intake_committed():
     text = intake.report({'filed': [], 'deferred': [], 'warnings': [], 'commits': ['b' * 40],
                           'swept': [{'commit': 'a' * 40, 'paths': ['library/essays/essay.md']}]})
     assert '## Committed pending library work' in text and 'a' * 40 in text and 'essay\\.md' in text
+
+
+def configure_librarian(vault, settings):
+    (vault / 'indexes').mkdir()
+    (vault / 'indexes/settings.json').write_text(json.dumps(settings))
+    intake.run_git(vault, 'add', 'indexes/settings.json')
+    intake.run_git(vault, 'commit', '-qm', 'Configure the librarian name')
+
+
+def filed_author(vault, *, markdown='Body.\n', provenance=None, author=''):
+    from reader_mcp.metadata import source_frontmatter
+
+    receipt = Store(vault).ingest(Submission(
+        request_id=uuid4(), title='Credited report', filename='credited.md',
+        markdown=markdown, provenance=provenance or {},
+    ))
+    entry = intake.snapshot(vault, receipt['bundle_path'])
+    entry['decision'] = {**decision(entry), 'slug': 'credited', 'title': 'Credited report', 'author': author}
+    entry['destination'] = intake.destination(entry)
+    plan = {'schema_version': 1, 'batch_id': str(uuid4()), 'created_at': intake.stamp(), 'entries': [entry]}
+    save(vault / '.reader/inbox-runner', plan)
+    intake.apply_plan(vault, vault / '.reader/inbox-runner', plan)
+    meta, _ = source_frontmatter((vault / entry['destination'] / 'index.md').read_bytes())
+    return meta['author']
+
+
+LIBRARIAN_CREDITS = {
+    'decision': {'author': 'Aurora Archivist'},
+    'provenance': {'provenance': {'author': 'Aurora Archivist (intake worker)'}},
+    'frontmatter': {'markdown': '---\nauthor: Aurora Archivist\n---\n\nBody.\n'},
+    'byline': {'markdown': 'Written by Aurora Archivist\n\nBody.\n'},
+}
+
+
+@pytest.mark.parametrize('where', sorted(LIBRARIAN_CREDITS))
+def test_intake_does_not_file_the_configured_librarian_as_the_source_author(vault, where):
+    configure_librarian(vault, {'navigation_author': 'Aurora Archivist'})
+    assert filed_author(vault, **LIBRARIAN_CREDITS[where]) is None
+
+
+def test_intake_keeps_a_source_author_who_is_not_the_configured_librarian(vault):
+    configure_librarian(vault, {'navigation_author': 'Aurora Archivist'})
+    assert filed_author(vault, markdown='Written by Ada Lovelace\n\nBody.\n') == 'Ada Lovelace'
+
+
+def test_intake_refuses_an_invalid_configured_librarian_before_filing(vault):
+    configure_librarian(vault, {'navigation_author': 'two\nlines'})
+    with pytest.raises(ValueError, match='navigation_author'):
+        filed_author(vault, markdown='Written by Ada Lovelace\n\nBody.\n')
+    assert not (vault / 'library/reports').exists()
+
+
+@pytest.mark.parametrize(('source_author', 'filed'), [('Reader', None), ('Reader Digest', 'Reader Digest'), ('Reader (ed.)', 'Reader (ed.)')])
+def test_without_a_configured_name_only_exactly_reader_is_the_librarian_at_intake(vault, source_author, filed):
+    assert filed_author(vault, markdown=f'---\nauthor: {source_author}\n---\n\nBody.\n') == filed
