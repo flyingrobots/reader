@@ -24,6 +24,9 @@ const {chromium}=require(process.env.READER_PLAYWRIGHT||'playwright-core');
   assert.ok(await page.locator('#backstage-settings').isVisible(),'the editor opens over Reader Admin\'s Settings');
   // Built-in Ink & Paper is read from the cascade; the dark variant is current.
   assert.equal(await page.locator('#token-bg').inputValue(),'#141713');assert.ok(await page.getByText('Saving creates your own copy').isVisible());
+  // The info Notice announces politely: the Alert primitive ships role="alert", so this can only
+  // hold because Notice derives the role from the tone.
+  assert.equal(await page.locator('#theme-editor [data-slot=alert][data-tone=info]').first().getAttribute('role'),'status','an info notice is a polite status');
   await page.locator('#theme-name').fill('Dusk test');
   await page.locator('#token-ink').fill('#4a4a4a');await page.locator('#token-ink').press('Enter');
   const fail=page.locator('[data-theme-checks] [data-severity=fail]').filter({hasText:'Body text on page'});await fail.waitFor();

@@ -4,9 +4,9 @@ import type {ComponentProps, ReactNode} from 'react';
 import {CircleAlertIcon, InfoIcon} from 'lucide-react';
 import {Alert, AlertAction, AlertDescription, AlertTitle} from '@/components/ui/alert';
 
-export function Notice({tone='info',title,action,children,...props}:{tone?:'info'|'error';title?:ReactNode;action?:ReactNode;children?:ReactNode}&Omit<ComponentProps<typeof Alert>,'variant'|'title'>){
+export function Notice({tone='info',role,title,action,children,...props}:{tone?:'info'|'error';title?:ReactNode;action?:ReactNode;children?:ReactNode}&Omit<ComponentProps<typeof Alert>,'variant'|'title'>){
   const Icon=tone==='error'?CircleAlertIcon:InfoIcon;
-  return <Alert variant={tone==='error'?'destructive':'default'} data-tone={tone} {...props}>
+  return <Alert variant={tone==='error'?'destructive':'default'} role={role??(tone==='error'?'alert':'status')} data-tone={tone} {...props}>
     <Icon aria-hidden/>
     {title?<AlertTitle>{title}</AlertTitle>:null}
     {children?<AlertDescription>{children}</AlertDescription>:null}
