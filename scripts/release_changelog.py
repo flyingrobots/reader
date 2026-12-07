@@ -14,7 +14,8 @@ merge first. Entries still under a hand-written `## Unreleased` heading move int
 entries, and that heading goes away.
 
 Without --write it prints the new release section and changes nothing. --report writes a Markdown preview that lists
-the pull requests, flags any whose description was edited after it merged, and gives the digest of the entries.
+the pull requests, flags any whose description was edited after it merged, and gives a digest of the version, the
+released commits and the entries.
 --write requires --expect-digest with that digest, so what is published is what the preview showed. --notes-for X.Y.Z
 prints a released section's entries, for recreating a GitHub release.
 """
@@ -34,10 +35,11 @@ VERSION = re.compile(r'\d+\.\d+\.\d+')
 RELEASE_TAG = re.compile(r'v(\d+)\.(\d+)\.(\d+)')
 HEADING = re.compile(r'^ {0,3}##[ \t]+changelog[ \t#]*$', re.IGNORECASE)
 SECTION_END = re.compile(r'^ {0,3}#{1,2}(?:[ \t]|$)')
-FENCE = re.compile(r'^ {0,3}(`{3,}|~{3,})')
+# A fence may follow list bullets or blockquote markers, as GitHub renders those as code blocks too.
+FENCE = re.compile(r'^[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+|>[ \t]?)*(`{3,}|~{3,})')
+COMMENT_OR_CODE = re.compile(r'(`+).*?(?<!`)\1(?!`)|<!--.*?-->', re.DOTALL)
 UNRELEASED = re.compile(r'## [ \t]*\[?unreleased\]?[ \t]*(?:\n|\Z)', re.IGNORECASE)
 PAGE_LIMIT = 1000
-COMMENT = re.compile(r'<!--.*?-->', re.DOTALL)
 HEADER = """# Changelog
 
 The release workflow writes this file from the `## Changelog` section of each merged pull request. Don't edit it by hand: [CONTRIBUTING.md](CONTRIBUTING.md#changelog) explains how to add an entry.
@@ -47,15 +49,41 @@ NO_ENTRIES = '- No user-facing changes.'
 
 def changelog_section(body):
     """Return the text under a pull request body's `## Changelog` heading, or None when it is absent or empty."""
-    lines = COMMENT.sub('', (body or '').replace('\r\n', '\n')).split('\n')
+    lines = strip_comments((body or '').replace('\r\n', '\n')).split('\n')
     fenced, stray = fence_states(lines)
     span = section_span(lines, fenced, lambda line: HEADING.match(line.rstrip()), SECTION_END.match)
     if span is None:
         return None
     # A fence that never closes is plain text; escape it so it can't open a code block in CHANGELOG.md.
-    section = [re.sub(r'^( {0,3})', r'\1\\', line, count=1) if i in stray else line
-               for i, line in enumerate(lines[span[0]:span[1]], span[0])]
+    section = [escape_fence(line) if i in stray else line for i, line in enumerate(lines[span[0]:span[1]], span[0])]
     return '\n'.join(section).strip() or None
+
+
+def escape_fence(line):
+    """Return line with a backslash before its fence characters, so they render as text."""
+    start = FENCE.match(line).start(1)
+    return line[:start] + '\\' + line[start:]
+
+
+def strip_comments(text):
+    """Remove HTML comments outside fenced code blocks and inline code spans."""
+    lines = text.split('\n')
+    fenced, _ = fence_states(lines)
+    out, prose = [], []
+    for line, inside in [*zip(lines, fenced), (None, True)]:
+        if not inside:
+            prose.append(line)
+            continue
+        if prose:
+            out.append(COMMENT_OR_CODE.sub(keep_code, '\n'.join(prose)))
+            prose = []
+        if line is not None:
+            out.append(line)
+    return '\n'.join(out)
+
+
+def keep_code(match):
+    return match.group(0) if match.group(1) else ''
 
 
 def section_span(lines, fenced, is_start, is_end):
@@ -177,9 +205,10 @@ def release_pulls(repo, branch, commits, searched, gh=run):
     return included, direct
 
 
-def digest(section):
-    """Return a short digest of a release section's entries, ignoring its dated heading."""
-    return hashlib.sha256(section.split('\n', 2)[2].encode()).hexdigest()[:16]
+def digest(version, commits, section):
+    """Return a short digest of the version, the released commits and the section's entries (not its date)."""
+    material = '\n'.join([version, *(sha for sha, _ in commits), section.split('\n', 2)[2]])
+    return hashlib.sha256(material.encode()).hexdigest()[:16]
 
 
 def edited_after_merge(repo, pulls, gh=run):
@@ -197,7 +226,7 @@ def edited_after_merge(repo, pulls, gh=run):
             and repository[f'pr{pull["number"]}']['lastEditedAt'] > pull['mergedAt']}
 
 
-def report(version, tag, included, edited, direct, section):
+def report(version, tag, included, edited, direct, section, signature):
     """Return the Markdown preview: the pull requests in the release, commits without one, the digest and section."""
     rows = [f'| [#{pull["number"]}]({pull["url"]}) {pull["title"].replace("|", chr(92) + "|")} | '
             f'{pull["mergedAt"][:10]} | {"yes" if changelog_section(pull.get("body")) else "no"} | '
@@ -210,7 +239,7 @@ def report(version, tag, included, edited, direct, section):
                       f'Pull requests merged since {tag or "the first commit"}, newest first. Check every entry, and '
                       'above all any description edited after its merge, before you publish.', '',
                       *table, *commits, '',
-                      f'Digest: `{digest(section)}`. Publish with this digest; if any entry changes first, the '
+                      f'Digest: `{signature}`. Publish with this digest; if any entry changes first, the '
                       'publish run refuses and you preview again.', '', section])
 
 
@@ -260,19 +289,21 @@ def main(argv=None):
         raise SystemExit(f'v{version} is already tagged; bump the version in pyproject.toml and uv.lock first')
     tag = previous_tag('HEAD')
     since = datetime.date.fromisoformat(run('git', 'log', '-1', '--format=%cs', tag).strip()) if tag else None
-    included, direct = release_pulls(args.repo, args.branch, release_commits(tag),
-                                     merged_pull_requests(args.repo, args.branch, since))
+    commits = release_commits(tag)
+    included, direct = release_pulls(args.repo, args.branch, commits, merged_pull_requests(args.repo, args.branch, since))
     entries = [section for pull in included if (section := changelog_section(pull.get('body')))]
     text, section = render(path.read_text() if path.exists() else '', version, args.date, entries)
+    signature = digest(version, commits, section)
     print(f'v{version}: {len(included)} pull requests since {tag or "the first commit"}, {len(entries)} with a '
           f'Changelog section', file=sys.stderr)
     if args.report:
-        args.report.write_text(report(version, tag, included, edited_after_merge(args.repo, included), direct, section))
+        args.report.write_text(report(version, tag, included, edited_after_merge(args.repo, included), direct, section,
+                                      signature))
     if args.notes_out:
         args.notes_out.write_text(section.split('\n', 2)[2])
-    if args.write and digest(section) != args.expect_digest:
-        raise SystemExit(f'The release section differs from the preview (digest {digest(section)}, expected '
-                         f'{args.expect_digest}); an entry changed, so preview again')
+    if args.write and signature != args.expect_digest:
+        raise SystemExit(f'The release differs from the preview (digest {signature}, expected '
+                         f'{args.expect_digest}): the version, the commits or an entry changed, so preview again')
     if args.write:
         path.write_text(text)
     else:
