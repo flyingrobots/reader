@@ -167,6 +167,8 @@ const {chromium}=require(process.env.READER_PLAYWRIGHT||'playwright-core');
   await queuedTurn.locator('[data-chat-cancel]').click();
   const unrun=page.locator('[data-chat-message][data-author="Reader librarian"][data-chat-state=cancelled]');await unrun.waitFor({timeout:10000});
   assert.match(await unrun.locator('[data-chat-error]').textContent(),/Cancelled before it started/);
+  // An error tone keeps the assertive role, so the failure is announced at once.
+  assert.equal(await unrun.locator('[data-slot=alert][data-tone=error]').getAttribute('role'),'alert','an error notice keeps role=alert');
   assert.equal(await unrun.locator('[data-chat-retry]').count(),1);
   await toast(page,'Reader librarian: Cancelled').waitFor();
   await sloth.locator('[data-chat-cancel]').click();
