@@ -29,6 +29,7 @@ This corpus describes how Reader works: its architecture, contracts, capabilitie
 - [Versioned document metadata](metadata.md) — frontmatter schema, Obsidian placeholders, SQL mirror, migration, and validation.
 - [Capabilities and boundaries](capabilities.md) — supported behavior and operational limits.
 - [Filing issues](issues.md) — issue types, templates, Taskalisk frontmatter and the dependency graph.
+- [Contributing and releases](../CONTRIBUTING.md) — the `## Changelog` section of a pull request, the CI guard on `CHANGELOG.md`, and the Release workflow.
 - [Running tests in the sandbox](testing.md) — `scripts/test_jail.py`: what every test run may read, write, reach and start, the canaries that prove it, and the updater's sandboxed smoke step.
 - [Librarian instructions](../AGENTS.md) — the standing agent mandate.
 
