@@ -405,11 +405,13 @@ class Prose:
             used = self.budgets.get(document, 0)
             if used + fresh > MAX_DOCUMENT_TEXT:
                 raise ValueError('Prose colors stop at 4 MiB of text per document edition')
+            # Reserved now so concurrent requests cannot overshoot; batches that fail are given back.
             self.budgets[document] = used + fresh
             self.budgets.move_to_end(document)
             while len(self.budgets) > 256:
                 self.budgets.popitem(last=False)
-        if missing:
+        unspent = fresh
+        try:
             for batch in self.batches(texts, missing):
                 chunk = [texts[i] for i in batch]
                 for index, value in zip(batch, self.run(status['path'], chunk)):
@@ -420,6 +422,12 @@ class Prose:
                         while self.cache_bytes > 64 * 1024**2 and self.cache:
                             _, old = self.cache.popitem(last=False)
                             self.cache_bytes -= 16 + 12 * len(old)
+                unspent -= sum(len(text.encode()) for text in chunk)
+        finally:
+            if unspent:
+                with self.lock:
+                    if document in self.budgets:
+                        self.budgets[document] = max(0, self.budgets[document] - unspent)
         return {'segments': {segment['id']: results[index] for index, segment in enumerate(segments)},
                 'version': status['version'], 'roles': list(ROLES)}
 
