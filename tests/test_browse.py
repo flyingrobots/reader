@@ -386,8 +386,8 @@ def test_real_authors_starting_with_the_neutral_name_are_kept(vault,author):
     assert wrapper_authors(vault,author)==[author]
 
 
-def receipt_wrapper(vault, slug, wrapper_author, markdown='Plain opening body.'):
-    receipt=Store(vault).ingest(Submission(request_id=uuid4(),title=f'Delivered {slug}',markdown=markdown))
+def receipt_wrapper(vault, slug, wrapper_author, markdown='Plain opening body.', provenance=None):
+    receipt=Store(vault).ingest(Submission(request_id=uuid4(),title=f'Delivered {slug}',markdown=markdown,provenance=provenance or {}))
     folder=vault/'library/reports'/slug;folder.parent.mkdir(parents=True,exist_ok=True);(vault/receipt['bundle_path']).rename(folder)
     note(vault,f'library/reports/{slug}/index.md',f'title: Wrapper\ntype: report\nkind: catalog\nauthor: {wrapper_author}')
 
@@ -404,6 +404,17 @@ def test_a_receipt_wrapper_credited_to_the_configured_librarian_is_not_a_source_
     works=delivered_authors(vault,'Aurora Archivist')
     assert works['Delivered configured']==['Unspecified author']
     assert works['Delivered other']==['Quill Keeper']
+
+
+def test_a_provenance_author_naming_the_librarian_is_not_a_source_author(vault):
+    receipt_wrapper(vault,'worker','Quill Keeper',provenance={'author':'Aurora Archivist (intake worker)'})
+    receipt_wrapper(vault,'neutral','Quill Keeper',provenance={'author':'Reader'})
+    receipt_wrapper(vault,'writer','Quill Keeper',provenance={'author':'Ada Lovelace'})
+    works=delivered_authors(vault,'Aurora Archivist')
+    assert works['Delivered worker']==['Quill Keeper']
+    assert works['Delivered writer']==['Ada Lovelace']
+    works=delivered_authors(vault,'Reader')
+    assert works['Delivered neutral']==['Quill Keeper']
 
 
 def test_an_opening_byline_naming_the_configured_librarian_is_not_a_source_author(vault):
