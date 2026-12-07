@@ -18,8 +18,13 @@ FAKE_GH = f'''#!{sys.executable}
 import json, os, sys
 with open(os.environ['FAKE_GH_ARGS'], 'a') as out:
     out.write(json.dumps(sys.argv[1:]) + '\\n')
-source = 'FAKE_GH_GRAPHQL' if sys.argv[1] == 'api' else 'FAKE_GH_PRS'
-sys.stdout.write(open(os.environ[source]).read())
+if sys.argv[1:3] == ['api', 'graphql']:
+    sys.stdout.write(open(os.environ['FAKE_GH_GRAPHQL']).read())
+elif sys.argv[1] == 'api':
+    sha = sys.argv[2].split('/commits/')[1].split('/')[0]
+    sys.stdout.write(json.dumps(json.load(open(os.environ['FAKE_GH_COMMITS'])).get(sha, [])))
+else:
+    sys.stdout.write(open(os.environ['FAKE_GH_PRS']).read())
 '''
 OLD_CHANGELOG = '''# Changelog
 
@@ -68,7 +73,7 @@ def pull(number, oid, merged_at, body):
             'mergedAt': merged_at, 'mergeCommit': {'oid': oid}, 'body': body}
 
 
-def run_release(repo, tmp_path, pulls, *args, edited=None):
+def run_release(repo, tmp_path, pulls, *args, edited=None, by_commit=None):
     bin_dir = tmp_path / 'bin'
     bin_dir.mkdir(exist_ok=True)
     (bin_dir / 'gh').write_text(FAKE_GH)
@@ -78,10 +83,20 @@ def run_release(repo, tmp_path, pulls, *args, edited=None):
         f'pr{number}': {'lastEditedAt': at} for number, at in (edited or {}).items()}}}))
     env = {**os.environ, 'PATH': f'{bin_dir}{os.pathsep}{os.environ["PATH"]}',
            'FAKE_GH_PRS': str(tmp_path / 'prs.json'), 'FAKE_GH_ARGS': str(tmp_path / 'gh-args.jsonl'),
-           'FAKE_GH_GRAPHQL': str(tmp_path / 'graphql.json')}
+           'FAKE_GH_GRAPHQL': str(tmp_path / 'graphql.json'), 'FAKE_GH_COMMITS': str(tmp_path / 'commits.json')}
+    (tmp_path / 'commits.json').write_text(json.dumps(by_commit or {}))
     return subprocess.run([sys.executable, str(repo / 'scripts/release_changelog.py'), '--branch', 'main',
                            '--repo', 'acme/widget', '--date', '2026-02-01', *args],
                           cwd=repo, env=env, capture_output=True, text=True)
+
+
+def publish(repo, tmp_path, pulls, *args):
+    """Preview, then write with the digest the preview reported, as the Release workflow's two runs do."""
+    preview = run_release(repo, tmp_path, pulls, '--report', str(tmp_path / 'preview.md'))
+    assert preview.returncode == 0, preview.stderr
+    digest = next(line.split('`')[1] for line in (tmp_path / 'preview.md').read_text().splitlines()
+                  if line.startswith('Digest:'))
+    return run_release(repo, tmp_path, pulls, '--write', '--expect-digest', digest, *args)
 
 
 def test_section_is_the_text_under_the_changelog_heading():
@@ -123,7 +138,7 @@ def test_release_collects_sections_newest_first_and_folds_unreleased(repo, tmp_p
              pull(6, None, '2026-01-30T00:00:00Z', '## Changelog\n- No merge commit.')]
     pulls[-1]['mergeCommit'] = None
 
-    result = run_release(repo, tmp_path, pulls, '--write', '--notes-out', str(tmp_path / 'notes.md'))
+    result = publish(repo, tmp_path, pulls, '--notes-out', str(tmp_path / 'notes.md'))
 
     assert result.returncode == 0, result.stderr
     assert (repo / 'CHANGELOG.md').read_text() == release.HEADER + '''
@@ -170,7 +185,7 @@ def test_a_version_that_is_already_tagged_is_refused(repo, tmp_path):
     git(repo, 'tag', '-a', 'v0.1.0', '-m', 'v0.1.0')
     commit(repo, 'a.txt', 'a', 'Later work')
 
-    result = run_release(repo, tmp_path, [], '--write')
+    result = run_release(repo, tmp_path, [])
 
     assert result.returncode == 1
     assert 'v0.1.0 is already tagged' in result.stderr
@@ -182,7 +197,7 @@ def test_a_plugin_manifest_with_another_version_is_refused(repo, tmp_path):
     (repo / 'plugins/reader/manifest.json').write_text('{"id": "reader", "version": "0.9.0"}')
     commit(repo, 'pyproject.toml', pyproject('1.0.0'), 'First')
 
-    result = run_release(repo, tmp_path, [], '--write')
+    result = run_release(repo, tmp_path, [])
 
     assert result.returncode == 1
     assert "plugins/reader/manifest.json version '0.9.0' differs" in result.stderr
@@ -248,9 +263,24 @@ def test_a_fenced_example_heading_does_not_start_the_section():
     assert release.changelog_section(body) == '- Real entry.'
 
 
-def test_an_unclosed_fence_does_not_swallow_the_rest_of_the_body():
+def test_an_unclosed_fence_does_not_swallow_the_rest_of_the_body_or_open_a_block_in_the_changelog():
     body = '## Changelog\n\n- Entry.\n\n```\nnever closed\n\n## Test plan\n\nRan pytest.'
-    assert release.changelog_section(body) == '- Entry.\n\n```\nnever closed'
+    assert release.changelog_section(body) == '- Entry.\n\n\\```\nnever closed'
+
+
+def test_an_unclosed_fence_after_the_section_keeps_its_closed_blocks():
+    body = ('## Changelog\n\n- Run:\n\n  ```sh\n  # a comment, not a heading\n  reader index\n  ```\n\n'
+            '## Test plan\n\n```\nnever closed')
+    assert release.changelog_section(body) == '- Run:\n\n  ```sh\n  # a comment, not a heading\n  reader index\n  ```'
+
+
+def test_an_unclosed_fence_before_the_heading_does_not_hide_it():
+    assert release.changelog_section('```\nstray\n\n## Changelog\n\n- Entry.') == '- Entry.'
+
+
+def test_a_line_starting_with_inline_code_is_not_a_fence():
+    body = '## Changelog\n\n```x``` is inline code.\n\n## Test plan\n\nRan.'
+    assert release.changelog_section(body) == '```x``` is inline code.'
 
 
 def test_an_indented_heading_ends_the_section():
@@ -285,7 +315,7 @@ def test_a_full_page_of_pull_requests_is_refused(repo, tmp_path):
     first = commit(repo, 'pyproject.toml', pyproject('1.0.0'), 'First')
     pulls = [pull(n, first, '2026-01-01T00:00:00Z', '') for n in range(1000)]
 
-    result = run_release(repo, tmp_path, pulls, '--write')
+    result = run_release(repo, tmp_path, pulls)
 
     assert result.returncode == 1
     assert '1000' in result.stderr
@@ -310,6 +340,68 @@ def test_the_report_lists_each_pull_request_and_flags_bodies_edited_after_merge(
     assert '| [#3](https://example.invalid/pull/3) Pipes \\| in title | 2026-01-20 | yes | **yes** |' in report
     assert '| [#2](https://example.invalid/pull/2) PR 2 | 2026-01-10 | no | no |' in report
     assert report.endswith('## 0.2.0 - 2026-02-01\n\n- Three.\n\n- A hand-written entry from before the release workflow.\n')
+
+
+def test_unreleased_as_the_last_line_is_folded():
+    new, section = release.render('# Changelog\n\n## Unreleased', '0.2.0', '2026-02-01', ['- New.'])
+    assert 'nreleased' not in new
+    assert section == '## 0.2.0 - 2026-02-01\n\n- New.\n'
+
+
+def test_notes_for_ignores_headings_inside_fences(repo):
+    (repo / 'CHANGELOG.md').write_text(release.HEADER + '\n## 0.2.0 - 2026-02-01\n\n- Shows:\n\n```markdown\n'
+                                       '## Changelog\n```\n\n## 0.1.0 - 2026-01-01\n\n- One.\n')
+
+    result = subprocess.run([sys.executable, str(repo / 'scripts/release_changelog.py'), '--notes-for', '0.2.0'],
+                            capture_output=True, text=True)
+
+    assert result.stdout == '- Shows:\n\n```markdown\n## Changelog\n```\n'
+
+
+def test_publishing_requires_the_digest_of_the_previewed_section(repo, tmp_path):
+    first = commit(repo, 'pyproject.toml', pyproject('1.0.0'), 'First')
+    pulls = [pull(1, first, '2026-01-01T00:00:00Z', '## Changelog\n- Hello.')]
+
+    preview = run_release(repo, tmp_path, pulls, '--report', str(tmp_path / 'report.md'))
+    digest = next(line.split('`')[1] for line in (tmp_path / 'report.md').read_text().splitlines()
+                  if line.startswith('Digest:'))
+    pulls[0]['body'] = '## Changelog\n- Edited after the preview.'
+    refused = run_release(repo, tmp_path, pulls, '--write', '--expect-digest', digest)
+    pulls[0]['body'] = '## Changelog\n- Hello.'
+    accepted = run_release(repo, tmp_path, pulls, '--write', '--expect-digest', digest)
+
+    assert preview.returncode == 0, preview.stderr
+    assert refused.returncode == 1
+    assert 'differs from the preview' in refused.stderr
+    assert accepted.returncode == 0, accepted.stderr
+    assert '- Hello.' in (repo / 'CHANGELOG.md').read_text()
+
+
+def test_writing_without_a_digest_is_refused(repo, tmp_path):
+    commit(repo, 'pyproject.toml', pyproject('1.0.0'), 'First')
+
+    result = run_release(repo, tmp_path, [], '--write')
+
+    assert result.returncode == 2
+    assert '--expect-digest' in result.stderr
+
+
+def test_a_pull_request_missing_from_search_is_found_through_its_commit(repo, tmp_path):
+    commit(repo, 'pyproject.toml', pyproject('0.1.0'), 'Cut 0.1.0')
+    git(repo, 'tag', '-a', 'v0.1.0', '-m', 'v0.1.0')
+    unindexed = commit(repo, 'a.txt', 'a', 'Merge pull request #7')
+    direct = commit(repo, 'pyproject.toml', pyproject('0.2.0'), 'Bump without a pull request')
+    rest = {'number': 7, 'title': 'Late index', 'body': '## Changelog\n- Found by commit.',
+            'merged_at': '2026-01-15T00:00:00Z', 'merge_commit_sha': unindexed, 'base': {'ref': 'main'},
+            'html_url': 'https://example.invalid/pull/7'}
+
+    result = run_release(repo, tmp_path, [], '--report', str(tmp_path / 'report.md'), by_commit={unindexed: [rest]})
+
+    assert result.returncode == 0, result.stderr
+    assert '- Found by commit.' in result.stdout
+    report = (tmp_path / 'report.md').read_text()
+    assert '[#7](https://example.invalid/pull/7) Late index' in report
+    assert f'`{direct[:7]}` Bump without a pull request' in report
 
 
 def test_notes_for_prints_a_released_section(repo, tmp_path):
