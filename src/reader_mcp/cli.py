@@ -11,7 +11,7 @@ from .store import Store, Submission
 from .container_process import ProcessError
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description="Deliver, search, and read Reader documents")
     parser.add_argument("--root", default=os.environ.get("READER_ROOT"),
                         help="Reader vault path (or READER_ROOT)")
@@ -91,7 +91,7 @@ def main():
     container_arguments(container)
     image = commands.add_parser('container-image', help='Prepare Reader’s fixed managed image from cached pinned bases')
     image.add_argument('--lock-store', required=True, help='Existing absolute workstation git-locks store')
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if args.command == "metadata-schema":
         from .metadata import schema
         print(json.dumps(schema(args.profile), indent=2))
