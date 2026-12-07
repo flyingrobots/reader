@@ -30,7 +30,7 @@ Don't edit `CHANGELOG.md` yourself. The **Changelog** workflow (`.github/workflo
 
 The guard has one exception. A maintainer may correct an entry that is already released, which the workflow can't regenerate, in a pull request labelled `changelog-correction`. The guard passes that pull request and its merge to `main`.
 
-The guard only reports until its `changelog` check is required. A ruleset on `main` that requires it also applies to the release workflow's direct push, so such a ruleset must let GitHub Actions bypass it; otherwise every release fails at the push. A pull request can also change the guard itself, as with any check that runs from the pull request's own files, so reviewers watch `.github/workflows/changelog.yml` and `scripts/changelog_guard.py`.
+The `changelog-guard` ruleset requires a passing `changelog` check from GitHub Actions before anything reaches `main`, so a pull request that changes `CHANGELOG.md` can't merge. The ruleset also covers the release workflow's own push, and a repository owned by a user account can't exempt GitHub Actions from a ruleset. So the publish job attests its commit: it pushes the release commit to a temporary `release-attest/vX.Y.Z` branch, records a passing `changelog` check run on it with the workflow token, then moves `main` to that commit and deletes the temporary branch. A pull request can also change the guard itself, as with any check that runs from the pull request's own files, so reviewers watch `.github/workflows/changelog.yml` and `scripts/changelog_guard.py`.
 
 Apart from a labelled correction, an entry in a pull request is the only way into the changelog.
 

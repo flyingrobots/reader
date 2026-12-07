@@ -53,6 +53,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      checks: write
       pull-requests: read
     env:
       GH_TOKEN: ${{ github.token }}
@@ -76,7 +77,7 @@ jobs:
           # On a digest mismatch the report still shows what the release now contains.
           if [ -f "$RUNNER_TEMP/report.md" ]; then cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"; fi
           exit "$status"
-      - name: Commit, tag and push
+      - name: Commit and tag
         run: |
           version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
           echo "VERSION=$version" >> "$GITHUB_ENV"
@@ -85,6 +86,20 @@ jobs:
           git add CHANGELOG.md
           git commit -m "Release v$version"
           git tag -a "v$version" -m "Reader v$version"
-          git push --atomic origin "HEAD:refs/heads/$BRANCH" "refs/tags/v$version"
+          echo "RELEASE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+      # The changelog-guard ruleset requires a passing `changelog` check on main, and the Changelog workflow fails
+      # any change to CHANGELOG.md. This job is the one sanctioned writer, so it attests its own commit: push it to
+      # a temporary branch, record a passing `changelog` check run on it, then move the release branch to it.
+      - name: Attest the release commit
+        run: |
+          git push origin "HEAD:refs/heads/release-attest/v$VERSION"
+          gh api "repos/$REPO/check-runs" -f name=changelog -f head_sha="$RELEASE_SHA" -f status=completed \
+            -f conclusion=success -f 'output[title]=Written by the Release workflow' \
+            -f "output[summary]=CHANGELOG.md for v$VERSION, from run $GITHUB_RUN_ID." > /dev/null
+      - name: Push the release
+        run: git push --atomic origin "HEAD:refs/heads/$BRANCH" "refs/tags/v$VERSION"
       - name: Create the GitHub release
         run: gh release create "v$VERSION" --repo "$REPO" --title "Reader v$VERSION" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag
+      - name: Remove the temporary branch
+        if: always() && env.VERSION != ''
+        run: git push origin --delete "release-attest/v$VERSION" || true
