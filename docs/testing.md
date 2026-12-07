@@ -40,7 +40,7 @@ On macOS the runner writes a `sandbox-exec` profile for each run. Child processe
 | | Allowed | Refused |
 | - | - | - |
 | Writes | this checkout; a fresh run directory under `/tmp` (outside any checkout, so temporary vaults never sit inside a Git repository); `/dev`; the per-user system temporary folders | everything else, including your real home folder |
-| Reads | everything not refused | the live vault and live service checkout (from the Reader service record, `~/Library/Application Support/Reader/service.json`, and `READER_ROOT`); Reader's service state and logs; the speech daemon's folder; `~/.ssh`; Codex, Claude, Gemini and agy configuration; `~/.config/gh`; the git-locks store (from `GIT_LOCKS_STORE` and the service record) |
+| Reads | everything not refused | the live vault and live service checkout (from the Reader service record, `~/Library/Application Support/Reader/service.json`, `READER_ROOT` and this checkout's `.reader/config.json`); Reader's service state and logs; the speech daemon's folder; `~/.ssh`; Codex, Claude, Gemini and agy configuration; `~/.config/gh`; the git-locks store (from `GIT_LOCKS_STORE` and the service record) |
 | Network | loopback | every other host; the live Reader port (from the service record, default 8766); LM Studio (1234) and Ollama (11434); the speech daemon socket |
 | Programs | everything not refused | the real `claude`, `codex`, `agy`, `lms`, `ollama`, `gemini` and `git-locks`; tests use fakes |
 
