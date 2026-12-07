@@ -340,10 +340,10 @@ def classify(root, runtime, entry, codex, checkpoint=lambda: None):
 
 
 
-def _clean_source_value(value, *, reject_intake_role=False):
+def _clean_source_value(value, *, reject_intake_role=False, librarian=None):
     def ok(text):
         s = text.strip()
-        if not s or '\n' in s or '\r' in s or len(s) > 200 or (reject_intake_role and is_intake_role(s)):
+        if not s or '\n' in s or '\r' in s or len(s) > 200 or (reject_intake_role and is_intake_role(s, librarian)):
             return None
         return None if s.casefold() in PLACEHOLDER_LABELS else s
     if isinstance(value, str):
@@ -354,8 +354,9 @@ def _clean_source_value(value, *, reject_intake_role=False):
     return None
 
 
-def _clean_source_author(value):
-    return _clean_source_value(value, reject_intake_role=True)
+def _clean_source_author(value, librarian=None):
+    """A source author, or None for a placeholder or a name crediting the librarian (`is_intake_role`)."""
+    return _clean_source_value(value, reject_intake_role=True, librarian=librarian)
 
 
 def _primary_frontmatter(primary_path):
@@ -374,14 +375,14 @@ def _primary_frontmatter(primary_path):
         return {}, data
 
 
-def fallback_author(entry, primary_path):
+def fallback_author(entry, primary_path, librarian=None):
     """Deterministic source author fallback from receipt provenance, source frontmatter, or opening byline."""
-    if found := _clean_source_author((entry.get('receipt', {}).get('provenance') or {}).get('author')):
+    if found := _clean_source_author((entry.get('receipt', {}).get('provenance') or {}).get('author'), librarian):
         return found
     sm, body = _primary_frontmatter(primary_path)
-    if found := (_clean_source_author(sm.get('source_author')) or _clean_source_author(sm.get('author'))):
+    if found := (_clean_source_author(sm.get('source_author'), librarian) or _clean_source_author(sm.get('author'), librarian)):
         return found
-    return _clean_source_author(opening_byline(body)) if body else None
+    return _clean_source_author(opening_byline(body, librarian), librarian) if body else None
 
 
 def fallback_project(entry, primary_path):
@@ -597,6 +598,11 @@ def apply_plan(root, runtime, plan):
         return plan
     if len({e['destination'] for e in entries}) != len(entries):
         raise ValueError('Distinct arrivals must have distinct filing destinations')
+    # Browse refuses invalid settings after filing; read them first so nothing moves, and use the
+    # vault's librarian name (`navigation_author`) to keep it out of source authors.
+    settings_reader = Browse(root)
+    settings_reader.settings()
+    librarian = settings_reader.navigation_author
     commit_pending_work(root, runtime, plan, entries)
     shared = ['library/index.md', *GENERATED] + sorted({
         'library/' + e['decision']['collection'] + '/index.md' for e in entries})
@@ -719,7 +725,7 @@ def apply_plan(root, runtime, plan):
             body += 'Catalog description is based on bounded source excerpts. Filing preserves the source; it does not verify its claims.\n'
             if entry.get('receipt'):
                 body += '\n[Unchanged delivery receipt](originals/receipt.json).\n'
-            author = _clean_source_author(decision['author']) or fallback_author(entry, original / primary)
+            author = _clean_source_author(decision['author'], librarian) or fallback_author(entry, original / primary, librarian)
             project = _clean_source_value(decision.get('project')) or fallback_project(entry, original / primary)
             journal.write(index, markdown(index, decision['title'], body, author or None, project=project))
         collection = decision['collection']

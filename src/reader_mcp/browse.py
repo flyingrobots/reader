@@ -164,7 +164,7 @@ class Browse:
             self.charge(len(data))
             self.diagnostics.append({'path':path.relative_to(self.root).as_posix(), 'issue':str(exc)[:300]})
             return {}, None
-        return meta, opening_byline(body)
+        return meta, opening_byline(body, self.navigation_author)
 
     def header(self, path):
         return self._header_and_byline(path)[0]
@@ -214,7 +214,7 @@ class Browse:
                 return bylines.get(rel)
             if suffix == '.txt' and primary.is_file():
                 if rel not in bylines:
-                    bylines[rel] = opening_byline(self.read(primary, 2048))
+                    bylines[rel] = opening_byline(self.read(primary, 2048), self.navigation_author)
                 return bylines[rel]
             return None
         units = []
