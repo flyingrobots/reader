@@ -57,7 +57,17 @@ def changelog_section(body):
         return None
     # A fence that never closes is plain text; escape it so it can't open a code block in CHANGELOG.md.
     section = [escape_fence(line) if i in stray else line for i, line in enumerate(lines[span[0]:span[1]], span[0])]
-    return '\n'.join(section).strip() or None
+    return trim_blank_lines('\n'.join(section)) or None
+
+
+def trim_blank_lines(text):
+    """Drop blank lines at both ends of text, keeping the first line's indentation."""
+    lines = text.split('\n')
+    while lines and not lines[0].strip():
+        lines.pop(0)
+    while lines and not lines[-1].strip():
+        lines.pop()
+    return '\n'.join(lines)
 
 
 def escape_fence(line):
@@ -136,7 +146,7 @@ def split_changelog(text):
         return '', rest
     following = re.search(r'^## ', rest[3:], re.MULTILINE)
     end = following.start() + 3 if following else len(rest)
-    return rest[:end].partition('\n')[2].strip(), rest[end:]
+    return trim_blank_lines(rest[:end].partition('\n')[2]), rest[end:]
 
 
 def release_section(version, date, entries, unreleased):
@@ -252,7 +262,7 @@ def released_notes(text, version):
                         lambda line: line.startswith('## '))
     if span is None:
         raise SystemExit(f'CHANGELOG.md has no {version} section')
-    return '\n'.join(lines[span[0]:span[1]]).strip() + '\n'
+    return trim_blank_lines('\n'.join(lines[span[0]:span[1]])) + '\n'
 
 
 def project_version():
