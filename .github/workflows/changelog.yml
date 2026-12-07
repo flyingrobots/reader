@@ -1,0 +1,42 @@
+name: Changelog
+# Only the release workflow writes CHANGELOG.md (CONTRIBUTING.md#changelog). A pull request labelled
+# changelog-correction may change it, to correct an entry already released.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  changelog:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Look for the changelog-correction label
+        id: label
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            names=$(printf '%s' "$LABELS" | python3 -c 'import json, sys; print("\n".join(json.load(sys.stdin) or []))')
+          else
+            names=$(gh api "repos/$REPO/commits/$SHA/pulls" --jq '.[].labels[].name')
+          fi
+          if printf '%s\n' "$names" | grep -qx changelog-correction; then
+            echo "allowed=true" >> "$GITHUB_OUTPUT"
+            echo "Labelled changelog-correction; CHANGELOG.md may change."
+          fi
+      - name: CHANGELOG.md is left to the release workflow
+        if: steps.label.outputs.allowed != 'true'
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        run: python3 scripts/changelog_guard.py "$BASE" "$HEAD"

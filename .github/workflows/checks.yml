@@ -6,19 +6,6 @@ on:
 permissions:
   contents: read
 jobs:
-  changelog:
-    # Only the release workflow writes CHANGELOG.md (CONTRIBUTING.md#changelog).
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: CHANGELOG.md is left to the release workflow
-        env:
-          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
-          HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
-        run: python3 scripts/changelog_guard.py "$BASE" "$HEAD"
   checks:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
