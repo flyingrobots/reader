@@ -2,8 +2,6 @@
 
 ## Unreleased
 
-- Browse: the generated navigation pages are authored `Reader` unless `indexes/settings.json` sets `navigation_author`, and the catalog-wrapper author check recognises that configured name instead of a fixed deployment name. A vault that relied on the old default sets `navigation_author` to keep its author (closes #139).
-
 - Browse: the 32 MiB metadata budget counts frontmatter bytes instead of the whole bounded read, so long documents no longer exhaust it near 2,000 works. Oversized or unterminated frontmatter is still charged and refused (#161).
 
 ## 0.2.0 - 2026-12-05
