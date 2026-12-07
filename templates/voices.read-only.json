@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "timeout_seconds": 600,
+  "workstation_lock_store": null,
+  "voices": [
+    {
+      "name": "Claude",
+      "mention": ["claude"],
+      "enabled": true,
+      "cli": "claude",
+      "stream": "claude",
+      "argv": ["-p", "--output-format", "stream-json", "--include-partial-messages", "--verbose",
+               "--tools", "Read", "--strict-mcp-config", "--permission-prompts", "none",
+               "--append-system-prompt", "{persona}"],
+      "persona": {"text": "Answer questions about the document. You can read files in this vault. You cannot change files or run commands."}
+    },
+    {
+      "name": "Codex",
+      "mention": ["codex"],
+      "enabled": true,
+      "cli": "codex",
+      "stream": "codex",
+      "argv": ["exec", "--cd", "{vault}", "--sandbox", "read-only", "-c", "approval_policy=\"never\"",
+               "--ephemeral", "--json", "--color", "never",
+               "--output-last-message", "{last_message}", "-"],
+      "persona": {"text": "Answer questions about the document. You can read files in this vault. You cannot change files."}
+    }
+  ]
+}
