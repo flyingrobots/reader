@@ -12,7 +12,6 @@ AI-TTS and git-locks are guided installs: Reader shows their documented commands
 and never installs a system service on its own. Paths a reader sets by hand live in
 `<vault>/.reader/companions.json`."""
 from contextlib import contextmanager
-from datetime import datetime, timezone
 import fcntl
 import hashlib
 import json
@@ -28,6 +27,7 @@ import threading
 import time
 import uuid
 
+from . import clock
 from .display import resolve, shown
 
 CODE = Path(__file__).resolve().parents[2]
@@ -81,7 +81,7 @@ GUIDES = {
 
 
 def stamp():
-    return datetime.now(timezone.utc).isoformat(timespec='seconds')
+    return clock.now().isoformat(timespec='seconds')
 
 
 def short(text, limit=600):

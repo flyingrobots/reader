@@ -13,6 +13,7 @@ import re
 import tempfile
 from urllib.parse import quote
 
+from . import clock
 from .metadata import MAX_HEADER, NEUTRAL_LIBRARIAN, is_intake_role, opening_byline, source_frontmatter
 from .store import relative_path
 from .junk import os_junk
@@ -502,7 +503,7 @@ class Browse:
             fcntl.flock(f,fcntl.LOCK_EX);yield
 
     def run(self, check=False, today=None, *, writer=None):
-        today=today or datetime.now(timezone.utc).date()
+        today=today or clock.now().date()
         with self.locked():
             if self.output.is_symlink() or (self.root/'README.md').is_symlink():raise ValueError('Unsafe browse output')
             self.bytes_read = 0

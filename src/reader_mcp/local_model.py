@@ -19,7 +19,6 @@ workstation `host/gpu/` git-locks key, so other GPU users interleave (without
 git-locks or a store, a Reader-local lock: see GPULock). Everything here is Python stdlib."""
 from collections import deque
 from contextlib import closing, contextmanager, nullcontext
-from datetime import datetime, timezone
 import fcntl
 import hashlib
 import http.client
@@ -39,6 +38,7 @@ import traceback
 from urllib.parse import urlsplit
 import uuid
 
+from . import clock
 from . import llm_logs
 from .metadata import FrontmatterError, decode_frontmatter
 from .resources import has_capacity, minimum_free_bytes
@@ -83,7 +83,7 @@ PRESETS = {
 
 
 def stamp():
-    return datetime.now(timezone.utc).isoformat(timespec='seconds')
+    return clock.now().isoformat(timespec='seconds')
 
 
 def short(error, limit=600):

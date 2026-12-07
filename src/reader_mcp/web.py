@@ -1246,7 +1246,7 @@ class WebServer(ThreadingHTTPServer):
         # Behind a trusted front, the front owns the write token so it survives a restart of this server.
         _, front_token = library.access.front()
         self.token = front_token or secrets.token_urlsafe(32)
-        self.started_at = datetime.now(timezone.utc).isoformat(timespec='seconds')
+        self.started_at = clock.now().isoformat(timespec='seconds')
         self.requests = threading.BoundedSemaphore(EXPENSIVE_LIMIT)
         self.reads = threading.BoundedSemaphore(READ_LIMIT)
         self.streams = threading.BoundedSemaphore(4)  # SSE streams: outside both pools

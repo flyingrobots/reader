@@ -5,7 +5,6 @@ and SHA-256 while staging, then runs the ordinary ingest, so receipts, retries a
 delivery. It decides the uploader's name and refuses what it cannot honor: an unknown or unavailable privacy level
 stores nothing rather than a weaker level. A machine-only upload never touches the vault or a staging file: it stays in
 memory until the encrypted store has it."""
-from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
@@ -16,6 +15,7 @@ from uuid import UUID
 
 from pydantic import ValidationError
 
+from . import clock as clock_module
 from .resources import has_capacity
 from .store import MAX_FILE, MAX_TOTAL, Attachment, Provenance, Store, Submission, relative_path
 
@@ -134,7 +134,7 @@ def receive_private(stream, header, provenance, files, length, used, identity, p
             raise ValueError('An uploaded file does not match its SHA-256')
         payloads.append((item['path'], b''.join(parts)))
     meta = {'title': title.strip(), 'author': provenance.get('author'), 'uploaded_by': uploader(identity),
-            'received_at': datetime.now(timezone.utc).isoformat()}
+            'received_at': clock_module.now().isoformat()}
     return private.store(session, UUID(header.get('request_id')), meta, payloads)
 
 

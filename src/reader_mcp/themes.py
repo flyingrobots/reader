@@ -6,7 +6,6 @@ a manifest. Reading never contacts Google: only an explicit catalog search or
 font installation does, and only over HTTPS to the hosts listed below.
 """
 from contextlib import contextmanager
-from datetime import datetime, timezone
 import fcntl
 import hashlib
 import json
@@ -18,6 +17,7 @@ import threading
 import time
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
+from . import clock
 
 TOKENS = json.loads((Path(__file__).with_name('web_ui') / 'theme-tokens.json').read_text())
 COLOR_TOKENS = [token['name'] for token in TOKENS['colors']]
@@ -45,7 +45,7 @@ AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHT
 
 
 def now():
-    return datetime.now(timezone.utc).isoformat()
+    return clock.now().isoformat()
 
 
 def slug(family):

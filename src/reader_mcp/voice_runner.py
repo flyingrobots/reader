@@ -6,7 +6,7 @@ kill, CPU/RSS/output/free-disk guards and TMPDIR under `.reader`. It adds per-vo
 adapters, stream-JSON parsing into text deltas, and changed-path detection with Git.
 Timeouts are the only cost bound, by decision."""
 from collections import deque
-from datetime import datetime, timezone
+from datetime import datetime
 import fcntl
 import json
 import os
@@ -23,6 +23,7 @@ import time
 import traceback
 from uuid import uuid4
 
+from . import clock
 from .art import ART_ROOT, ART_TRAILER
 from .display import shown
 from .chats import Chats, MAX_BODY, chime_ins
@@ -52,7 +53,7 @@ SHIM = 'import os,resource,sys;c=int(sys.argv[1]);resource.setrlimit(resource.RL
 
 
 def stamp():
-    return datetime.now(timezone.utc).isoformat()
+    return clock.now().isoformat()
 
 
 class StreamParser:
@@ -1296,7 +1297,7 @@ def stale(hand, at=None):
         created = datetime.fromisoformat(hand['created_at'])
     except (KeyError, ValueError):
         return True
-    return ((at or datetime.now(timezone.utc)) - created).total_seconds() > HAND_TTL
+    return ((at or clock.now()) - created).total_seconds() > HAND_TTL
 
 
 class Conversations:

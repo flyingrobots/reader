@@ -8,7 +8,6 @@ function the web reader uses when a link is clicked. It reads the vault and writ
 only the cache file."""
 from bisect import bisect_right
 from contextlib import closing
-from datetime import datetime, timezone
 import hashlib
 import html
 import json
@@ -22,6 +21,7 @@ import threading
 import time
 from urllib.parse import unquote, urlsplit
 
+from . import clock
 from .metadata import parse_metadata
 
 VERSION = '1'
@@ -46,7 +46,7 @@ class LinkError(ValueError):
 
 
 def stamp():
-    return datetime.now(timezone.utc).isoformat(timespec='seconds')
+    return clock.now().isoformat(timespec='seconds')
 
 
 def by_name(paths):
