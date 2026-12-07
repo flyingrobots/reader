@@ -2684,10 +2684,18 @@ to that voice's provider (Anthropic, OpenAI or Google). Nothing is excluded.
 #### Voice registry
 
 `voices.json` at the vault root lists the voices. Reader ships no default: a vault
-without it has no runnable voices, and the panel says so. Copy
-[`templates/voices.json`](../templates/voices.json) to the vault to configure the
-Reader librarian (Codex), Agy (agy), Claude (Claude Code) and Kai (manual). Each
-entry has:
+without it has no runnable voices, and the panel says so. Reader has two templates:
+
+- [`templates/voices.read-only.json`](../templates/voices.read-only.json): start
+  here. Claude (Claude Code) and Codex can read the vault and cannot change it
+  ([Read-only template](#read-only-template)).
+- [`templates/voices.json`](../templates/voices.json): the full-authority example.
+  The Reader librarian (Codex), Agy (agy) and Claude (Claude Code) can read, write
+  and commit in the vault; Kai is a manual voice
+  ([Full-authority template](#full-authority-template)).
+
+Copy one to the vault as `voices.json`, and remove a voice whose CLI you do not
+have. Each entry has:
 
 | Field | Meaning |
 | --- | --- |
@@ -2703,7 +2711,59 @@ entry has:
 
 The top-level `workstation_lock_store` is passed to the `{sandbox_add_dirs}`
 expansion, like the inbox runner's option. `turn_instructions` replaces the default
-chat-turn instruction. The template's permissions are:
+chat-turn instruction.
+
+##### Read-only template
+
+`templates/voices.read-only.json` gives each voice the arguments in Table 1. Each
+restriction is taken from that CLI's own `--help` text, for the version in the
+table. A later version can rename or change an argument, so run `claude --help` and
+`codex exec --help` and compare them with the table before you rely on the template
+with a different version.
+
+| Voice | Version checked | Arguments that restrict it | What the CLI's help says |
+| --- | --- | --- | --- |
+| Claude | Claude Code 2.1.326 | `--tools Read` | Makes only the named built-in tools available. `Read` is the only one, so the voice has no tool that edits a file or runs a command |
+| | | `--strict-mcp-config` | Uses only the MCP servers that `--mcp-config` names. The template names none, so no MCP server loads |
+| | | `--permission-prompts none` | Nobody answers a permission prompt: anything that would prompt is denied |
+| Codex | codex-cli 0.174.0 | `--sandbox read-only` | Selects the read-only sandbox policy for the shell commands that the model runs |
+| | | `-c approval_policy="never"` | Never asks for approval; a command that the sandbox refuses fails and the failure goes back to the model |
+
+_Table 1. The read-only arguments of each voice and the CLI version whose help text was read._
+
+The template has no `--dangerously-skip-permissions`, no `--add-dir` and no
+`{sandbox_add_dirs}`. Codex writes its last message to the turn's log folder
+(`--output-last-message`); the CLI writes that file, not the model.
+
+The template has no agy voice. The help text of agy 1.5.25 describes no argument
+that restricts agy to reading: `--mode` (`accept-edits`, `auto`, `plan`) and
+`--sandbox` do not say that they prevent writes. Use the full-authority template if
+you want agy.
+
+Read-only has these limits:
+
+- It covers the tools that the CLI gives the model. Hooks and plugins in your Claude
+  Code settings, and hooks and MCP servers in your Codex configuration, run with the
+  authority that you gave them.
+- It does not keep reading inside the vault. A voice may be able to read other files
+  that your account can read, and it sends what it reads to its provider.
+- Reader still writes the chat and its logs to the vault and commits them
+  ([Runner, storage and commits](#runner-storage-and-commits)). Reader does that,
+  not the voice.
+- The arguments were read from help text. No model turn was run to try a write.
+
+**Add authority.** Give authority to one voice at a time, and only to a voice that
+needs it. Replace that voice's `argv` with the `argv` of the same CLI in
+`templates/voices.json`. For Codex that changes `--sandbox read-only` to
+`--sandbox workspace-write` and adds `{sandbox_add_dirs}`, which lets the voice
+commit. For Claude Code it replaces the three arguments in Table 1 with
+`--dangerously-skip-permissions`, which bypasses all permission checks. For a
+smaller grant, read the CLI's `--help`. If you change an argument in Table 1, the
+voice is no longer read-only.
+
+##### Full-authority template
+
+The permissions of `templates/voices.json` are:
 
 - Reader librarian: `codex exec --cd VAULT --sandbox workspace-write -c approval_policy="never"`
   with the inbox runner's `--add-dir` grants, `--ephemeral --json --color never
