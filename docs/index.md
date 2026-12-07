@@ -2,6 +2,7 @@
 
 This corpus describes how Reader works: its architecture, contracts, capabilities, limitations, and operating procedures.
 
+- [Reader guide](guide/index.md) — short task pages for a new user, each done in the demo vault: first steps, the keyboard, layouts, margins, versions, search, the queue, voices, writing, the inbox, themes and phones.
 - [Design and conventions](design.md) — structure, metadata, navigation, and implementation decisions.
 - [Unwrapped reading copies](reading-copies.md) — wide-md setup, intake formatting, preservation, and recovery.
 - [Operations](operations.md) — deposit, intake, verification, and recovery procedures.
@@ -16,7 +17,7 @@ This corpus describes how Reader works: its architecture, contracts, capabilitie
 - [ADR 0004: Unfinished key sequences do not time out](decisions/0004-sequences-do-not-time-out.md) — a started sequence waits for its next key or Escape.
 - [Obsidian Reader sidebar](obsidian-plugin.md) — relationships, dates, filtering, library search, read-aloud, installation, and recovery.
 - [Demo vault](demo.md) — `reader demo`: a disposable example vault with public-domain texts, scripted voices and every feature seeded.
-- [Library website](web.md) — local dashboard, Vim navigation, two-page reading, automatic bookmarks and shared margins.
+- [Library website](web.md) — the reference for the web reader: local dashboard, Vim navigation, two-page reading, automatic bookmarks and shared margins.
 - [Managed container runtime primitives](container-runtime.md) — storage ownership, supervision, accounting and current integration boundary.
 - [GitHub devcontainer discovery](devcontainer-discovery.md) — pinned read-only configuration discovery, error boundaries and current runner limitations.
 - [Stray work report](stray-work.md) — finished work not yet on `origin/main`, and which branches and worktrees can safely go.

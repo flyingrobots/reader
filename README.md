@@ -11,6 +11,9 @@ bring-your-own: Reader runs the command-line tools you already pay for (Claude
 Code, Codex, agy) or a model you run locally (LM Studio, Ollama, llama.cpp or any
 OpenAI-compatible server), and everything works without them.
 
+New to Reader? The [Reader guide](docs/guide/index.md) teaches it one task at a
+time, in the demo library.
+
 ![This week's issue: a magazine-style homepage with a cover story, features and a sections rail](docs/images/magazine.png)
 
 The code lives here. Your documents live in a separate vault repository that this
@@ -158,7 +161,8 @@ fictional software project, with highlights, threads, editions, a reading queue,
 inbox arrivals and chat with scripted voices that need no AI), indexes it, and
 opens the reader in your browser. Ctrl-C stops it; run it again to refresh the
 dates. It never touches a folder that is not an earlier demo. See
-[the demo vault](docs/demo.md) for options and sources. `reader demo --export-static DIR`
+[the demo vault](docs/demo.md) for options and sources, and start with
+[First steps](docs/guide/first-steps.md) in the guide. `reader demo --export-static DIR`
 writes the same library as a static website that runs entirely in the browser; see
 [static web demo](docs/demo.md#static-web-demo).
 
@@ -293,7 +297,8 @@ unless you choose `--scope library` for search and reading too. See
 
 ## Documentation
 
-- [Web reader](docs/web.md): every feature, key, limit and recovery step
+- [Reader guide](docs/guide/index.md): short task pages for your first days, each done in the demo
+- [Web reader](docs/web.md): the reference, with every feature, key, limit and recovery step
 - [Demo vault](docs/demo.md): `reader demo`, its contents, sources and scripted voices
 - [Capabilities and boundaries](docs/capabilities.md): what is and is not supported
 - [Search](docs/search.md), [annotations](docs/annotations.md),
