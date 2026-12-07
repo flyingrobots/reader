@@ -1,7 +1,8 @@
 name: Release
 # Cut the release whose version is in pyproject.toml (CONTRIBUTING.md#releases). Run it first without a digest: the
 # preview job's summary lists the pull requests, the new CHANGELOG.md section and its digest. Run it again with that
-# digest to commit CHANGELOG.md, tag vX.Y.Z and create the GitHub release; it refuses if any entry changed meanwhile.
+# digest to commit CHANGELOG.md, tag vX.Y.Z and create the GitHub release; it refuses if the version, the commits
+# or any entry changed meanwhile.
 on:
   workflow_dispatch:
     inputs:
@@ -69,9 +70,12 @@ jobs:
           python-version: '3.12'
       - name: Write CHANGELOG.md
         run: |
+          status=0
           python3 scripts/release_changelog.py --branch "$BRANCH" --repo "$REPO" --write --expect-digest "$DIGEST" \
-            --report "$RUNNER_TEMP/report.md" --notes-out "$RUNNER_TEMP/notes.md"
-          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+            --report "$RUNNER_TEMP/report.md" --notes-out "$RUNNER_TEMP/notes.md" || status=$?
+          # On a digest mismatch the report still shows what the release now contains.
+          if [ -f "$RUNNER_TEMP/report.md" ]; then cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"; fi
+          exit "$status"
       - name: Commit, tag and push
         run: |
           version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')

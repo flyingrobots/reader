@@ -412,3 +412,68 @@ def test_notes_for_prints_a_released_section(repo, tmp_path):
 
     assert result.returncode == 0, result.stderr
     assert result.stdout == '- Two.\n'
+
+
+def test_comment_markers_in_code_are_not_comments():
+    body = ('## Changelog\n\n- Notes: `<!--` starts a comment.\n\n  ```html\n  <!-- kept -->\n  ```\n\n'
+            '## Test plan\n\n<!-- hint -->\nRan the suite.')
+    assert release.changelog_section(body) == ('- Notes: `<!--` starts a comment.\n\n  ```html\n  <!-- kept -->\n'
+                                               '  ```')
+
+
+def test_a_fence_opened_after_a_list_bullet_holds_its_headings():
+    body = '## Changelog\n\n- ```sh\n  ## not a heading\n  ```\n\n## Test plan\n\nRan.'
+    assert release.changelog_section(body) == '- ```sh\n  ## not a heading\n  ```'
+
+
+def test_a_fence_inside_a_blockquote_holds_its_headings():
+    body = '## Changelog\n\n> ```\n> ## not a heading\n> ```\n\n## Test plan\n\nRan.'
+    assert release.changelog_section(body) == '> ```\n> ## not a heading\n> ```'
+
+
+def test_an_unclosed_fence_after_a_bullet_is_escaped_at_the_fence():
+    assert release.changelog_section('## Changelog\n\n- ```sh\n  stray\n\n## Test plan') == '- \\```sh\n  stray'
+
+
+def test_publishing_refuses_when_commits_arrive_after_the_preview(repo, tmp_path):
+    first = commit(repo, 'pyproject.toml', pyproject('1.0.0'), 'First')
+    pulls = [pull(1, first, '2026-01-01T00:00:00Z', '## Changelog\n- Hello.')]
+    preview = run_release(repo, tmp_path, pulls, '--report', str(tmp_path / 'report.md'))
+    digest = next(line.split('`')[1] for line in (tmp_path / 'report.md').read_text().splitlines()
+                  if line.startswith('Digest:'))
+    commit(repo, 'b.txt', 'b', 'Direct commit after the preview')
+
+    result = run_release(repo, tmp_path, pulls, '--write', '--expect-digest', digest)
+
+    assert preview.returncode == 0, preview.stderr
+    assert result.returncode == 1
+    assert 'differs from the preview' in result.stderr
+
+
+def test_publishing_refuses_when_the_version_changes_after_the_preview(repo, tmp_path):
+    first = commit(repo, 'pyproject.toml', pyproject('1.0.0'), 'First')
+    pulls = [pull(1, first, '2026-01-01T00:00:00Z', '## Changelog\n- Hello.')]
+    run_release(repo, tmp_path, pulls, '--report', str(tmp_path / 'report.md'))
+    digest = next(line.split('`')[1] for line in (tmp_path / 'report.md').read_text().splitlines()
+                  if line.startswith('Digest:'))
+    (repo / 'pyproject.toml').write_text(pyproject('1.0.1'))
+
+    result = run_release(repo, tmp_path, pulls, '--write', '--expect-digest', digest)
+
+    assert result.returncode == 1
+    assert 'differs from the preview' in result.stderr
+
+
+@pytest.mark.parametrize('before', ['Press \\` to open the console.', 'One `unpaired backtick.'])
+def test_an_unpaired_backtick_does_not_shield_the_template_hint(before):
+    template = (Path(__file__).parents[1] / '.github/pull_request_template.md').read_text()
+    body = template.replace('## What changes\n', f'## What changes\n\n{before}\n', 1).replace(
+        '## Test plan\n', '## Test plan\n\nRan `pytest`.\n', 1)
+    assert release.changelog_section(body) is None
+    filled = body.replace('## Changelog\n', '## Changelog\n\n- Entry.\n', 1)
+    assert release.changelog_section(filled) == '- Entry.'
+
+
+def test_a_code_span_does_not_cross_a_blank_line():
+    body = '## Changelog\n\n- Uses `x\n\n<!-- hint -->\n\nand `y`.'
+    assert release.changelog_section(body) == '- Uses `x\n\n\n\nand `y`.'

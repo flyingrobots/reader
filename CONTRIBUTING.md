@@ -40,7 +40,7 @@ A release is a `vX.Y.Z` tag on `main` with a GitHub release whose notes are the 
 
 1. Merge a pull request that sets the new version in `pyproject.toml`, `uv.lock` (run `uv lock`), `plugins/reader/manifest.json` and `plugins/reader/package.json`. The release workflow refuses to run while the plugin manifest disagrees with `pyproject.toml`.
 2. Run the **Release** workflow from the repository's Actions tab with the digest left empty, or `gh workflow run release.yml -f branch=main`. This preview run changes nothing. Its summary lists each pull request in the release, whether it has a Changelog section and whether its description was edited after it merged, then any commit on the branch with no pull request, the new section, and its digest. Read every entry, and every flagged description above all: anyone who opened a pull request can still edit its description.
-3. Run it again with that digest, or `gh workflow run release.yml -f branch=main -f digest=<digest>`. The publish run rebuilds the section and refuses if its digest differs, so an entry edited after your preview never goes out unread; preview again instead.
+3. Run it again with that digest, or `gh workflow run release.yml -f branch=main -f digest=<digest>`. The digest covers the version, the released commits and every entry. The publish run rebuilds them and refuses if the digest differs, so nothing that changed after your preview goes out unread; its summary shows the release as it now stands, and you preview again.
 
 The workflow runs `scripts/release_changelog.py`, which finds the highest `vX.Y.Z` tag reachable from the branch (pre-release tags such as `v1.2.0-rc1` don't count). The release is every commit on the branch's first-parent history since that tag. The script finds each commit's pull request in a GitHub search of pull requests merged into the branch, or, when the search missed it, through GitHub's commit-to-pull-request lookup, and adds their `## Changelog` sections newest merge first under a `## X.Y.Z - YYYY-MM-DD` heading. A hand-written `## Unreleased` section from before this workflow existed moves into the release below them. The workflow then commits `CHANGELOG.md` as `github-actions[bot]`, tags `vX.Y.Z`, pushes both, and creates the GitHub release. It refuses a version that is already tagged, and refuses to write anything when GitHub returns 1000 pull requests, its search limit, since some could be missing.
 
@@ -59,7 +59,7 @@ A release can fail partway, or publish an entry that needs correcting. Table 2 l
 | What happened | What to do |
 | --- | --- |
 | The run failed before **Commit, tag and push** | Nothing was pushed. Fix the cause and run the workflow again. |
-| The push was rejected because `main` moved | The push is atomic, so neither the commit nor the tag landed. Run the workflow again. |
+| The push was rejected because `main` moved | The push is atomic, so neither the commit nor the tag landed. The new commits change the digest, so preview again and publish with the new digest. |
 | The tag was pushed but **Create the GitHub release** failed | Rerunning refuses because the version is tagged. Check out the tag (`git fetch --tags && git checkout vX.Y.Z`), then create the release from the committed section: `gh release create vX.Y.Z --verify-tag --title "Reader vX.Y.Z" --notes-file <(uv run python scripts/release_changelog.py --notes-for X.Y.Z)` |
 | A released entry is wrong | Correct `CHANGELOG.md` in a pull request labelled `changelog-correction`, then edit the GitHub release's notes to match. |
 
