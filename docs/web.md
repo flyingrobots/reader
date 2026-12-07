@@ -1336,6 +1336,8 @@ build up through atomic tiers in `web/src/theme/`:
 | Organisms | `theme/organisms/` | `StatusCard` (full Card composition), `RunList` (ItemGroup), `ConfirmAction` (AlertDialog) |
 | Templates | `theme/templates/` | `AdminHeader` (sidebar trigger, Breadcrumb, page actions), `AdminPage` (visually hidden focusable h1 and lede), `CardGrid` |
 
+A `Notice` declares its live role from its tone: `tone="info"` (the default) is `role="status"`, so a note the reader should act on announces politely; `tone="error"` is `role="alert"`; and a `role` the caller passes wins over both. The shadcn Alert underneath ships `role="alert"`, so `Notice` is the only place this is decided.
+
 Pages live in `web/src/admin/pages/` (Inbox, Indexes, Coding jobs, LLM logs, Repositories, Voices, Library), with Overview in
 `web/src/admin/overview.tsx` and the larger sections in their feature files (`local-model.tsx`, `server-card.tsx`,
 `companions.tsx`, `art-studio.tsx`, and `SettingsForm` in `reader-controls.tsx`). Each page has a design sheet in
