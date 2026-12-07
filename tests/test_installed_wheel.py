@@ -14,6 +14,7 @@ from pathlib import Path
 import subprocess
 import sys
 import sysconfig
+import tomllib
 import venv
 import zipfile
 
@@ -104,3 +105,12 @@ def test_demo_builds_the_same_vault_from_the_installed_wheel(installed, tmp_path
     assert files(packaged) == files(source)
     committed = subprocess.run(['git', '-C', str(packaged), 'status', '--porcelain', '--', 'library'], check=True, capture_output=True, text=True, env=installed['env'])
     assert committed.stdout == '', 'the installed build committed its library, as a checkout build does'
+
+
+def test_the_installed_package_knows_its_version(installed):
+    # Oracle: the project metadata the wheel was built from. /api/health reports this value.
+    expected = tomllib.loads((CHECKOUT / 'pyproject.toml').read_text())['project']['version']
+    result = subprocess.run([str(installed['python']), '-c', 'from reader_mcp.service import code_version; print(code_version())'],
+                            cwd=installed['work'], env=installed['env'], capture_output=True, text=True, timeout=120)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == expected
