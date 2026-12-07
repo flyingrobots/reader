@@ -13,8 +13,7 @@ from .container_process import ProcessError
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Deliver, search, and read Reader documents")
-    parser.add_argument("--root", default=os.environ.get("READER_ROOT"),
-                        help="Reader vault path (or READER_ROOT)")
+    parser.add_argument("--root", help="Reader vault path (else READER_ROOT, then `reader config vault`)")
     commands = parser.add_subparsers(dest="command", required=True)
     ingest = commands.add_parser("ingest", help="Read a submission JSON file; use - for stdin")
     ingest.add_argument("request")
@@ -91,6 +90,10 @@ def main(argv=None):
     container_arguments(container)
     image = commands.add_parser('container-image', help='Prepare Reader’s fixed managed image from cached pinned bases')
     image.add_argument('--lock-store', required=True, help='Existing absolute workstation git-locks store')
+    config = commands.add_parser("config", help="Read or change this user's Reader settings")
+    config_vault = config.add_subparsers(dest="config_action", required=True).add_parser(
+        "vault", help="Print the vault commands use and the rule that selected it; with PATH, make it the default")
+    config_vault.add_argument("path", nargs="?", help="Vault to use when --root and READER_ROOT are absent")
     args = parser.parse_args(argv)
     if args.command == "metadata-schema":
         from .metadata import schema
@@ -104,10 +107,21 @@ def main(argv=None):
             print(f"Reader: {exc}", file=sys.stderr)
             sys.exit(1)
         return
-    if not args.root:
-        parser.error("Pass --root or set READER_ROOT")
+    from .vault_config import record_default, resolve
     try:
-        args.root = str(Path(args.root).expanduser().resolve())
+        if args.command == "config" and args.path:
+            record_default(args.path)
+        found = resolve(args.root)
+    except (ValueError, OSError) as exc:
+        print(f"Reader: {exc}", file=sys.stderr)
+        sys.exit(1)
+    if not found:
+        parser.error("No vault is configured. Run `reader init` to create one, or pass --root PATH.")
+    if args.command == "config":
+        print(json.dumps({"vault": str(found.vault), "rule": found.rule, "file": found.file and str(found.file)}, indent=2))
+        return
+    try:
+        args.root = str(found.vault)
         if args.command == "validate-metadata":
             from .metadata import validate_paths
             result = validate_paths(Path(args.root).expanduser().resolve(strict=True), args.paths,
