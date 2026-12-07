@@ -462,3 +462,18 @@ def test_publishing_refuses_when_the_version_changes_after_the_preview(repo, tmp
 
     assert result.returncode == 1
     assert 'differs from the preview' in result.stderr
+
+
+@pytest.mark.parametrize('before', ['Press \\` to open the console.', 'One `unpaired backtick.'])
+def test_an_unpaired_backtick_does_not_shield_the_template_hint(before):
+    template = (Path(__file__).parents[1] / '.github/pull_request_template.md').read_text()
+    body = template.replace('## What changes\n', f'## What changes\n\n{before}\n', 1).replace(
+        '## Test plan\n', '## Test plan\n\nRan `pytest`.\n', 1)
+    assert release.changelog_section(body) is None
+    filled = body.replace('## Changelog\n', '## Changelog\n\n- Entry.\n', 1)
+    assert release.changelog_section(filled) == '- Entry.'
+
+
+def test_a_code_span_does_not_cross_a_blank_line():
+    body = '## Changelog\n\n- Uses `x\n\n<!-- hint -->\n\nand `y`.'
+    assert release.changelog_section(body) == '- Uses `x\n\n\n\nand `y`.'
