@@ -384,3 +384,31 @@ def test_a_legacy_librarian_wrapper_is_still_a_role_not_an_author(vault):
 @pytest.mark.parametrize('author',['Reader (ed.)','Reader Digest'])
 def test_real_authors_starting_with_the_neutral_name_are_kept(vault,author):
     assert wrapper_authors(vault,author)==[author]
+
+
+def receipt_wrapper(vault, slug, wrapper_author, markdown='Plain opening body.'):
+    receipt=Store(vault).ingest(Submission(request_id=uuid4(),title=f'Delivered {slug}',markdown=markdown))
+    folder=vault/'library/reports'/slug;folder.parent.mkdir(parents=True,exist_ok=True);(vault/receipt['bundle_path']).rename(folder)
+    note(vault,f'library/reports/{slug}/index.md',f'title: Wrapper\ntype: report\nkind: catalog\nauthor: {wrapper_author}')
+
+
+def delivered_authors(vault, name):
+    (vault/'indexes').mkdir(exist_ok=True);(vault/'indexes/settings.json').write_text(json.dumps({'navigation_author':name}))
+    Browse(vault).run(today=TODAY)
+    return {u['title']:u['authors'] for u in json.loads((vault/'indexes/coverage.json').read_text())['works']}
+
+
+def test_a_receipt_wrapper_credited_to_the_configured_librarian_is_not_a_source_author(vault):
+    receipt_wrapper(vault,'configured','Aurora Archivist (intake worker)')
+    receipt_wrapper(vault,'other','Quill Keeper')
+    works=delivered_authors(vault,'Aurora Archivist')
+    assert works['Delivered configured']==['Unspecified author']
+    assert works['Delivered other']==['Quill Keeper']
+
+
+def test_an_opening_byline_naming_the_configured_librarian_is_not_a_source_author(vault):
+    receipt_wrapper(vault,'byline','Aurora Archivist',markdown='Written by Aurora Archivist\n\nMain body.')
+    receipt_wrapper(vault,'writer','Aurora Archivist',markdown='Written by Ada Lovelace\n\nMain body.')
+    works=delivered_authors(vault,'Aurora Archivist')
+    assert works['Delivered byline']==['Unspecified author']
+    assert works['Delivered writer']==['Ada Lovelace']
