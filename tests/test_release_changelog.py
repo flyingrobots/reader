@@ -477,3 +477,29 @@ def test_an_unpaired_backtick_does_not_shield_the_template_hint(before):
 def test_a_code_span_does_not_cross_a_blank_line():
     body = '## Changelog\n\n- Uses `x\n\n<!-- hint -->\n\nand `y`.'
     assert release.changelog_section(body) == '- Uses `x\n\n\n\nand `y`.'
+
+
+INDENTED = '    ```\n    code\n    ```'
+
+
+@pytest.mark.parametrize('indent', ['    ', '\t'])
+def test_an_entry_keeps_its_first_line_indentation(indent):
+    body = f'## Changelog\n\n\n{indent}```\n{indent}code\n{indent}```\n\n- Later line.\n\n## Test plan\n'
+    assert release.changelog_section(body) == f'{indent}```\n{indent}code\n{indent}```\n\n- Later line.'
+
+
+def test_an_indented_entry_does_not_swallow_older_releases():
+    text = '# Changelog\n\n## 0.1.0 - 2026-01-01\n\n- First.\n'
+    new, section = release.render(text, '0.2.0', '2026-02-01', [INDENTED, '- Next entry.'])
+    assert section == f'## 0.2.0 - 2026-02-01\n\n{INDENTED}\n\n- Next entry.\n'
+    assert new.endswith('## 0.1.0 - 2026-01-01\n\n- First.\n')
+
+
+def test_unreleased_and_notes_keep_first_line_indentation(repo):
+    new, section = release.render(f'# Changelog\n\n## Unreleased\n\n{INDENTED}\n\n## 0.1.0 - 2026-01-01\n\n- One.\n',
+                                  '0.2.0', '2026-02-01', [])
+    assert section == f'## 0.2.0 - 2026-02-01\n\n{INDENTED}\n'
+    (repo / 'CHANGELOG.md').write_text(new)
+    result = subprocess.run([sys.executable, str(repo / 'scripts/release_changelog.py'), '--notes-for', '0.2.0'],
+                            capture_output=True, text=True)
+    assert result.stdout == INDENTED + '\n'

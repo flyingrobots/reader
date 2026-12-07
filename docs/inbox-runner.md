@@ -165,7 +165,11 @@ from this payload budget; oversized context uses the partitioning described abov
 is explicit; a filename or truncated excerpt is not full reading. A model returns
 the source key and snapshot hash, a file/defer decision, collection, slug, title,
 source-stated author, canonical project (or empty), bounded description and defer reason. Unknown authorship
-and project stay empty. Invalid output or stale identity cannot authorize filing. Original
+and project stay empty. An author naming the vault's librarian is not a source author: the model's author,
+receipt provenance, source frontmatter and opening byline are each checked against `navigation_author` from
+`indexes/settings.json` (default `Reader`) with the rules in [Browsing](browsing.md). A match is skipped, and intake
+takes the next of those that isn't the librarian; the catalog author stays empty only when none is left. Intake reads those settings before it moves anything and refuses to file while they
+are invalid. Invalid output or stale identity cannot authorize filing. Original
 writing namespaces belonging to Reader librarian, Agy and Claude are reserved,
 as are directory names excluded by Browse, such as `assets`, `reading` and `evidence`.
 

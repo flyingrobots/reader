@@ -458,7 +458,7 @@ def _strip_outer_emphasis(text):
     return s, emphasized
 
 
-def _clean_byline_candidate(raw, *, bare_by=False):
+def _clean_byline_candidate(raw, *, bare_by=False, librarian=None):
     s = re.sub(r'\[([^\]\r\n]+)\]\([^)\r\n]+\)', r'\1', raw).strip()
     s, _ = _strip_outer_emphasis(s)
     if bare_by:
@@ -486,7 +486,7 @@ def _clean_byline_candidate(raw, *, bare_by=False):
     if not (1 <= len(words) <= 8):
         return None
     first = words[0].rstrip('.,').casefold()
-    if s.casefold() in _BYLINE_PLACEHOLDERS or first in _BYLINE_PLACEHOLDERS or is_intake_role(s):
+    if s.casefold() in _BYLINE_PLACEHOLDERS or first in _BYLINE_PLACEHOLDERS or is_intake_role(s, librarian):
         return None
     if words[0].islower() and first in _BYLINE_LOWER_STOPWORDS and '@' not in s:
         return None
@@ -507,7 +507,7 @@ def _clean_byline_candidate(raw, *, bare_by=False):
     return s
 
 
-def _match_byline_line(line):
+def _match_byline_line(line, librarian=None):
     inner = re.sub(r'^\s*(?:>\s*)+', '', line).strip()
     if re.match(r'^[-*+]\s+', inner):
         inner = re.sub(r'^[-*+]\s+', '', inner).strip()
@@ -520,22 +520,24 @@ def _match_byline_line(line):
         m = re.match(pattern, unwrapped, flags=re.IGNORECASE)
         if m:
             emph_prefix = bool(re.match(r'^(?:\*\*|__)', unwrapped))
-            return _clean_byline_candidate(m.group(1), bare_by=bare and not (emphasized or emph_prefix))
+            return _clean_byline_candidate(m.group(1), bare_by=bare and not (emphasized or emph_prefix), librarian=librarian)
     if emphasized and len(unwrapped) <= 140:
         m = re.match(r'^.{1,100}?,\s*(?:written|authored)\s+by\s+(.+)$', unwrapped, flags=re.IGNORECASE)
         if m:
-            return _clean_byline_candidate(m.group(1), bare_by=False)
+            return _clean_byline_candidate(m.group(1), bare_by=False, librarian=librarian)
     if re.match(r'^(?:\*\*|__)?(?:(?:report\s+)?date|created|updated|project|status)(?:\*\*|__)?\s*:', unwrapped, flags=re.IGNORECASE):
         m = re.search(
             r'(?:[.|·;])\s*(?:\*\*|__)?(?:authors?|written\s+by|authored\s+by)(?:\*\*|__)?\s*:\s*(.+?)(?=\.\s+[A-Za-z][A-Za-z ]{0,24}:|[|·;\r\n]|$)',
             unwrapped, flags=re.IGNORECASE)
         if m:
-            return _clean_byline_candidate(m.group(1), bare_by=False)
+            return _clean_byline_candidate(m.group(1), bare_by=False, librarian=librarian)
     return None
 
 
-def opening_byline(data: bytes | str) -> str | None:
-    """Extract an explicit author from the opening header block when headers omit it."""
+def opening_byline(data: bytes | str, librarian: str | None = None) -> str | None:
+    """Extract an explicit author from the opening header block when headers omit it.
+
+    A byline naming the vault's librarian (`librarian`, see `is_intake_role`) is not a source author."""
     text = bytes(data[:4096]).decode('utf-8', 'replace') if isinstance(data, (bytes, bytearray)) else data[:4096]
     non_empty = 0
     unformatted_lines = 0
@@ -561,7 +563,7 @@ def opening_byline(data: bytes | str) -> str | None:
         non_empty += 1
         if non_empty > 12:
             break
-        if found := _match_byline_line(s):
+        if found := _match_byline_line(s, librarian):
             return found
         if s.startswith('#'):
             if re.match(r'^#{2,}\s', s) and non_empty > 2:
