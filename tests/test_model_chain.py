@@ -474,7 +474,7 @@ def test_a_fallback_is_told_it_stands_in_and_codex_is_not(setup):
     assert make().decide('Classify.', SCHEMA, lambda value: value, work, role='librarian') == (ANSWER, 'claude')
     assert (bin_dir / 'codex-prompt.txt').read_text() == 'Classify.'
     prompt = seen.read_text()
-    assert prompt.startswith('Codex, the Reader librarian, is out of office') and 'You are not the librarian' in prompt and prompt.endswith('Classify.')
+    assert prompt.startswith('The usual Reader intake model is out of office') and 'You are not the librarian' in prompt and prompt.endswith('Classify.')
     assert ('claude', 'stand-in') in states(runtime)
     steps = json.loads((runtime / model_chain.STATE).read_text())['steps']
     assert 'Codex, the librarian, is away. Claude Code is standing in.' in [s['message'] for s in steps]
