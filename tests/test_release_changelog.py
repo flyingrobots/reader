@@ -18,7 +18,8 @@ FAKE_GH = f'''#!{sys.executable}
 import json, os, sys
 with open(os.environ['FAKE_GH_ARGS'], 'a') as out:
     out.write(json.dumps(sys.argv[1:]) + '\\n')
-sys.stdout.write(open(os.environ['FAKE_GH_PRS']).read())
+source = 'FAKE_GH_GRAPHQL' if sys.argv[1] == 'api' else 'FAKE_GH_PRS'
+sys.stdout.write(open(os.environ[source]).read())
 '''
 OLD_CHANGELOG = '''# Changelog
 
@@ -67,14 +68,17 @@ def pull(number, oid, merged_at, body):
             'mergedAt': merged_at, 'mergeCommit': {'oid': oid}, 'body': body}
 
 
-def run_release(repo, tmp_path, pulls, *args):
+def run_release(repo, tmp_path, pulls, *args, edited=None):
     bin_dir = tmp_path / 'bin'
     bin_dir.mkdir(exist_ok=True)
     (bin_dir / 'gh').write_text(FAKE_GH)
     (bin_dir / 'gh').chmod(0o755)
     (tmp_path / 'prs.json').write_text(json.dumps(pulls))
+    (tmp_path / 'graphql.json').write_text(json.dumps({'data': {'repository': {
+        f'pr{number}': {'lastEditedAt': at} for number, at in (edited or {}).items()}}}))
     env = {**os.environ, 'PATH': f'{bin_dir}{os.pathsep}{os.environ["PATH"]}',
-           'FAKE_GH_PRS': str(tmp_path / 'prs.json'), 'FAKE_GH_ARGS': str(tmp_path / 'gh-args.jsonl')}
+           'FAKE_GH_PRS': str(tmp_path / 'prs.json'), 'FAKE_GH_ARGS': str(tmp_path / 'gh-args.jsonl'),
+           'FAKE_GH_GRAPHQL': str(tmp_path / 'graphql.json')}
     return subprocess.run([sys.executable, str(repo / 'scripts/release_changelog.py'), '--branch', 'main',
                            '--repo', 'acme/widget', '--date', '2026-02-01', *args],
                           cwd=repo, env=env, capture_output=True, text=True)
@@ -138,7 +142,7 @@ def test_release_collects_sections_newest_first_and_folds_unreleased(repo, tmp_p
     assert (tmp_path / 'notes.md').read_text() == ('- Third.\n\n- Second.\n\n'
                                                    '- A hand-written entry from before the release workflow.\n')
     assert '3 pull requests since v0.1.0, 2 with a Changelog section' in result.stderr
-    gh_args = json.loads((tmp_path / 'gh-args.jsonl').read_text())
+    gh_args = json.loads((tmp_path / 'gh-args.jsonl').read_text().splitlines()[0])
     tag_day = git(repo, 'log', '-1', '--format=%cs', 'v0.1.0')
     assert gh_args[gh_args.index('--base') + 1] == 'main'
     assert gh_args[gh_args.index('--search') + 1].startswith('merged:>=')
@@ -236,3 +240,83 @@ def test_the_pull_request_template_gives_no_entry_until_filled_in():
     assert release.changelog_section(template) is None
     filled = template.replace('## Changelog\n', '## Changelog\n\n- Search finds misspelled titles.\n', 1)
     assert release.changelog_section(filled) == '- Search finds misspelled titles.'
+
+
+def test_a_fenced_example_heading_does_not_start_the_section():
+    body = ('Example:\n\n```markdown\n## Changelog\n\n- Example entry.\n```\n\n'
+            '## Changelog\n\n- Real entry.\n\n## Test plan\n\nRan pytest.')
+    assert release.changelog_section(body) == '- Real entry.'
+
+
+def test_an_unclosed_fence_does_not_swallow_the_rest_of_the_body():
+    body = '## Changelog\n\n- Entry.\n\n```\nnever closed\n\n## Test plan\n\nRan pytest.'
+    assert release.changelog_section(body) == '- Entry.\n\n```\nnever closed'
+
+
+def test_an_indented_heading_ends_the_section():
+    assert release.changelog_section('## Changelog\n- Entry.\n   ## Test plan\nRan.') == '- Entry.'
+
+
+@pytest.mark.parametrize('heading', ['## Unreleased', '## [Unreleased]', '## unreleased  '])
+@pytest.mark.parametrize('newline', ['\n', '\r\n'])
+def test_unreleased_variants_fold_into_the_release(heading, newline):
+    text = newline.join(['# Changelog', '', heading, '', '- Old entry.', '', '## 0.1.0 - 2026-01-01', '', '- First.', ''])
+    new, section = release.render(text, '0.2.0', '2026-02-01', ['- New.'])
+    assert section == '## 0.2.0 - 2026-02-01\n\n- New.\n\n- Old entry.\n'
+    assert 'nreleased' not in new
+    assert new.endswith('## 0.1.0 - 2026-01-01\n\n- First.\n')
+
+
+def test_a_pre_release_tag_is_not_the_previous_release(repo, tmp_path):
+    commit(repo, 'pyproject.toml', pyproject('0.1.0'), 'Cut 0.1.0')
+    git(repo, 'tag', '-a', 'v0.1.0', '-m', 'v0.1.0')
+    in_release = commit(repo, 'a.txt', 'a', 'Merge pull request #2')
+    git(repo, 'tag', '-a', 'v0.2.0-rc1', '-m', 'rc')
+    commit(repo, 'pyproject.toml', pyproject('0.2.0'), 'Bump')
+
+    result = run_release(repo, tmp_path, [pull(2, in_release, '2026-01-10T00:00:00Z', '## Changelog\n- Two.')])
+
+    assert result.returncode == 0, result.stderr
+    assert '- Two.' in result.stdout
+    assert 'since v0.1.0' in result.stderr
+
+
+def test_a_full_page_of_pull_requests_is_refused(repo, tmp_path):
+    first = commit(repo, 'pyproject.toml', pyproject('1.0.0'), 'First')
+    pulls = [pull(n, first, '2026-01-01T00:00:00Z', '') for n in range(1000)]
+
+    result = run_release(repo, tmp_path, pulls, '--write')
+
+    assert result.returncode == 1
+    assert '1000' in result.stderr
+    assert (repo / 'CHANGELOG.md').read_text() == OLD_CHANGELOG
+
+
+def test_the_report_lists_each_pull_request_and_flags_bodies_edited_after_merge(repo, tmp_path):
+    commit(repo, 'pyproject.toml', pyproject('0.1.0'), 'Cut 0.1.0')
+    git(repo, 'tag', '-a', 'v0.1.0', '-m', 'v0.1.0')
+    second = commit(repo, 'b.txt', 'b', 'Merge pull request #2')
+    third = commit(repo, 'c.txt', 'c', 'Merge pull request #3')
+    commit(repo, 'pyproject.toml', pyproject('0.2.0'), 'Bump')
+    pulls = [pull(2, second, '2026-01-10T00:00:00Z', 'No section.'),
+             pull(3, third, '2026-01-20T00:00:00Z', '## Changelog\n- Three.')]
+    pulls[1]['title'] = 'Pipes | in title'
+
+    result = run_release(repo, tmp_path, pulls, '--report', str(tmp_path / 'report.md'),
+                         edited={2: '2026-01-09T00:00:00Z', 3: '2026-01-21T00:00:00Z'})
+
+    assert result.returncode == 0, result.stderr
+    report = (tmp_path / 'report.md').read_text()
+    assert '| [#3](https://example.invalid/pull/3) Pipes \\| in title | 2026-01-20 | yes | **yes** |' in report
+    assert '| [#2](https://example.invalid/pull/2) PR 2 | 2026-01-10 | no | no |' in report
+    assert report.endswith('## 0.2.0 - 2026-02-01\n\n- Three.\n\n- A hand-written entry from before the release workflow.\n')
+
+
+def test_notes_for_prints_a_released_section(repo, tmp_path):
+    (repo / 'CHANGELOG.md').write_text(release.HEADER + '\n## 0.2.0 - 2026-02-01\n\n- Two.\n\n## 0.1.0 - 2026-01-01\n\n- One.\n')
+
+    result = subprocess.run([sys.executable, str(repo / 'scripts/release_changelog.py'), '--notes-for', '0.2.0'],
+                            capture_output=True, text=True)
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == '- Two.\n'
