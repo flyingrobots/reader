@@ -1,4 +1,6 @@
-"""READER_TEST_CLOCK pins every durable calendar timestamp (#162); monotonic durations are not in scope."""
+"""READER_TEST_CLOCK pins the calendar timestamps #162 named (docs/web.md lists them; #442 has the rest).
+
+Monotonic durations are not in scope."""
 import hashlib
 import json
 import os
