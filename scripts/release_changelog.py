@@ -5,18 +5,22 @@ The release workflow (.github/workflows/release.yml) runs it; nobody else edits 
 
     python3 scripts/release_changelog.py --branch main --repo OWNER/NAME --notes-out notes.md
 
-The release version is the one in pyproject.toml; plugins/reader/manifest.json must match it. The previous release is the newest `vX.Y.Z` tag reachable from the
-branch. A pull request belongs to this release when its base is the branch and its merge commit is reachable from the
-branch but not from the previous tag. Each one's `## Changelog` section, if present and not empty, becomes an entry;
-entries run newest merge first. Entries still under a hand-written `## Unreleased` heading move into the release, below
-the pull request entries, and that heading goes away.
+The release version is the one in pyproject.toml; plugins/reader/manifest.json must match it. The previous release is
+the highest `vX.Y.Z` tag reachable from the branch. The release contains the commits on the branch's first-parent
+history since that tag. Each one's pull request comes from a GitHub search of pull requests merged into the branch, or,
+when the search missed it, from GitHub's commit-to-pull-request lookup; a commit with no pull request is listed in the
+report. Each pull request's `## Changelog` section, if present and not empty, becomes an entry; entries run newest
+merge first. Entries still under a hand-written `## Unreleased` heading move into the release, below the pull request
+entries, and that heading goes away.
 
 Without --write it prints the new release section and changes nothing. --report writes a Markdown preview that lists
-the pull requests and flags any whose description was edited after it merged. --notes-for X.Y.Z prints a released
-section's entries, for recreating a GitHub release.
+the pull requests, flags any whose description was edited after it merged, and gives the digest of the entries.
+--write requires --expect-digest with that digest, so what is published is what the preview showed. --notes-for X.Y.Z
+prints a released section's entries, for recreating a GitHub release.
 """
 import argparse
 import datetime
+import hashlib
 import json
 import re
 import subprocess
@@ -31,7 +35,7 @@ RELEASE_TAG = re.compile(r'v(\d+)\.(\d+)\.(\d+)')
 HEADING = re.compile(r'^ {0,3}##[ \t]+changelog[ \t#]*$', re.IGNORECASE)
 SECTION_END = re.compile(r'^ {0,3}#{1,2}(?:[ \t]|$)')
 FENCE = re.compile(r'^ {0,3}(`{3,}|~{3,})')
-UNRELEASED = re.compile(r'## [ \t]*\[?unreleased\]?[ \t]*\n', re.IGNORECASE)
+UNRELEASED = re.compile(r'## [ \t]*\[?unreleased\]?[ \t]*(?:\n|\Z)', re.IGNORECASE)
 PAGE_LIMIT = 1000
 COMMENT = re.compile(r'<!--.*?-->', re.DOTALL)
 HEADER = """# Changelog
@@ -44,35 +48,53 @@ NO_ENTRIES = '- No user-facing changes.'
 def changelog_section(body):
     """Return the text under a pull request body's `## Changelog` heading, or None when it is absent or empty."""
     lines = COMMENT.sub('', (body or '').replace('\r\n', '\n')).split('\n')
-    fences = fence_states(lines)
-    start = next((i + 1 for i, line in enumerate(lines) if not fences[i] and HEADING.match(line.rstrip())), None)
+    fenced, stray = fence_states(lines)
+    span = section_span(lines, fenced, lambda line: HEADING.match(line.rstrip()), SECTION_END.match)
+    if span is None:
+        return None
+    # A fence that never closes is plain text; escape it so it can't open a code block in CHANGELOG.md.
+    section = [re.sub(r'^( {0,3})', r'\1\\', line, count=1) if i in stray else line
+               for i, line in enumerate(lines[span[0]:span[1]], span[0])]
+    return '\n'.join(section).strip() or None
+
+
+def section_span(lines, fenced, is_start, is_end):
+    """Return (first, end) line indexes of the text after the first start heading, up to the next end heading."""
+    start = next((i + 1 for i, line in enumerate(lines) if not fenced[i] and is_start(line)), None)
     if start is None:
         return None
-    end = next((i for i in range(start, len(lines)) if not fences[i] and SECTION_END.match(lines[i])), len(lines))
-    if fences[-1]:
-        # A fence left open would hide every later heading; end the section at the next one regardless.
-        end = next((i for i in range(start, end) if SECTION_END.match(lines[i])), end)
-    return '\n'.join(lines[start:end]).strip() or None
+    return start, next((i for i in range(start, len(lines)) if not fenced[i] and is_end(lines[i])), len(lines))
 
 
 def fence_states(lines):
-    """Return, per line, whether it is inside a fenced code block (fence lines themselves count as inside).
+    """Return (per-line flags for lines in a fenced code block, indexes of fence lines that never close).
 
-    The last element is True when the text ends with a fence still open."""
-    states, opener = [], None
-    for line in lines:
-        match = FENCE.match(line)
+    A fence that never closes is treated as plain text, as GitHub would otherwise hide every later heading in it."""
+    stray = set()
+    while (unclosed := scan_fences(lines, stray)[1]) is not None:
+        stray.add(unclosed)
+    return scan_fences(lines, stray)[0], stray
+
+
+def scan_fences(lines, stray):
+    """Return (per-line fenced flags, index of the fence still open at the end or None), skipping stray lines."""
+    states, opener, opened_at = [], None, None
+    for i, line in enumerate(lines):
+        match = None if i in stray else FENCE.match(line)
+        # A backtick fence's info string can't contain a backtick: such a line is inline code.
+        if match and match.group(1)[0] == '`' and '`' in line[match.end():]:
+            match = None
         if opener is None and match:
-            opener = match.group(1)
+            opener, opened_at = match.group(1), i
             states.append(True)
         elif opener is not None:
             states.append(True)
             if match and match.group(1)[0] == opener[0] and len(match.group(1)) >= len(opener) \
-                    and not line.strip()[len(match.group(1)):].strip():
+                    and not line[match.end():].strip():
                 opener = None
         else:
             states.append(False)
-    return [*states, opener is not None]
+    return states, opened_at if opener is not None else None
 
 
 def split_changelog(text):
@@ -85,7 +107,7 @@ def split_changelog(text):
         return '', rest
     following = re.search(r'^## ', rest[3:], re.MULTILINE)
     end = following.start() + 3 if following else len(rest)
-    return rest[:end].split('\n', 1)[1].strip(), rest[end:]
+    return rest[:end].partition('\n')[2].strip(), rest[end:]
 
 
 def release_section(version, date, entries, unreleased):
@@ -108,10 +130,6 @@ def run(*args):
     return result.stdout
 
 
-def is_ancestor(commit, ref):
-    return subprocess.run(['git', 'merge-base', '--is-ancestor', commit, ref], cwd=ROOT, capture_output=True).returncode == 0
-
-
 def previous_tag(ref):
     """Return the highest vX.Y.Z tag reachable from ref; pre-release and other tags never count."""
     tags = [tag for tag in run('git', 'tag', '--merged', ref).split() if RELEASE_TAG.fullmatch(tag)]
@@ -130,6 +148,40 @@ def merged_pull_requests(repo, branch, since, gh=run):
     return pulls
 
 
+def release_commits(tag):
+    """Return (sha, subject) for each commit on HEAD's first-parent history since tag, newest first."""
+    output = run('git', 'log', '--first-parent', '--format=%H %s', f'{tag}..HEAD' if tag else 'HEAD')
+    return [tuple(line.split(' ', 1)) if ' ' in line else (line, '') for line in output.splitlines()]
+
+
+def pull_for_commit(repo, branch, sha, gh=run):
+    """Return the pull request merged into branch as commit sha, in `gh pr list` form, or None."""
+    for found in json.loads(gh('gh', 'api', f'repos/{repo}/commits/{sha}/pulls')):
+        if found.get('merge_commit_sha') == sha and found.get('merged_at') and found['base']['ref'] == branch:
+            return {'number': found['number'], 'title': found['title'], 'body': found.get('body') or '',
+                    'mergedAt': found['merged_at'], 'mergeCommit': {'oid': sha}, 'url': found['html_url']}
+    return None
+
+
+def release_pulls(repo, branch, commits, searched, gh=run):
+    """Return (pull requests in the release newest merge first, (sha, subject) of commits with none)."""
+    by_commit = {pull['mergeCommit']['oid']: pull for pull in searched if (pull.get('mergeCommit') or {}).get('oid')}
+    included, direct = [], []
+    for sha, subject in commits:
+        pull = by_commit.get(sha) or pull_for_commit(repo, branch, sha, gh)
+        if pull:
+            included.append(pull)
+        else:
+            direct.append((sha, subject))
+    included.sort(key=lambda pull: pull['mergedAt'], reverse=True)
+    return included, direct
+
+
+def digest(section):
+    """Return a short digest of a release section's entries, ignoring its dated heading."""
+    return hashlib.sha256(section.split('\n', 2)[2].encode()).hexdigest()[:16]
+
+
 def edited_after_merge(repo, pulls, gh=run):
     """Return the numbers of the pulls whose description was edited after they merged."""
     if not pulls:
@@ -138,41 +190,39 @@ def edited_after_merge(repo, pulls, gh=run):
     fields = ' '.join(f'pr{pull["number"]}: pullRequest(number: {int(pull["number"])}) {{ lastEditedAt }}'
                       for pull in pulls)
     query = f'query($owner: String!, $name: String!) {{ repository(owner: $owner, name: $name) {{ {fields} }} }}'
-    found = json.loads(gh('gh', 'api', 'graphql', '-f', f'query={query}', '-F', f'owner={owner}', '-F', f'name={name}'))
+    found = json.loads(gh('gh', 'api', 'graphql', '-f', f'query={query}', '-f', f'owner={owner}', '-f', f'name={name}'))
     repository = found['data']['repository']
     return {pull['number'] for pull in pulls
             if (repository.get(f'pr{pull["number"]}') or {}).get('lastEditedAt')
             and repository[f'pr{pull["number"]}']['lastEditedAt'] > pull['mergedAt']}
 
 
-def report(version, tag, included, edited, section):
-    """Return the Markdown preview: one row per pull request in the release, then the new section."""
+def report(version, tag, included, edited, direct, section):
+    """Return the Markdown preview: the pull requests in the release, commits without one, the digest and section."""
     rows = [f'| [#{pull["number"]}]({pull["url"]}) {pull["title"].replace("|", chr(92) + "|")} | '
             f'{pull["mergedAt"][:10]} | {"yes" if changelog_section(pull.get("body")) else "no"} | '
             f'{"**yes**" if pull["number"] in edited else "no"} |' for pull in included]
     table = ['| Pull request | Merged | Changelog section | Description edited after merge |',
              '| --- | --- | --- | --- |', *rows] if rows else ['No pull requests were merged.']
+    commits = ['', 'Commits on the branch with no pull request:', '',
+               *(f'- `{sha[:7]}` {subject}' for sha, subject in direct)] if direct else []
     return '\n'.join([f'# Release preview: v{version}', '',
                       f'Pull requests merged since {tag or "the first commit"}, newest first. Check every entry, and '
                       'above all any description edited after its merge, before you publish.', '',
-                      *table, '', section])
+                      *table, *commits, '',
+                      f'Digest: `{digest(section)}`. Publish with this digest; if any entry changes first, the '
+                      'publish run refuses and you preview again.', '', section])
 
 
 def released_notes(text, version):
-    """Return the entries of an existing `## version` section of CHANGELOG.md."""
-    match = re.search(rf'^## {re.escape(version)} - [^\n]*\n(.*?)(?=^## |\Z)', text, re.MULTILINE | re.DOTALL)
-    if not match:
+    """Return the entries of an existing `## version` section of CHANGELOG.md, ignoring headings in code blocks."""
+    lines = text.replace('\r\n', '\n').split('\n')
+    fenced, _ = fence_states(lines)
+    span = section_span(lines, fenced, lambda line: line.startswith(f'## {version} - '),
+                        lambda line: line.startswith('## '))
+    if span is None:
         raise SystemExit(f'CHANGELOG.md has no {version} section')
-    return match.group(1).strip() + '\n'
-
-
-def release_entries(pulls, ref, tag, contains=is_ancestor):
-    """Return the Changelog sections of the pulls merged after tag and reachable from ref, newest merge first."""
-    included = [pull for pull in pulls if (pull.get('mergeCommit') or {}).get('oid')
-                and contains(pull['mergeCommit']['oid'], ref)
-                and not (tag and contains(pull['mergeCommit']['oid'], tag))]
-    included.sort(key=lambda pull: pull['mergedAt'], reverse=True)
-    return [section for pull in included if (section := changelog_section(pull.get('body')))], included
+    return '\n'.join(lines[span[0]:span[1]]).strip() + '\n'
 
 
 def project_version():
@@ -194,6 +244,7 @@ def main(argv=None):
     parser.add_argument('--notes-out', type=Path, help='also write the release notes to this file')
     parser.add_argument('--report', type=Path, help='also write a Markdown preview of the release to this file')
     parser.add_argument('--write', action='store_true', help='rewrite CHANGELOG.md (default: print only)')
+    parser.add_argument('--expect-digest', help='with --write: the digest the preview reported; refuse if it changed')
     parser.add_argument('--notes-for', metavar='X.Y.Z', help='print the entries of a released version and exit')
     args = parser.parse_args(argv)
     path = ROOT / 'CHANGELOG.md'
@@ -202,19 +253,26 @@ def main(argv=None):
         return 0
     if not (args.branch and args.repo):
         parser.error('--branch and --repo are required unless --notes-for is given')
+    if args.write and not args.expect_digest:
+        parser.error('--write needs --expect-digest, the digest a preview (--report) reported')
     version = project_version()
     if run('git', 'tag', '--list', f'v{version}').strip():
         raise SystemExit(f'v{version} is already tagged; bump the version in pyproject.toml and uv.lock first')
     tag = previous_tag('HEAD')
     since = datetime.date.fromisoformat(run('git', 'log', '-1', '--format=%cs', tag).strip()) if tag else None
-    entries, included = release_entries(merged_pull_requests(args.repo, args.branch, since), 'HEAD', tag)
+    included, direct = release_pulls(args.repo, args.branch, release_commits(tag),
+                                     merged_pull_requests(args.repo, args.branch, since))
+    entries = [section for pull in included if (section := changelog_section(pull.get('body')))]
     text, section = render(path.read_text() if path.exists() else '', version, args.date, entries)
     print(f'v{version}: {len(included)} pull requests since {tag or "the first commit"}, {len(entries)} with a '
           f'Changelog section', file=sys.stderr)
     if args.report:
-        args.report.write_text(report(version, tag, included, edited_after_merge(args.repo, included), section))
+        args.report.write_text(report(version, tag, included, edited_after_merge(args.repo, included), direct, section))
     if args.notes_out:
         args.notes_out.write_text(section.split('\n', 2)[2])
+    if args.write and digest(section) != args.expect_digest:
+        raise SystemExit(f'The release section differs from the preview (digest {digest(section)}, expected '
+                         f'{args.expect_digest}); an entry changed, so preview again')
     if args.write:
         path.write_text(text)
     else:

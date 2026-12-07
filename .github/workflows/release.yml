@@ -1,7 +1,7 @@
 name: Release
-# Cut the release whose version is in pyproject.toml (CONTRIBUTING.md#releases). Without "publish" it only previews:
-# the job summary lists the pull requests and the CHANGELOG.md section they make. With "publish" it also commits
-# CHANGELOG.md, tags vX.Y.Z and creates the GitHub release.
+# Cut the release whose version is in pyproject.toml (CONTRIBUTING.md#releases). Run it first without a digest: the
+# preview job's summary lists the pull requests, the new CHANGELOG.md section and its digest. Run it again with that
+# digest to commit CHANGELOG.md, tag vX.Y.Z and create the GitHub release; it refuses if any entry changed meanwhile.
 on:
   workflow_dispatch:
     inputs:
@@ -9,32 +9,32 @@ on:
         description: Release branch
         default: main
         required: true
-      publish:
-        description: Commit, tag and publish (leave off to preview)
-        type: boolean
-        default: false
-permissions:
-  contents: write
-  pull-requests: read
+      digest:
+        description: Digest from the preview run (leave empty to preview)
+        default: ''
+        required: false
+permissions: {}
 concurrency:
   group: release
   cancel-in-progress: false
+env:
+  BRANCH: ${{ inputs.branch }}
+  DIGEST: ${{ inputs.digest }}
+  REPO: ${{ github.repository }}
 jobs:
-  release:
+  preview:
+    if: inputs.digest == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
     env:
-      BRANCH: ${{ inputs.branch }}
-      PUBLISH: ${{ inputs.publish }}
       GH_TOKEN: ${{ github.token }}
-      REPO: ${{ github.repository }}
     steps:
       - name: Refuse an unusual branch name
         run: |
-          if ! printf '%s' "$BRANCH" | grep -Eq '^[A-Za-z0-9._/-]+$'; then
-            echo "Branch name not allowed: $BRANCH" >&2
-            exit 1
-          fi
+          printf '%s' "$BRANCH" | grep -Eq '^[A-Za-z0-9._/-]+$' || { echo "Branch name not allowed: $BRANCH" >&2; exit 1; }
       - uses: actions/checkout@v4
         with:
           ref: refs/heads/${{ inputs.branch }}
@@ -44,13 +44,35 @@ jobs:
           python-version: '3.12'
       - name: Preview the release
         run: |
-          write=()
-          if [ "$PUBLISH" = true ]; then write=(--write); fi
-          python3 scripts/release_changelog.py --branch "$BRANCH" --repo "$REPO" "${write[@]}" \
+          python3 scripts/release_changelog.py --branch "$BRANCH" --repo "$REPO" --report "$RUNNER_TEMP/report.md"
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+  publish:
+    if: inputs.digest != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Refuse an unusual branch name or digest
+        run: |
+          printf '%s' "$BRANCH" | grep -Eq '^[A-Za-z0-9._/-]+$' || { echo "Branch name not allowed: $BRANCH" >&2; exit 1; }
+          printf '%s' "$DIGEST" | grep -Eq '^[0-9a-f]{16}$' || { echo "Digest not recognised: $DIGEST" >&2; exit 1; }
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/heads/${{ inputs.branch }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Write CHANGELOG.md
+        run: |
+          python3 scripts/release_changelog.py --branch "$BRANCH" --repo "$REPO" --write --expect-digest "$DIGEST" \
             --report "$RUNNER_TEMP/report.md" --notes-out "$RUNNER_TEMP/notes.md"
           cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
       - name: Commit, tag and push
-        if: inputs.publish
         run: |
           version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
           echo "VERSION=$version" >> "$GITHUB_ENV"
@@ -61,5 +83,4 @@ jobs:
           git tag -a "v$version" -m "Reader v$version"
           git push --atomic origin "HEAD:refs/heads/$BRANCH" "refs/tags/v$version"
       - name: Create the GitHub release
-        if: inputs.publish
         run: gh release create "v$VERSION" --repo "$REPO" --title "Reader v$VERSION" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag
