@@ -300,7 +300,7 @@ unless you choose `--scope library` for search and reading too. See
   [delivery](docs/delivery.md), [metadata](docs/metadata.md),
   [browse indexes](docs/browsing.md)
 - [All documentation](docs/index.md), [changelog](CHANGELOG.md),
-  [roadmap](ROADMAP.md)
+  [roadmap](ROADMAP.md), [contributing and releases](CONTRIBUTING.md)
 
 ## Development
 

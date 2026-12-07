@@ -35,6 +35,9 @@ const {chromium}=require(process.env.READER_PLAYWRIGHT||'playwright-core');
   // Grading is immediate in the browser; the first deliberately wrong choice shows the reference answer.
   await modal.getByRole('radio').nth(1).click();
   await modal.getByText('The saved answer is red.',{exact:true}).waitFor();
+  // A caller's explicit role wins over the tone: this feedback carries the error tone but is
+  // announced politely, so it does not interrupt the rest of the quiz.
+  assert.equal(await modal.locator('[data-quiz-feedback][data-tone=error]').getAttribute('role'),'status','an explicit role overrides the tone default');
   // Grading marks the saved answer green, crosses out the others, explains why and keeps a running score.
   assert.deepEqual(await modal.locator('[data-slot=questionnaire-choice]:visible').evaluateAll(choices=>choices.map(c=>c.dataset.quizResult)),['correct','chosen-wrong','wrong','wrong']);
   assert.equal(await modal.locator('[data-quiz-result=correct] .reader-quiz-mark').textContent(),'Correct answer');

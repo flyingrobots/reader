@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Tests: chat, notebook, reading-copy, catalog, maintenance and health calendar timestamps now follow `reader_mcp.clock`, so `READER_TEST_CLOCK` pins them (closes #162).
+- Browse: the 32 MiB metadata budget counts frontmatter bytes instead of the whole bounded read, so long documents no longer exhaust it near 2,000 works. Oversized or unterminated frontmatter is still charged and refused (#161).
 
 ## 0.2.0 - 2026-12-05
 
