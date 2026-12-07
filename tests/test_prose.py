@@ -118,12 +118,24 @@ def test_full_request_with_34x_output_succeeds_in_bounded_batches(tmp_path):
         calls.unlink(missing_ok=True)
 
 
-def test_batches_need_at_most_three_calls_for_a_full_request():
+def test_a_full_request_of_large_segments_makes_three_calls():
     sizes = [100 * 1024] * 4 + [112 * 1024]
     texts = ['a' * size for size in sizes]
     groups = list(Prose.batches(texts, range(len(texts))))
     assert len(groups) == 3
     assert [i for group in groups for i in group] == list(range(5)), 'order and membership are kept'
+    for group in groups:
+        assert len('\n\n'.join(texts[i] for i in group).encode()) <= prose_module.MAX_CALL_TEXT
+
+
+def test_tiny_segments_can_push_a_full_request_to_four_calls_but_never_past_five():
+    # Found in review: one-byte segments add separator bytes without using request bytes.
+    big, tiny = ['b' * (128 * 1024 - 300)], ['a'] * 201
+    texts = tiny + big + big + tiny + big + tiny + big
+    assert len(texts) <= prose_module.MAX_SEGMENTS
+    assert sum(len(text) for text in texts) <= prose_module.MAX_REQUEST_TEXT
+    groups = list(Prose.batches(texts, range(len(texts))))
+    assert len(groups) == 4
     for group in groups:
         assert len('\n\n'.join(texts[i] for i in group).encode()) <= prose_module.MAX_CALL_TEXT
 
