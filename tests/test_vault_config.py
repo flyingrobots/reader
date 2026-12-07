@@ -127,11 +127,11 @@ def test_record_default_keeps_other_settings_and_refuses_a_damaged_file(world):
 
 
 @pytest.mark.parametrize('environ, platform, expected', [
-    ({'READER_CONFIG_DIR': '/chosen', 'XDG_CONFIG_HOME': '/xdg', 'HOME': '/home/a'}, 'linux', '/chosen'),
-    ({'XDG_CONFIG_HOME': '/xdg', 'HOME': '/home/a'}, 'darwin', '/xdg/reader'),
-    ({'XDG_CONFIG_HOME': 'relative', 'HOME': '/home/a'}, 'linux', '/home/a/.config/reader'),
-    ({'HOME': '/home/a'}, 'linux', '/home/a/.config/reader'),
-    ({'HOME': '/Users/a'}, 'darwin', '/Users/a/Library/Application Support/Reader'),
+    ({'READER_CONFIG_DIR': '/chosen', 'XDG_CONFIG_HOME': '/xdg', 'HOME': '/srv/a'}, 'linux', '/chosen'),
+    ({'XDG_CONFIG_HOME': '/xdg', 'HOME': '/srv/a'}, 'darwin', '/xdg/reader'),
+    ({'XDG_CONFIG_HOME': 'relative', 'HOME': '/srv/a'}, 'linux', '/srv/a/.config/reader'),
+    ({'HOME': '/srv/a'}, 'linux', '/srv/a/.config/reader'),
+    ({'HOME': '/srv/a'}, 'darwin', '/srv/a/Library/Application Support/Reader'),
 ])
 def test_the_configuration_directory_follows_the_platform(environ, platform, expected):
     assert str(vault_config.config_dir(environ, platform)) == expected

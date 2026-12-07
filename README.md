@@ -184,6 +184,15 @@ uv run --locked reader --root ~/my-vault index
 uv run --locked reader --root ~/my-vault index --no-semantic   # keyword and fuzzy only, no download
 ```
 
+To stop typing `--root`, make the vault your default; `reader config vault`
+then shows which vault a command uses and why
+([details](docs/separate-vault.md#which-vault-a-command-uses)):
+
+```sh
+uv run --locked reader config vault ~/my-vault
+uv run --locked reader web
+```
+
 To install the MCP server and agent skills for Codex and record the vault for
 `scripts/start_web.py`, run `python3 scripts/install.py --vault ~/my-vault`. It
 requires `codex` on your PATH; other MCP clients can be pointed at the stdio
