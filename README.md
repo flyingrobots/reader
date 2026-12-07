@@ -145,6 +145,9 @@ cd reader
 uv sync --locked
 ```
 
+`uv run reader --root "$READER_ROOT" doctor` reports what is installed, what each missing part disables and
+how to repair it ([`reader doctor`](docs/doctor.md)). It changes nothing.
+
 ### Try the demo
 
 Try it on a ready-made example library first:

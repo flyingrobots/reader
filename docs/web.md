@@ -1888,7 +1888,8 @@ buttons are disabled.
 
 Reader works without each of its companion projects. **Companions**, on Reader
 Admin's Service & tools page below Service, shows what each adds, whether it is present and how
-to set it up:
+to set it up. [`reader doctor`](doctor.md) reports the same states from the command line, before
+the server starts:
 
 | Companion | Adds | Setup from Reader |
 | --- | --- | --- |
