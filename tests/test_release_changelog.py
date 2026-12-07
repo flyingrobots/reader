@@ -1,0 +1,238 @@
+"""scripts/release_changelog.py and scripts/changelog_guard.py on synthetic repositories with a fake `gh`."""
+import importlib.util
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+SCRIPTS = Path(__file__).parents[1] / 'scripts'
+spec = importlib.util.spec_from_file_location('release_changelog', SCRIPTS / 'release_changelog.py')
+release = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(release)
+
+FAKE_GH = f'''#!{sys.executable}
+import json, os, sys
+with open(os.environ['FAKE_GH_ARGS'], 'a') as out:
+    out.write(json.dumps(sys.argv[1:]) + '\\n')
+sys.stdout.write(open(os.environ['FAKE_GH_PRS']).read())
+'''
+OLD_CHANGELOG = '''# Changelog
+
+## Unreleased
+
+- A hand-written entry from before the release workflow.
+
+## 0.1.0 - 2026-01-01
+
+- First release.
+'''
+
+
+def git(cwd, *args):
+    return subprocess.run(['git', '-C', str(cwd), *args], check=True, capture_output=True, text=True).stdout.strip()
+
+
+def commit(cwd, name, text, message):
+    (Path(cwd) / name).write_text(text)
+    git(cwd, 'add', name)
+    git(cwd, 'commit', '-q', '-m', message)
+    return git(cwd, 'rev-parse', 'HEAD')
+
+
+def pyproject(version):
+    return f'[project]\nname = "fixture"\nversion = "{version}"\n'
+
+
+@pytest.fixture
+def repo(tmp_path, monkeypatch):
+    for key, value in {'GIT_AUTHOR_NAME': 'Fixture', 'GIT_AUTHOR_EMAIL': 'fixture@example.invalid',
+                       'GIT_COMMITTER_NAME': 'Fixture', 'GIT_COMMITTER_EMAIL': 'fixture@example.invalid'}.items():
+        monkeypatch.setenv(key, value)
+    repo = tmp_path / 'repo'
+    git(tmp_path, 'init', '-q', '-b', 'main', str(repo))
+    (repo / 'scripts').mkdir()
+    for name in ('release_changelog.py', 'changelog_guard.py'):
+        shutil.copy(SCRIPTS / name, repo / 'scripts' / name)
+    (repo / 'CHANGELOG.md').write_text(OLD_CHANGELOG)
+    git(repo, 'add', 'scripts', 'CHANGELOG.md')
+    return repo
+
+
+def pull(number, oid, merged_at, body):
+    return {'number': number, 'title': f'PR {number}', 'url': f'https://example.invalid/pull/{number}',
+            'mergedAt': merged_at, 'mergeCommit': {'oid': oid}, 'body': body}
+
+
+def run_release(repo, tmp_path, pulls, *args):
+    bin_dir = tmp_path / 'bin'
+    bin_dir.mkdir(exist_ok=True)
+    (bin_dir / 'gh').write_text(FAKE_GH)
+    (bin_dir / 'gh').chmod(0o755)
+    (tmp_path / 'prs.json').write_text(json.dumps(pulls))
+    env = {**os.environ, 'PATH': f'{bin_dir}{os.pathsep}{os.environ["PATH"]}',
+           'FAKE_GH_PRS': str(tmp_path / 'prs.json'), 'FAKE_GH_ARGS': str(tmp_path / 'gh-args.jsonl')}
+    return subprocess.run([sys.executable, str(repo / 'scripts/release_changelog.py'), '--branch', 'main',
+                           '--repo', 'acme/widget', '--date', '2026-02-01', *args],
+                          cwd=repo, env=env, capture_output=True, text=True)
+
+
+def test_section_is_the_text_under_the_changelog_heading():
+    body = 'Closes #1.\r\n\r\n## Changelog\r\n\r\n- Added a thing.\r\n\r\n### Detail\r\n\r\nMore.\r\n\r\n## Checks\r\n\r\nRan.'
+    assert release.changelog_section(body) == '- Added a thing.\n\n### Detail\n\nMore.'
+
+
+def test_section_heading_is_case_insensitive_and_runs_to_the_end():
+    assert release.changelog_section('## changelog ##\n- Fixed it.') == '- Fixed it.'
+
+
+def test_a_heading_inside_a_code_fence_does_not_end_the_section():
+    body = '## Changelog\n\n- Config:\n\n  ```\n  ## not a heading\n  ```\n\n# Next'
+    assert release.changelog_section(body) == '- Config:\n\n  ```\n  ## not a heading\n  ```'
+
+
+@pytest.mark.parametrize('body', [None, '', 'No section.', '## Changelog\n\n<!-- Describe the change. -->\n\n## Checks',
+                                  '### Changelog\n- Too deep.'])
+def test_missing_or_empty_sections_give_no_entry(body):
+    assert release.changelog_section(body) is None
+
+
+def test_release_collects_sections_newest_first_and_folds_unreleased(repo, tmp_path):
+    commit(repo, 'pyproject.toml', pyproject('0.1.0'), 'Cut 0.1.0')
+    before_tag = commit(repo, 'a.txt', 'a', 'Merge pull request #1')
+    git(repo, 'tag', '-a', 'v0.1.0', '-m', 'v0.1.0')
+    second = commit(repo, 'b.txt', 'b', 'Merge pull request #2')
+    third = commit(repo, 'c.txt', 'c', 'Merge pull request #3')
+    no_section = commit(repo, 'd.txt', 'd', 'Merge pull request #5')
+    git(repo, 'checkout', '-q', '-b', 'other')
+    elsewhere = commit(repo, 'e.txt', 'e', 'Merge pull request #4 into other')
+    git(repo, 'checkout', '-q', 'main')
+    commit(repo, 'pyproject.toml', pyproject('0.2.0'), 'Bump to 0.2.0')
+    pulls = [pull(1, before_tag, '2026-01-01T00:00:00Z', '## Changelog\n- Already released.'),
+             pull(2, second, '2026-01-10T00:00:00Z', 'Why.\r\n\r\n## Changelog\r\n\r\n<!-- hint -->\r\n- Second.\r\n'),
+             pull(3, third, '2026-01-20T00:00:00Z', '## Changelog\n\n- Third.\n\n## Checks\n\nRan.'),
+             pull(5, no_section, '2026-01-25T00:00:00Z', 'Internal refactor.'),
+             pull(4, elsewhere, '2026-01-30T00:00:00Z', '## Changelog\n- Not on main.'),
+             pull(6, None, '2026-01-30T00:00:00Z', '## Changelog\n- No merge commit.')]
+    pulls[-1]['mergeCommit'] = None
+
+    result = run_release(repo, tmp_path, pulls, '--write', '--notes-out', str(tmp_path / 'notes.md'))
+
+    assert result.returncode == 0, result.stderr
+    assert (repo / 'CHANGELOG.md').read_text() == release.HEADER + '''
+## 0.2.0 - 2026-02-01
+
+- Third.
+
+- Second.
+
+- A hand-written entry from before the release workflow.
+
+## 0.1.0 - 2026-01-01
+
+- First release.
+'''
+    assert (tmp_path / 'notes.md').read_text() == ('- Third.\n\n- Second.\n\n'
+                                                   '- A hand-written entry from before the release workflow.\n')
+    assert '3 pull requests since v0.1.0, 2 with a Changelog section' in result.stderr
+    gh_args = json.loads((tmp_path / 'gh-args.jsonl').read_text())
+    tag_day = git(repo, 'log', '-1', '--format=%cs', 'v0.1.0')
+    assert gh_args[gh_args.index('--base') + 1] == 'main'
+    assert gh_args[gh_args.index('--search') + 1].startswith('merged:>=')
+    assert gh_args[gh_args.index('--search') + 1] <= f'merged:>={tag_day}'
+
+
+def test_preview_prints_the_section_and_writes_nothing(repo, tmp_path):
+    first = commit(repo, 'pyproject.toml', pyproject('1.0.0'), 'First')
+
+    result = run_release(repo, tmp_path, [pull(1, first, '2026-01-01T00:00:00Z', '## Changelog\n- Hello.')])
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == '## 1.0.0 - 2026-02-01\n\n- Hello.\n\n- A hand-written entry from before the release workflow.\n'
+    assert (repo / 'CHANGELOG.md').read_text() == OLD_CHANGELOG
+
+
+def test_a_release_without_entries_says_so():
+    text, section = release.render('# Changelog\n\n## 0.1.0 - 2026-01-01\n\n- First.\n', '0.2.0', '2026-02-01', [])
+    assert section == f'## 0.2.0 - 2026-02-01\n\n{release.NO_ENTRIES}\n'
+    assert text.endswith(section + '\n## 0.1.0 - 2026-01-01\n\n- First.\n')
+
+
+def test_a_version_that_is_already_tagged_is_refused(repo, tmp_path):
+    commit(repo, 'pyproject.toml', pyproject('0.1.0'), 'Cut 0.1.0')
+    git(repo, 'tag', '-a', 'v0.1.0', '-m', 'v0.1.0')
+    commit(repo, 'a.txt', 'a', 'Later work')
+
+    result = run_release(repo, tmp_path, [], '--write')
+
+    assert result.returncode == 1
+    assert 'v0.1.0 is already tagged' in result.stderr
+    assert (repo / 'CHANGELOG.md').read_text() == OLD_CHANGELOG
+
+
+def test_a_plugin_manifest_with_another_version_is_refused(repo, tmp_path):
+    (repo / 'plugins/reader').mkdir(parents=True)
+    (repo / 'plugins/reader/manifest.json').write_text('{"id": "reader", "version": "0.9.0"}')
+    commit(repo, 'pyproject.toml', pyproject('1.0.0'), 'First')
+
+    result = run_release(repo, tmp_path, [], '--write')
+
+    assert result.returncode == 1
+    assert "plugins/reader/manifest.json version '0.9.0' differs" in result.stderr
+    assert (repo / 'CHANGELOG.md').read_text() == OLD_CHANGELOG
+
+
+def run_guard(repo, base, head):
+    return subprocess.run([sys.executable, str(repo / 'scripts/changelog_guard.py'), base, head],
+                          capture_output=True, text=True)
+
+
+def test_guard_fails_a_branch_that_changes_the_changelog(repo):
+    base = commit(repo, 'a.txt', 'a', 'Base')
+    git(repo, 'checkout', '-q', '-b', 'feature')
+    head = commit(repo, 'CHANGELOG.md', OLD_CHANGELOG + '\n- Sneaky.\n', 'Edit changelog')
+
+    result = run_guard(repo, base, head)
+
+    assert result.returncode == 1
+    assert '## Changelog' in result.stderr
+
+
+def test_guard_passes_other_changes_and_reverted_edits(repo):
+    base = commit(repo, 'a.txt', 'a', 'Base')
+    git(repo, 'checkout', '-q', '-b', 'feature')
+    commit(repo, 'CHANGELOG.md', OLD_CHANGELOG + '\n- Oops.\n', 'Edit changelog')
+    commit(repo, 'CHANGELOG.md', OLD_CHANGELOG, 'Revert changelog')
+    head = commit(repo, 'b.txt', 'b', 'Real work')
+
+    assert run_guard(repo, base, head).returncode == 0
+    assert run_guard(repo, '0' * 40, head).returncode == 0
+
+
+def test_guard_ignores_changelog_changes_already_on_the_base(repo):
+    commit(repo, 'a.txt', 'a', 'Base')
+    git(repo, 'checkout', '-q', '-b', 'feature')
+    head = commit(repo, 'b.txt', 'b', 'Feature work')
+    git(repo, 'checkout', '-q', 'main')
+    base = commit(repo, 'CHANGELOG.md', OLD_CHANGELOG + '\n## 0.0.1\n', 'Release commit on main')
+
+    assert run_guard(repo, base, head).returncode == 0
+
+
+def test_guard_reports_an_unknown_commit(repo):
+    head = commit(repo, 'a.txt', 'a', 'Base')
+
+    result = run_guard(repo, 'f' * 40, head)
+
+    assert result.returncode == 1
+    assert 'git diff' in result.stderr
+
+
+def test_the_pull_request_template_gives_no_entry_until_filled_in():
+    template = (Path(__file__).parents[1] / '.github/pull_request_template.md').read_text()
+    assert release.changelog_section(template) is None
+    filled = template.replace('## Changelog\n', '## Changelog\n\n- Search finds misspelled titles.\n', 1)
+    assert release.changelog_section(filled) == '- Search finds misspelled titles.'
