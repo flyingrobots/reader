@@ -211,7 +211,7 @@ says so and offers setup, and it can build Colorful Language and wide-md for you
 
 | To get | Install | Then |
 | --- | --- | --- |
-| Chat voices | Any of `claude`, `codex` or `agy`, signed in with your own account | Copy [`templates/voices.json`](templates/voices.json) into the vault and edit it ([voice registry](docs/web.md#voice-registry)) |
+| Chat voices | Any of `claude`, `codex` or `agy`, signed in with your own account | Copy [`templates/voices.read-only.json`](templates/voices.read-only.json) into the vault as `voices.json`: its voices can read the vault and cannot change it. [`templates/voices.json`](templates/voices.json) is the full-authority example ([voice registry](docs/web.md#voice-registry)) |
 | Inbox librarian | `codex`, signed in (`codex login`) | Press **You got mail** in Reader Admin, Inbox ([inbox runner](docs/inbox-runner.md)) |
 | Local model | Any OpenAI-compatible server: [LM Studio](https://lmstudio.ai/) (Reader can start it and load models through `lms`), [Ollama](https://ollama.com/), llama.cpp's `llama-server`, vLLM, LocalAI, Jan | Reader Admin, Local model, Provider: pick a preset or enter its `/v1` base URL ([details](docs/web.md#reader-admin-local-model-any-openai-compatible-server)) |
 | Read aloud | A local [AI-TTS](https://github.com/flyingrobots/AI-TTS) daemon | Space s ([details](docs/web.md#send-to-ai-tts)) |
@@ -234,8 +234,12 @@ is never shown or logged. Chat voices use the CLIs above, not the local model.
   CDN and no analytics.
 - **Bring your own subscription.** Reader has no AI account of its own, and stores
   no API key except an optional one for your local-model server, kept out of git. A voice turn runs the CLI you configured, with that CLI's account and
-  the authority you gave it in `voices.json`. The template lets voices read, write
-  and commit in the vault, so review it before you copy it.
+  the authority you gave it in `voices.json`. Start with
+  `templates/voices.read-only.json`, whose voices can read the vault and cannot
+  change it. `templates/voices.json` lets voices read, write and commit in the
+  vault, so review it before you copy it. The
+  [voice registry](docs/web.md#read-only-template) names the CLI versions that the
+  read-only arguments were checked with, and says how to add authority.
 - **What leaves your machine.** A voice turn sends the document's identity, the
   chat transcript and whatever the voice chooses to read to that CLI's provider
   (Anthropic, OpenAI or Google). The built-in embedding model runs locally, and so

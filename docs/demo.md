@@ -75,8 +75,8 @@ the Claude Code or Codex stream format. It never calls a model, needs no account
 reply `demo-voice 1.0 (scripted replies)` with the model `scripted demo voice (no AI)`. Wren has no
 CLI: use **Paste Wren's reply** in the chat composer.
 
-To talk to a real model, edit the demo's `voices.json` (or copy
-[`templates/voices.json`](../templates/voices.json)) and point a voice's `cli` and `argv` at an
+To talk to a real model, edit the demo's `voices.json` (or copy the read-only starter,
+[`templates/voices.read-only.json`](../templates/voices.read-only.json)) and point a voice's `cli` and `argv` at an
 installed, signed-in agent CLI such as `claude` or `codex`; see the
 [voice registry](web.md#voice-registry). A real voice runs with its normal authority in the demo
 vault.
