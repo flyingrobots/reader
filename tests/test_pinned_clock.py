@@ -2,8 +2,10 @@
 import hashlib
 import json
 import os
+from contextlib import contextmanager
 from pathlib import Path
 import subprocess
+import time
 from uuid import uuid4
 
 import pytest
@@ -90,3 +92,41 @@ def test_a_new_catalog_record_carries_the_pinned_day(tmp_path):
     (tmp_path / 'library/a.md').write_text('# A\n')
     _, _, meta = Catalog(tmp_path).new_record('library/a.md', {'title': 'A'}, b'# A\n', markdown=True, direct=False)
     assert str(meta['metadata_created']) == DAY
+
+
+@contextmanager
+def local_zone(name):
+    """Run with the process's local time zone set to name, then restore it."""
+    previous = os.environ.get('TZ')
+    os.environ['TZ'] = name
+    time.tzset()
+    try:
+        yield
+    finally:
+        if previous is None:
+            os.environ.pop('TZ', None)
+        else:
+            os.environ['TZ'] = previous
+        time.tzset()
+
+
+def test_a_catalog_record_keeps_the_local_calendar_day(tmp_path):
+    # 12:00Z on 2026-10-21 is already 2026-10-22 in Auckland (UTC+13); the record was dated locally before #162.
+    (tmp_path / 'library').mkdir()
+    (tmp_path / 'library/a.md').write_text('# A\n')
+    with local_zone('Pacific/Auckland'):
+        _, _, meta = Catalog(tmp_path).new_record('library/a.md', {'title': 'A'}, b'# A\n', markdown=True, direct=False)
+    assert str(meta['metadata_created']) == '2026-10-22'
+
+
+def test_a_maintenance_job_records_its_start_and_finish_at_the_pinned_instant(tmp_path):
+    (tmp_path / 'library').mkdir()
+    (tmp_path / 'inbox').mkdir()
+    (tmp_path / 'library/a.md').write_text('# A\n\nText.\n')
+    m = Maintenance(tmp_path)
+    m.start('check', quiet=True)
+    deadline = time.monotonic() + 60
+    while m.status()['running'] and time.monotonic() < deadline:
+        time.sleep(0.05)
+    job = m.status()['jobs'][0]
+    assert job['started_at'].startswith(DAY + 'T12:00:') and job['finished_at'].startswith(DAY + 'T12:00:')
