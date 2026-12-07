@@ -3024,7 +3024,11 @@ prompt](#reader-admin-companions) with Install. The page renders normally.
 2. There are 1–2,000 segments with unique ids (`[A-Za-z0-9_-]{1,40}`). Each is at
    most 128 KiB of UTF-8, and a request at most 512 KiB (the body limit for this
    route is 1 MiB). An edition gets at most 4 MiB of uncached text per server
-   process. Line breaks inside a segment are replaced by spaces, in place.
+   process. A request reserves its uncached text when it starts, so a second
+   request on the same edition sees that reservation; a call that fails
+   (Colorful busy, a timeout, an error or rejected output) gives its bytes back,
+   so the page's retry can still color them. Line breaks inside a segment are
+   replaced by spaces, in place.
 3. Segments not in the server cache are joined with blank lines and passed to
    `colorful ir -` on stdin, with explicit argv and no shell. At most two run at
    once. Each run has a 10-second timeout, a 16 MiB output cap and a 64 KiB stderr

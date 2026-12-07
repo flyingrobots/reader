@@ -101,6 +101,59 @@ def test_timeout_output_cap_and_request_limits(tmp_path, monkeypatch):
     engine.colorize(('library/b.md', '1' * 64), [{'id': 'p', 'text': 'a different library holds it'}])
 
 
+class Busy:
+    """Stands in for Prose.running while both Colorful slots are taken."""
+    def acquire(self, timeout=None):
+        return False
+
+
+def test_busy_colorful_retries_do_not_spend_the_edition_budget(tmp_path, monkeypatch):
+    text = 'the library holds a quiet room'
+    monkeypatch.setattr(prose_module, 'MAX_DOCUMENT_TEXT', len(text) + 10)
+    engine = Prose(fake(tmp_path))
+    free, engine.running = engine.running, Busy()
+    for _ in range(2):
+        with pytest.raises(BlockingIOError, match='busy'):
+            engine.colorize(DOC, [{'id': 'p', 'text': text}])
+    engine.running = free
+    assert engine.colorize(DOC, [{'id': 'p', 'text': text}])['segments']['p'], 'the retry colors within budget'
+    with pytest.raises(ValueError, match='4 MiB of text per document'):
+        engine.colorize(DOC, [{'id': 'p', 'text': 'a different library holds it'}])
+
+
+def test_failed_colorful_calls_do_not_spend_the_edition_budget(tmp_path, monkeypatch):
+    text = 'the library holds a quiet room'
+    monkeypatch.setattr(prose_module, 'MAX_DOCUMENT_TEXT', len(text) + 10)
+    engine = Prose(fake(tmp_path, 'fail'))
+    for _ in range(2):
+        with pytest.raises(ValueError, match='synthetic failure'):
+            engine.colorize(DOC, [{'id': 'p', 'text': text}])
+    engine.binary = fake(tmp_path)
+    assert engine.colorize(DOC, [{'id': 'p', 'text': text}])['segments']['p'], 'the retry colors within budget'
+
+
+def test_a_failed_batch_is_refunded_while_an_earlier_successful_batch_stays_charged(tmp_path, monkeypatch):
+    class SecondCallFails(Prose):
+        calls = 0
+
+        def run(self, binary, texts):
+            self.calls += 1
+            if self.calls == 2:
+                raise ValueError('Colorful failed: synthetic second call')
+            return super().run(binary, texts)
+
+    segments = [{'id': f's{i}', 'text': (f'the library {i} ' * 8_000)[:100 * 1024]} for i in range(3)]
+    monkeypatch.setattr(prose_module, 'MAX_DOCUMENT_TEXT', 300 * 1024)
+    engine = SecondCallFails(fake(tmp_path))
+    assert [len(group) for group in engine.batches([s['text'] for s in segments], range(3))] == [2, 1]
+    with pytest.raises(ValueError, match='synthetic second call'):
+        engine.colorize(DOC, segments)
+    result = engine.colorize(DOC, segments)
+    assert engine.calls == 3 and all(result['segments'].values()), 'the retry runs only the failed batch, within budget'
+    with pytest.raises(ValueError, match='4 MiB of text per document'):
+        engine.colorize(DOC, [{'id': 'p', 'text': 'the library'}])
+
+
 def test_full_request_with_34x_output_succeeds_in_bounded_batches(tmp_path):
     binary = fake(tmp_path, 'wide')
     calls = FAKE.with_name(FAKE.name + '.calls')
