@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 735" role="img" aria-labelledby="title desc">
+<title id="title">Resume The River Atlas mobile mockup</title>
+<desc id="desc">Illustrative Reader interface showing what changed near your place and your saved place.</desc>
+<rect x="0" y="0" width="390" height="735" rx="14" fill="#f5f3ed" stroke="none"/>
+<rect x="0" y="0" width="390" height="50" rx="0" fill="#173b32" stroke="none"/>
+<text x="20" y="32" fill="#fff" font-family="Georgia" font-size="19" font-weight="700">Reader</text>
+<text x="95" y="31" fill="#d9ece2" font-family="sans-serif" font-size="12" font-weight="400">Library / The River Atlas</text>
+<text x="20" y="89" fill="#356251" font-family="sans-serif" font-size="11" font-weight="700">NEWER EDITION AVAILABLE</text>
+<text x="20" y="131" fill="#162e27" font-family="Georgia" font-size="29" font-weight="700">Resume The River Atlas</text>
+<text x="20" y="158" fill="#243a35" font-family="sans-serif" font-size="14" font-weight="400">Your place: edition 1 · River bends</text>
+<text x="20" y="181" fill="#243a35" font-family="sans-serif" font-size="13" font-weight="400">Edition 2 has a verified match near your place.</text>
+<rect x="20" y="211" width="350" height="42" rx="10" fill="#1d5a46" stroke="none"/>
+<text x="34" y="237" fill="#fff" font-family="sans-serif" font-size="14" font-weight="700">Continue saved edition</text>
+<rect x="20" y="261" width="350" height="42" rx="10" fill="#fff" stroke="#a9bdb5"/>
+<text x="34" y="287" fill="#234b3c" font-family="sans-serif" font-size="14" font-weight="700">Read newer edition</text>
+<text x="20" y="324" fill="#426354" font-family="sans-serif" font-size="12" font-weight="400">Verified match · River bends</text>
+<text x="20" y="353" fill="#162e27" font-family="sans-serif" font-size="18" font-weight="700">What changed near your place</text>
+<rect x="20" y="366" width="350" height="59" rx="10" fill="#fff" stroke="#d6dfd9"/>
+<text x="32" y="388" fill="#183b2e" font-family="sans-serif" font-size="14" font-weight="700">Edition 1</text>
+<text x="32" y="409" fill="#243a35" font-family="sans-serif" font-size="11" font-weight="400">The bend widened after the spring flood.</text>
+<rect x="20" y="431" width="350" height="59" rx="10" fill="#fff" stroke="#d6dfd9"/>
+<text x="32" y="453" fill="#183b2e" font-family="sans-serif" font-size="14" font-weight="700">Edition 2</text>
+<text x="32" y="474" fill="#243a35" font-family="sans-serif" font-size="11" font-weight="400">The bend widened after the May flood.</text>
+<rect x="20" y="508" width="350" height="128" rx="10" fill="#e5eee8" stroke="#c7d9ce"/>
+<text x="33" y="533" fill="#163f31" font-family="sans-serif" font-size="15" font-weight="700">Your saved place</text>
+<text x="33" y="557" fill="#274e40" font-family="sans-serif" font-size="12" font-weight="700">Saved edition</text>
+<text x="152" y="557" fill="#243a35" font-family="sans-serif" font-size="11" font-weight="400">Edition 1</text>
+<text x="33" y="581" fill="#274e40" font-family="sans-serif" font-size="12" font-weight="700">Section</text>
+<text x="152" y="581" fill="#243a35" font-family="sans-serif" font-size="11" font-weight="400">River bends</text>
+<text x="33" y="605" fill="#274e40" font-family="sans-serif" font-size="12" font-weight="700">Newer edition</text>
+<text x="152" y="605" fill="#243a35" font-family="sans-serif" font-size="11" font-weight="400">Edition 2 · same section</text>
+</svg>
