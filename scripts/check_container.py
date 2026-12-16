@@ -86,6 +86,7 @@ def main():
             raise RuntimeError('Owned worker still exists; inspect it before reusing its name: ' + name)
         # Only selected software paths. No host mount and no vault files enter the worker.
         stream = io.BytesIO()
+        omitted_doc_images = []
         with tarfile.open(fileobj=stream, mode='w') as archive:
             tops = ['src','tests','templates','scripts','skills','schemas','plugins','server','web','docs','planning/devcontainers','activity','README.md','CHANGELOG.md','AGENTS.md','.github/pull_request_template.md','package.json','package-lock.json','pyproject.toml','uv.lock','LICENSE','.reader/tooling/bin/wide-md','.reader/tooling/installed.json']
             if kind == 'web':
@@ -98,7 +99,11 @@ def main():
                     # Published screenshots and review case files are not executable test
                     # input. Keep the existing archive cap for source, fixtures and the
                     # Linux formatter.
-                    if rel.parts[:2] in (('docs', 'images'), ('docs', 'cases')):
+                    if rel.parts[:2] == ('docs', 'images'):
+                        if kind == 'python' and path.is_file() and not path.is_symlink():
+                            omitted_doc_images.append(rel.as_posix())
+                        continue
+                    if rel.parts[:2] == ('docs', 'cases'):
                         continue
                     if path.is_file() and not path.is_symlink() and not any(p in ('node_modules','dist','__pycache__') for p in rel.parts):
                         if rel.parts[:2] == ('.reader', 'tooling') and kind != 'python':
@@ -117,6 +122,11 @@ def main():
                             archive.addfile(member, io.BytesIO(packed))
                         else:
                             archive.add(path, arcname=str(rel), recursive=False)
+            if omitted_doc_images:
+                payload = json.dumps(omitted_doc_images).encode()
+                manifest = tarfile.TarInfo('.reader/review/omitted-doc-images.json')
+                manifest.size = len(payload)
+                archive.addfile(manifest, io.BytesIO(payload))
         if stream.tell() > 24 * 1024**2:
             raise RuntimeError('Unexpectedly large software input')
         contract = dict(worker=name,image=image,host_free=shutil.disk_usage(ROOT).free,
