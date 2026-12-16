@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 735" role="img" aria-labelledby="title desc">
+<title id="title">The River Atlas mobile mockup</title>
+<desc id="desc">Illustrative Reader interface showing editions and provenance.</desc>
+<rect x="0" y="0" width="390" height="735" rx="14" fill="#f5f3ed" stroke="none"/>
+<rect x="0" y="0" width="390" height="50" rx="0" fill="#173b32" stroke="none"/>
+<text x="20" y="32" fill="#fff" font-family="Georgia" font-size="19" font-weight="700">Reader</text>
+<text x="95" y="31" fill="#d9ece2" font-family="sans-serif" font-size="12" font-weight="400">Library / Field notes</text>
+<text x="20" y="89" fill="#356251" font-family="sans-serif" font-size="11" font-weight="700">FIELD NOTES</text>
+<text x="20" y="131" fill="#162e27" font-family="Georgia" font-size="29" font-weight="700">The River Atlas</text>
+<text x="20" y="158" fill="#243a35" font-family="sans-serif" font-size="14" font-weight="400">Mira Chen · Written May 18, 2026</text>
+<text x="20" y="181" fill="#243a35" font-family="sans-serif" font-size="13" font-weight="400">A field guide to reading a changing river.</text>
+<rect x="20" y="211" width="350" height="42" rx="10" fill="#1d5a46" stroke="none"/>
+<text x="34" y="237" fill="#fff" font-family="sans-serif" font-size="14" font-weight="700">Continue reading</text>
+<rect x="20" y="261" width="350" height="42" rx="10" fill="#fff" stroke="#a9bdb5"/>
+<text x="34" y="287" fill="#234b3c" font-family="sans-serif" font-size="14" font-weight="700">Open original</text>
+<text x="20" y="324" fill="#426354" font-family="sans-serif" font-size="12" font-weight="400">Edition 2 · page 8 of 21</text>
+<text x="20" y="353" fill="#162e27" font-family="sans-serif" font-size="18" font-weight="700">Editions</text>
+<rect x="20" y="366" width="350" height="59" rx="10" fill="#fff" stroke="#d6dfd9"/>
+<text x="32" y="388" fill="#183b2e" font-family="sans-serif" font-size="14" font-weight="700">Edition 2</text>
+<text x="32" y="409" fill="#243a35" font-family="sans-serif" font-size="11" font-weight="400">Current · saved place on page 8</text>
+<rect x="307" y="378" width="51" height="28" rx="10" fill="#edf4ef" stroke="none"/>
+<text x="314" y="396" fill="#22513e" font-family="sans-serif" font-size="11" font-weight="700">Open</text>
+<rect x="20" y="431" width="350" height="59" rx="10" fill="#fff" stroke="#d6dfd9"/>
+<text x="32" y="453" fill="#183b2e" font-family="sans-serif" font-size="14" font-weight="700">Edition 1</text>
+<text x="32" y="474" fill="#243a35" font-family="sans-serif" font-size="11" font-weight="400">Original release · May 18, 2026</text>
+<rect x="307" y="443" width="51" height="28" rx="10" fill="#edf4ef" stroke="none"/>
+<text x="314" y="461" fill="#22513e" font-family="sans-serif" font-size="11" font-weight="700">Open</text>
+<rect x="20" y="496" width="350" height="59" rx="10" fill="#fff" stroke="#d6dfd9"/>
+<text x="32" y="518" fill="#183b2e" font-family="sans-serif" font-size="14" font-weight="700">Reading copy</text>
+<text x="32" y="539" fill="#243a35" font-family="sans-serif" font-size="11" font-weight="400">Formatting-only edition 2 copy</text>
+<rect x="307" y="508" width="51" height="28" rx="10" fill="#edf4ef" stroke="none"/>
+<text x="314" y="526" fill="#22513e" font-family="sans-serif" font-size="11" font-weight="700">Open</text>
+<rect x="20" y="573" width="350" height="128" rx="10" fill="#e5eee8" stroke="#c7d9ce"/>
+<text x="33" y="598" fill="#163f31" font-family="sans-serif" font-size="15" font-weight="700">Provenance</text>
+<text x="33" y="622" fill="#274e40" font-family="sans-serif" font-size="12" font-weight="700">Added to library</text>
+<text x="152" y="622" fill="#243a35" font-family="sans-serif" font-size="11" font-weight="400">May 22, 2026</text>
+<text x="33" y="646" fill="#274e40" font-family="sans-serif" font-size="12" font-weight="700">Source</text>
+<text x="152" y="646" fill="#243a35" font-family="sans-serif" font-size="11" font-weight="400">Original manuscript</text>
+<text x="33" y="670" fill="#274e40" font-family="sans-serif" font-size="12" font-weight="700">Discussion</text>
+<text x="152" y="670" fill="#243a35" font-family="sans-serif" font-size="11" font-weight="400">2 threads</text>
+</svg>

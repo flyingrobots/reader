@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 735" role="img" aria-labelledby="title desc">
+<title id="title">Attention mobile mockup</title>
+<desc id="desc">Illustrative Reader interface showing items needing attention and activity.</desc>
+<rect x="0" y="0" width="390" height="735" rx="14" fill="#f5f3ed" stroke="none"/>
+<rect x="0" y="0" width="390" height="50" rx="0" fill="#173b32" stroke="none"/>
+<text x="20" y="32" fill="#fff" font-family="Georgia" font-size="19" font-weight="700">Reader</text>
+<text x="95" y="31" fill="#d9ece2" font-family="sans-serif" font-size="12" font-weight="400">Library / Attention</text>
+<text x="20" y="89" fill="#356251" font-family="sans-serif" font-size="11" font-weight="700">YOUR LIBRARY</text>
+<text x="20" y="131" fill="#162e27" font-family="Georgia" font-size="29" font-weight="700">Attention</text>
+<text x="20" y="158" fill="#243a35" font-family="sans-serif" font-size="14" font-weight="400">3 items need attention</text>
+<text x="20" y="181" fill="#243a35" font-family="sans-serif" font-size="13" font-weight="400">Open an item to see what happened and act.</text>
+<text x="20" y="211" fill="#162e27" font-family="sans-serif" font-size="18" font-weight="700">Needs attention</text>
+<rect x="20" y="224" width="350" height="59" rx="10" fill="#fff" stroke="#d6dfd9"/>
+<text x="32" y="246" fill="#183b2e" font-family="sans-serif" font-size="14" font-weight="700">Search refresh stopped</text>
+<text x="32" y="267" fill="#243a35" font-family="sans-serif" font-size="11" font-weight="400">The River Atlas is filed. Search is stale.</text>
+<rect x="307" y="236" width="51" height="28" rx="10" fill="#edf4ef" stroke="none"/>
+<text x="314" y="254" fill="#22513e" font-family="sans-serif" font-size="11" font-weight="700">Details</text>
+<rect x="20" y="289" width="350" height="59" rx="10" fill="#fff" stroke="#d6dfd9"/>
+<text x="32" y="311" fill="#183b2e" font-family="sans-serif" font-size="14" font-weight="700">Arrival needs review</text>
+<text x="32" y="332" fill="#243a35" font-family="sans-serif" font-size="11" font-weight="400">Two supplied dates disagree.</text>
+<rect x="307" y="301" width="51" height="28" rx="10" fill="#edf4ef" stroke="none"/>
+<text x="314" y="319" fill="#22513e" font-family="sans-serif" font-size="11" font-weight="700">Review</text>
+<rect x="20" y="354" width="350" height="59" rx="10" fill="#fff" stroke="#d6dfd9"/>
+<text x="32" y="376" fill="#183b2e" font-family="sans-serif" font-size="14" font-weight="700">Reply on The River Atlas</text>
+<text x="32" y="397" fill="#243a35" font-family="sans-serif" font-size="11" font-weight="400">Mira replied to your highlight on river bends.</text>
+<rect x="307" y="366" width="51" height="28" rx="10" fill="#edf4ef" stroke="none"/>
+<text x="314" y="384" fill="#22513e" font-family="sans-serif" font-size="11" font-weight="700">Open</text>
+<rect x="20" y="431" width="350" height="128" rx="10" fill="#e5eee8" stroke="#c7d9ce"/>
+<text x="33" y="456" fill="#163f31" font-family="sans-serif" font-size="15" font-weight="700">Activity</text>
+<text x="33" y="480" fill="#274e40" font-family="sans-serif" font-size="12" font-weight="700">Filed</text>
+<text x="152" y="480" fill="#243a35" font-family="sans-serif" font-size="11" font-weight="400">2 works added to the library</text>
+<text x="33" y="504" fill="#274e40" font-family="sans-serif" font-size="12" font-weight="700">Search</text>
+<text x="152" y="504" fill="#243a35" font-family="sans-serif" font-size="11" font-weight="400">Last verified May 22, 2026</text>
+<text x="33" y="528" fill="#274e40" font-family="sans-serif" font-size="12" font-weight="700">Discussion</text>
+<text x="152" y="528" fill="#243a35" font-family="sans-serif" font-size="11" font-weight="400">Replies stay unread until opened</text>
+</svg>
