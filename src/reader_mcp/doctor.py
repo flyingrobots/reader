@@ -9,6 +9,7 @@ from dataclasses import asdict, dataclass, field
 import json
 import os
 from pathlib import Path
+import selectors
 import shutil
 import signal
 import subprocess
@@ -63,16 +64,38 @@ def ask(host: Host, argv: Sequence[str], cwd: Path | None = None) -> str:
                                    text=True, env=dict(host.environ), cwd=cwd, start_new_session=True)
     except OSError as error:
         raise ProbeFailed(f'it could not be started ({error.strerror or error})') from error
-    with process:
+    def stop_if_expired():
+        if host.monotonic() >= deadline:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            raise ProbeFailed(f'it did not answer within {PROBE_SECONDS} seconds and was stopped')
+
+    captured = bytearray()
+    with process, selectors.DefaultSelector() as readable:
+        readable.register(process.stdout, selectors.EVENT_READ)
+        while True:
+            if not readable.select(timeout=0.05):
+                stop_if_expired()
+                continue
+            chunk = os.read(process.stdout.fileno(), 2001 - len(captured))
+            if not chunk:
+                break
+            captured.extend(chunk)
+            if len(captured) > 2000:
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                raise ProbeFailed('it printed more than 2000 bytes and was stopped')
         while True:
             try:
                 process.wait(timeout=0.05)
                 break
             except subprocess.TimeoutExpired:
-                if host.monotonic() >= deadline:
-                    os.killpg(process.pid, signal.SIGKILL)
-                    raise ProbeFailed(f'it did not answer within {PROBE_SECONDS} seconds and was stopped') from None
-        output = (process.stdout.read(2000) if process.stdout else '').strip()
+                stop_if_expired()
+    output = captured.decode(errors='replace').strip()
     if process.returncode != 0 or not output:
         raise ProbeFailed(f'it exited with status {process.returncode} and printed {"nothing" if not output else "an error"}')
     return output.splitlines()[0]

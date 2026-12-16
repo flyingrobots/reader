@@ -174,6 +174,23 @@ def test_program_that_outlasts_its_deadline_is_stopped_and_reported(tmp_path):
     assert states(doctor.report(make_vault(tmp_path), here))['git'] == 'problem'
 
 
+
+def test_probe_deadline_covers_stdout_inherited_by_a_child(tmp_path, monkeypatch):
+    tools = TOOLS | {'git': '/bin/sleep 1 &\necho "git version 2.50.0"'}
+    popen = doctor.subprocess.Popen
+
+    def start_with_exited_parent(*args, **kwargs):
+        process = popen(*args, **kwargs)
+        assert process.wait(timeout=2) == 0
+        return process
+
+    monkeypatch.setattr(doctor.subprocess, 'Popen', start_with_exited_parent)
+    ticks = iter(range(0, 10_000, 10))
+    here = host(tmp_path, tools, monotonic=lambda: next(ticks))
+    with pytest.raises(doctor.ProbeFailed, match='did not answer'):
+        doctor.ask(here, [str(tmp_path / 'bin/git'), '--version'])
+
+
 def test_companion_states_come_from_the_probes_reader_admin_uses(tmp_path):
     root, here = with_every_part(tmp_path)
     (root / '.reader/tooling/installed.json').write_text('{}')  # wide-md no longer matches its pin
