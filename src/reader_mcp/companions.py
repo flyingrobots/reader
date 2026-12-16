@@ -131,6 +131,13 @@ def save_setting(root, key, value):
 
 # git-locks -------------------------------------------------------------------
 
+def colorful_paths(root):
+    """[(origin, path)] for Colorful: the path set in Behind the scenes, then the copy Reader built.
+    Both are tried before PATH and the usual folders."""
+    built = Path(root) / TOOLING / 'bin/colorful'
+    return [(origin, path) for origin, path in (('settings', load_settings(root).get('colorful')), ('reader-tooling', str(built))) if path]
+
+
 def git_locks_candidates(environ=None, root=None):
     """READER_GIT_LOCKS (a path, or `none`), the path set in Settings, PATH, then the usual
     install folders. READER_GIT_LOCKS_CANDIDATES (os.pathsep-separated folders, may be empty)

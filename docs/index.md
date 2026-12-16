@@ -19,6 +19,7 @@ This corpus describes how Reader works: its architecture, contracts, capabilitie
 - [ADR 0005: Vault resolution order](decisions/0005-vault-resolution-order.md) — `--root`, `READER_ROOT`, a user-level default, then the checkout binding.
 - [Obsidian Reader sidebar](obsidian-plugin.md) — relationships, dates, filtering, library search, read-aloud, installation, and recovery.
 - [Demo vault](demo.md) — `reader demo`: a disposable example vault with public-domain texts, scripted voices and every feature seeded.
+- [`reader doctor`](doctor.md) — what is installed, what each missing part disables and how to repair it; check identifiers and the JSON schema.
 - [Library website](web.md) — the reference for the web reader: local dashboard, Vim navigation, two-page reading, automatic bookmarks and shared margins.
 - [Managed container runtime primitives](container-runtime.md) — storage ownership, supervision, accounting and current integration boundary.
 - [GitHub devcontainer discovery](devcontainer-discovery.md) — pinned read-only configuration discovery, error boundaries and current runner limitations.

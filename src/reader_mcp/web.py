@@ -25,7 +25,7 @@ from .art import ArtMissing, ArtOwned, Studio
 from .browse import Browse
 from .bookmarks import Bookmarks
 from .display import shown
-from .companions import Companions, load_settings as companion_settings
+from .companions import Companions, colorful_paths
 from .coding_api import CodingJobs
 from .coding_jobs import JobConflict, JobsOwned
 from . import llm_inventory
@@ -227,9 +227,7 @@ class WebLibrary:
         self.companions = Companions(self.root, prose=self.prose, speech=self.speech, maintenance=self.maintenance,
                                      local_model=self.local_model, **(companions or {}))
         self.maintenance.runners.update(self.companions.runners())
-        # Colorful set in Behind the scenes, then the copy Reader built, before PATH and the usual folders.
-        tooled = self.root / '.reader/tooling/bin/colorful'
-        self.prose.configured = lambda: [(o, p) for o, p in (('settings', companion_settings(self.root).get('colorful')), ('reader-tooling', str(tooled))) if p]
+        self.prose.configured = lambda: colorful_paths(self.root)
         self.art = Studio(self.root, self, **(art_options or {}))
         # Coding jobs (RW-44): article prompts run in registered repositories; see coding_jobs.py.
         self.jobs = CodingJobs(self.root, self.article_source, **(coding_options or {}))

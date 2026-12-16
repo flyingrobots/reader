@@ -90,11 +90,16 @@ def main(argv=None):
     container_arguments(container)
     image = commands.add_parser('container-image', help='Prepare Reader’s fixed managed image from cached pinned bases')
     image.add_argument('--lock-store', required=True, help='Existing absolute workstation git-locks store')
+    doctor = commands.add_parser('doctor', help='Report what is installed and what each gap disables; changes nothing')
+    doctor.add_argument('--json', action='store_true', help='Print the report as JSON (docs/doctor.md)')
     config = commands.add_parser("config", help="Read or change this user's Reader settings")
     config_vault = config.add_subparsers(dest="config_action", required=True).add_parser(
         "vault", help="Print the vault commands use and the rule that selected it; with PATH, make it the default")
     config_vault.add_argument("path", nargs="?", help="Vault to use when --root and READER_ROOT are absent")
     args = parser.parse_args(argv)
+    if args.command == 'doctor':  # Runs without a vault, so a missing vault is a reported check, not a usage error.
+        from .doctor import main as run_doctor
+        sys.exit(run_doctor(args.root, args.json))
     if args.command == "metadata-schema":
         from .metadata import schema
         print(json.dumps(schema(args.profile), indent=2))
