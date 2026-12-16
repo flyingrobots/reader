@@ -140,12 +140,15 @@ def vault(root: Path | None) -> Check:
     if root is None:
         return Check('vault', 'Vault', 'problem', 'No vault was given: looked at --root and READER_ROOT.', enables, repair)
     library = root / 'library'
-    if not root.is_dir():
-        detail = f'{root} is not a folder.'
-    elif library.is_symlink() or not library.is_dir():
-        detail = f'{root} has no real library/ folder.'
-    else:
-        return Check('vault', 'Vault', 'ok', f'{root} has a library/ folder.', enables, repair)
+    try:
+        if not root.is_dir():
+            detail = f'{root} is not a folder.'
+        elif library.is_symlink() or not library.is_dir():
+            detail = f'{root} has no real library/ folder.'
+        else:
+            return Check('vault', 'Vault', 'ok', f'{root} has a library/ folder.', enables, repair)
+    except OSError as error:
+        detail = f'Could not inspect {root}: {error.strerror or error}.'
     return Check('vault', 'Vault', 'problem', detail, enables, repair)
 
 
@@ -203,10 +206,11 @@ def report(root: str | Path | None, host: Host | None = None, speech: Speech | N
               program(host, 'uv', 'uv', 'Installing and updating Reader and its Python packages.', 'Install uv: https://docs.astral.sh/uv/'),
               git]
     git_path = shutil.which('git', path=host.environ.get('PATH') or os.defpath)
-    if git.state == 'ok' and git_path:
-        checks.append(git_identity(host, git_path, root if root and root.is_dir() else None))
-    checks.append(vault(root))
-    if root is not None and root.is_dir():
+    vault_check = vault(root)
+    if git.state == 'ok' and git_path and (root is None or vault_check.state == 'ok'):
+        checks.append(git_identity(host, os.path.abspath(git_path), root))
+    checks.append(vault_check)
+    if root is not None and vault_check.state == 'ok':
         checks += vault_checks(host, root) + optional_checks(root, host, speech)
     totals = summary(checks)
     return {'version': SCHEMA_VERSION, 'ready': totals['problem'] == 0, 'summary': totals, 'checks': [asdict(check) for check in checks]}

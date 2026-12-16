@@ -175,6 +175,30 @@ def test_program_that_outlasts_its_deadline_is_stopped_and_reported(tmp_path):
 
 
 
+
+def test_relative_git_on_path_is_used_from_the_vault(tmp_path, monkeypatch):
+    here = host(tmp_path)
+    here.environ['PATH'] = 'bin'
+    monkeypatch.chdir(tmp_path)
+    assert states(doctor.report(make_vault(tmp_path), here))['git-identity'] == 'ok'
+
+
+def test_vault_lookup_permission_error_is_reported(tmp_path, monkeypatch):
+    root = make_vault(tmp_path)
+    is_symlink = Path.is_symlink
+
+    def check(path):
+        if path == root / 'library':
+            raise PermissionError('search permission is missing')
+        return is_symlink(path)
+
+    monkeypatch.setattr(Path, 'is_symlink', check)
+    report = doctor.report(root, host(tmp_path))
+    assert states(report)['vault'] == 'problem'
+    assert 'vault-permissions' not in states(report) and 'git-identity' not in states(report)
+    assert not report['ready']
+
+
 def test_probe_deadline_covers_stdout_inherited_by_a_child(tmp_path, monkeypatch):
     tools = TOOLS | {'git': '/bin/sleep 1 &\necho "git version 2.50.0"'}
     popen = doctor.subprocess.Popen
