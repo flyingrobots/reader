@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from types import SimpleNamespace
 import socket
 import sys
 
@@ -53,7 +54,7 @@ def host(tmp_path, tools=TOOLS, **overrides):
     (tmp_path / 'home').mkdir(parents=True, exist_ok=True)
     environ = {'PATH': str(stand_ins(tmp_path / 'bin', tools)), 'HOME': str(tmp_path / 'home'),
                'READER_CLI_CANDIDATES': '', 'READER_GIT_LOCKS_CANDIDATES': ''}
-    return doctor.Host(**({'environ': environ} | overrides))
+    return doctor.Host(**({'environ': environ, 'disk_free': lambda _: 100 * 1024 ** 3} | overrides))
 
 
 def with_every_part(tmp_path):
@@ -88,6 +89,7 @@ def run_cli(monkeypatch, capsys, here, *argv):
     for name, value in here.environ.items():
         monkeypatch.setenv(name, value)
     monkeypatch.setenv('AI_TTS_SOCKET', str(Path(here.environ['HOME']) / 'no-ai-tts.sock'))
+    monkeypatch.setattr(doctor.shutil, 'disk_usage', lambda path: SimpleNamespace(free=here.disk_free(path)))
     monkeypatch.setattr(sys, 'argv', ['reader', *argv])
     with pytest.raises(SystemExit) as stop:
         cli.main()
@@ -168,7 +170,7 @@ def test_programs_are_found_on_a_path_with_a_space(tmp_path):
 def test_program_that_outlasts_its_deadline_is_stopped_and_reported(tmp_path):
     # Without the deadline this stand-in would answer after 30 s and the check would read ok.
     ticks = iter(range(0, 10_000, 10))
-    here = host(tmp_path, TOOLS | {'git': 'sleep 30\necho "git version 2.50.0"'}, monotonic=lambda: next(ticks))
+    here = host(tmp_path, TOOLS | {'git': '/bin/sleep 30\necho "git version 2.50.0"'}, monotonic=lambda: next(ticks))
     assert states(doctor.report(make_vault(tmp_path), here))['git'] == 'problem'
 
 
