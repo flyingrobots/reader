@@ -2,6 +2,26 @@
 
 The release workflow writes this file from the `## Changelog` section of each merged pull request. Don't edit it by hand: [CONTRIBUTING.md](CONTRIBUTING.md#changelog) explains how to add an entry.
 
+## 0.4.0 - 2026-12-16
+
+- `reader doctor` reports what is installed, what each missing part disables and how to repair it, without starting the server or changing anything. An installation with no agent CLI and no companion reads as ready to use. `reader doctor --json` prints the same report as JSON. See [docs/doctor.md](docs/doctor.md).
+
+- A new [Reader guide](docs/guide/index.md) teaches Reader one task at a time in the demo library, with screenshots: first steps, the keyboard, layouts, margins, versions, search, the queue, voices, writing, the inbox, themes and phones.
+
+- `reader config vault PATH` records a default vault, so `reader` commands no longer need `--root`. Commands use `--root`, then `READER_ROOT`, then that default, then the vault a code checkout was installed for. `reader config vault` prints the vault in use and the rule that selected it.
+
+- New `templates/voices.read-only.json`: a starter voice registry in which Claude (Claude Code) and Codex can read the vault and cannot change it. Start with it; `templates/voices.json` remains the full-authority example. The voice registry documentation lists the read-only arguments, the CLI versions they were checked with (Claude Code 2.1.326, codex-cli 0.174.0), and how to add authority. agy has no read-only voice, because its help names no read-only argument.
+
+- Document the proposed inbox intake and librarian workflow in RFC 0001.
+
+- `uv tool install git+https://github.com/flyingrobots/reader` installs a `reader` command you can run from any folder, without keeping a clone. Upgrade with `uv tool upgrade reader-library`.
+- Reader Admin's health report shows the version when Reader runs from an installed package.
+
+- Add RFCs for article provenance, the librarian reading handoff, MCP configuration, and shared-vault reader identity.
+- Update the frontend dependency tree and Python filelock.
+
+- Add Reader RFCs for stable work pages, actionable attention, and edition-aware resume.
+
 ## 0.3.0 - 2026-12-07
 
 - Intake no longer files the vault's configured librarian name (`navigation_author` in `indexes/settings.json`) as a source's author. This applies whether the name appears in the delivery provenance, the source frontmatter, an opening "Written by" line or the model's decision. An invalid `navigation_author` now stops filing before any arrival moves.
