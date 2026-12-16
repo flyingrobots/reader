@@ -94,7 +94,7 @@ python3 "$HOME/.codex/skills/reader/scripts/reader.py" ingest /absolute/path/to/
 python3 "$HOME/.codex/skills/reader/scripts/reader.py" status RECEIPT_UUID
 ```
 
-The core CLI also accepts `READER_ROOT` instead of `--root`, and `ingest -` reads JSON from standard input. It does not infer the vault from the calling project's current directory. Successful output is JSON; CLI failures exit nonzero and describe the error on stderr. MCP failures are tool errors. Neither adapter executes source content.
+Without `--root`, the core CLI uses `READER_ROOT`, then your default vault ([Which vault a command uses](separate-vault.md#which-vault-a-command-uses)), and `ingest -` reads JSON from standard input. It does not infer the vault from the calling project's current directory. Successful output is JSON; CLI failures exit nonzero and describe the error on stderr. MCP failures are tool errors. Neither adapter executes source content.
 
 ## Where arrivals wait
 

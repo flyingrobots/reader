@@ -16,9 +16,10 @@ inherits the sandbox. The profile fails closed:
 - no network except loopback, and not the live Reader port, local model servers or the speech socket;
 - the real agent CLIs (claude, codex, agy, lms, ollama, gemini) and git-locks cannot be started.
 
-The live Reader's locations come from its service record (`~/Library/Application Support/Reader/service.json`) and
-from READER_ROOT. Add more with --protect PATH or --deny-port N. On Linux the runner only accepts an existing container
-(READER_TEST_JAIL=container with /.dockerenv or /run/.containerenv) and then runs the command as is.
+The live Reader's locations come from its service record (`~/Library/Application Support/Reader/service.json`),
+READER_ROOT, the user default, and this checkout's `.reader/config.json`. Add more with --protect PATH or --deny-port N. On Linux the runner
+only accepts an existing container (READER_TEST_JAIL=container with /.dockerenv or /run/.containerenv) and then runs
+the command as is.
 
 The per-run directory is removed afterwards unless --keep is given; the run stops if it grows past 4 GiB. See
 docs/testing.md.
@@ -26,6 +27,7 @@ docs/testing.md.
 import argparse
 import json
 import os
+import runpy
 import selectors
 import shutil
 import signal
@@ -77,6 +79,23 @@ def protected_paths(root=ROOT, extra=()):
         for value in (record.get('env') or {}).values():
             if isinstance(value, str) and value.startswith('/') and 'git-locks' in value:
                 paths.append(Path(value))
+    config = runpy.run_path(str(ROOT / 'src/reader_mcp/vault_config.py'))
+    default = config['default_file'](os.environ)
+    paths.append(default)
+    try:
+        default_vault = config['read_settings'](default).get('vault')
+    except ValueError as exc:
+        raise JailError(f'Cannot protect the user-default vault: {exc}') from exc
+    if default_vault:
+        paths.append(Path(default_vault).expanduser())
+    binding = Path(root) / '.reader/config.json'  # where a `reader` command without --root finds its vault
+    if binding.is_file():
+        try:
+            bound = json.loads(binding.read_text()).get('vault')
+        except (OSError, ValueError, AttributeError) as exc:
+            raise JailError(f'Cannot read the vault binding {binding}: {exc}') from exc
+        if bound:
+            paths.append(Path(bound).expanduser())
     for name in ('READER_ROOT', 'GIT_LOCKS_STORE'):
         if os.environ.get(name):
             paths.append(Path(os.environ[name]).expanduser())
@@ -161,6 +180,7 @@ def environment(root, run, protected, ports, programs):
     home = run / 'home'
     env = dict(os.environ)
     env.update(HOME=str(home), TMPDIR=str(run / 'tmp'), READER_HOME=str(run / 'reader-home'),
+               READER_CONFIG_DIR=str(home / '.config' / 'reader'),
                XDG_CONFIG_HOME=str(home / '.config'), XDG_CACHE_HOME=str(home / '.cache'), XDG_DATA_HOME=str(home / '.local/share'),
                npm_config_cache=str(home / '.npm'), PATH=toolchain_path(root),
                READER_TEST_SOCKET_ROOT=str(run / 'tmp'),

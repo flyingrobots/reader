@@ -37,6 +37,7 @@ CONTRACT = REPO / 'tests' / 'contract'
 # Hand-written purposes (the only non-derived facts). Unknown names render as "undocumented".
 ENV_PURPOSE = {
     'READER_ROOT': 'Vault path for the CLI and scripts (`--root` wins).',
+    'READER_CONFIG_DIR': 'User settings directory holding the default vault (`config.json`); else XDG_CONFIG_HOME/reader or the platform directory.',
     'READER_TEST_CLOCK': 'Tests only: pins calendar time to an ISO instant (clock.py).',
     'READER_INDEX_WORKER': 'Set by search_guard for the bounded index child process.',
     'READER_INDEX_DEADLINE': 'Deadline (epoch seconds) the index worker must finish by.',
@@ -808,7 +809,7 @@ def render(demo=True):
     # CLI
     w('## CLI')
     w('')
-    w('`reader` (`reader_mcp.cli:main`, also `python -m reader_mcp.cli`). Global `--root` (or `READER_ROOT`). Prints one JSON document')
+    w('`reader` (`reader_mcp.cli:main`, also `python -m reader_mcp.cli`). Global `--root` (else `READER_ROOT`, the user default, the checkout binding). Prints one JSON document')
     w('on stdout; errors print `Reader: <message>` on stderr and exit 1 (`browse --check` stale and `validate-metadata` invalid also exit 1).')
     w('')
     w('| Command | Option | Details |')
