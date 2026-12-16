@@ -128,6 +128,23 @@ def test_no_vault_is_a_problem_and_vault_checks_are_left_out(tmp_path, monkeypat
     assert status == 1
 
 
+
+def test_doctor_uses_the_user_default_and_reports_damaged_settings(tmp_path, monkeypatch, capsys):
+    from reader_mcp.vault_config import record_default
+
+    here = host(tmp_path)
+    here.environ['READER_CONFIG_DIR'] = str(tmp_path / 'settings')
+    root = make_vault(tmp_path)
+    settings = record_default(root, here.environ)
+    status, out = run_cli(monkeypatch, capsys, here, 'doctor', '--json')
+    assert status == 0 and states(json.loads(out))['vault'] == 'ok'
+    settings.write_text('{invalid')
+    status, out = run_cli(monkeypatch, capsys, here, 'doctor', '--json')
+    report = json.loads(out)
+    vault = next(check for check in report['checks'] if check['id'] == 'vault')
+    assert status == 1 and vault['state'] == 'problem' and 'config.json' in vault['detail']
+
+
 def test_vault_without_a_library_folder_is_a_problem(tmp_path):
     (tmp_path / 'empty').mkdir()
     assert states(doctor.report(tmp_path / 'empty', host(tmp_path)))['vault'] == 'problem'

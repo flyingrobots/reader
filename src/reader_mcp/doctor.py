@@ -135,11 +135,11 @@ def git_identity(host: Host, git: str, root: Path | None) -> Check:
                  'git config --global user.name "Your Name" && git config --global user.email you@example.com')
 
 
-def vault(root: Path | None) -> Check:
+def vault(root: Path | None, error: str | None = None) -> Check:
     enables = 'Everything Reader stores: the library, the inbox, annotations and settings.'
     repair = 'Pass --root or set READER_ROOT to a folder that contains library/ (docs/separate-vault.md).'
     if root is None:
-        return Check('vault', 'Vault', 'problem', 'No vault was given: looked at --root and READER_ROOT.', enables, repair)
+        return Check('vault', 'Vault', 'problem', error or 'No vault was selected by the vault resolution rules.', enables, repair)
     library = root / 'library'
     try:
         if not root.is_dir():
@@ -196,7 +196,8 @@ def summary(checks: Sequence[Check]) -> dict[str, object]:
     return counts | {'text': text + (', with ' if notes and not failed else '; ' if notes else '') + ' and '.join(notes) + '.'}
 
 
-def report(root: str | Path | None, host: Host | None = None, speech: Speech | None = None) -> dict[str, object]:
+def report(root: str | Path | None, host: Host | None = None, speech: Speech | None = None,
+           *, vault_error: str | None = None) -> dict[str, object]:
     """Every check for the vault at `root` (None when no vault was given), as the documented JSON
     object. A check that depends on a failed one is left out. `speech` is the AI-TTS daemon to
     ask; with None the daemon is not asked and an installed AI-TTS reads as not running."""
@@ -207,8 +208,8 @@ def report(root: str | Path | None, host: Host | None = None, speech: Speech | N
               program(host, 'uv', 'uv', 'Installing and updating Reader and its Python packages.', 'Install uv: https://docs.astral.sh/uv/'),
               git]
     git_path = shutil.which('git', path=host.environ.get('PATH') or os.defpath)
-    vault_check = vault(root)
-    if git.state == 'ok' and git_path and (root is None or vault_check.state == 'ok'):
+    vault_check = vault(root, vault_error)
+    if git.state == 'ok' and git_path and (root is None and vault_error is None or vault_check.state == 'ok'):
         checks.append(git_identity(host, os.path.abspath(git_path), root))
     checks.append(vault_check)
     if root is not None and vault_check.state == 'ok':
@@ -219,7 +220,14 @@ def report(root: str | Path | None, host: Host | None = None, speech: Speech | N
 
 def main(root: str | None, as_json: bool) -> int:
     """Print the report for `reader doctor`; the exit status is 1 only when a required check failed."""
-    result = report(Path(root).expanduser().resolve() if root else None, speech=Speech())
+    from .vault_config import resolve
+
+    try:
+        selected = resolve(root)
+    except (ValueError, OSError) as error:
+        result = report(None, speech=Speech(), vault_error=str(error))
+    else:
+        result = report(selected.vault if selected else None, speech=Speech())
     if as_json:
         print(json.dumps(result, ensure_ascii=False, indent=2))
     else:

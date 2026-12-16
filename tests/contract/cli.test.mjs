@@ -168,6 +168,9 @@ describe('the demo', () => {
     assert.equal(run.status, 0, run.stderr);
     assert.ok(existsSync(join(dir, '.reader-demo-vault')) && existsSync(join(dir, 'voices.json')));
   });
+  test('reader config vault names the vault and the rule that selected it', () => {
+    assert.deepEqual(ok(null, ['config', 'vault']), {vault: vault.root, rule: '--root', file: null});
+  });
   test('a command without --root or READER_ROOT is refused', () => {
     const run = cli(vault, ['search', 'x'], {root: false});
     assert.notEqual(run.status, 0);
