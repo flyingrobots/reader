@@ -199,6 +199,21 @@ def test_vault_lookup_permission_error_is_reported(tmp_path, monkeypatch):
     assert not report['ready']
 
 
+
+def test_probe_deadline_applies_to_readable_stdout(tmp_path, monkeypatch):
+    here = host(tmp_path, monotonic=iter((0, 10, 20)).__next__)
+    popen = doctor.subprocess.Popen
+
+    def start_with_available_output(*args, **kwargs):
+        process = popen(*args, **kwargs)
+        assert process.wait(timeout=2) == 0
+        return process
+
+    monkeypatch.setattr(doctor.subprocess, 'Popen', start_with_available_output)
+    with pytest.raises(doctor.ProbeFailed, match='did not answer'):
+        doctor.ask(here, [str(tmp_path / 'bin/git'), '--version'])
+
+
 def test_probe_deadline_covers_stdout_inherited_by_a_child(tmp_path, monkeypatch):
     tools = TOOLS | {'git': '/bin/sleep 1 &\necho "git version 2.50.0"'}
     popen = doctor.subprocess.Popen

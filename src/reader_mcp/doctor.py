@@ -76,8 +76,9 @@ def ask(host: Host, argv: Sequence[str], cwd: Path | None = None) -> str:
     with process, selectors.DefaultSelector() as readable:
         readable.register(process.stdout, selectors.EVENT_READ)
         while True:
-            if not readable.select(timeout=0.05):
-                stop_if_expired()
+            events = readable.select(timeout=0.05)
+            stop_if_expired()
+            if not events:
                 continue
             chunk = os.read(process.stdout.fileno(), 2001 - len(captured))
             if not chunk:
