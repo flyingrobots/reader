@@ -7,6 +7,7 @@ visibility: public
 status: draft
 authors: ["OpenAI Codex (GPT-6)"]
 created: 2026-12-16T00:57:40-08:00
+updated: 2026-12-16T01:09:01-08:00
 ---
 
 # RFC 0008 — Resume reading when an edition changes
@@ -113,7 +114,7 @@ sequenceDiagram
 
 _Figure 4. Resume sequence. Reader asks for an edition choice only when it has a different edition or cannot recover the saved one._
 
-Reuse the existing reading position and comparison machinery where it supplies exact source bytes.[^2] Keep the original bookmark on a preview or cancellation. If the new edition has no verified equivalent, show that and offer a user-chosen section or the beginning. If the saved bytes are absent, state that the old edition is unavailable and do not substitute the newer text under the old label. For the first release, cover Markdown section and text anchors. PDF relocation remains outside that release.
+Reuse the existing reading position and comparison machinery where it supplies exact source bytes.[^2] Keep the original bookmark on a preview or cancellation. Some saved bookmarks have only a progress fraction. Without a source offset or another verified location, show “No exact saved passage” and omit the nearby comparison. Offer approximate resume at the saved fraction only when Reader can open the exact saved bytes. For the newer edition, offer the beginning or a user-chosen section. If the new edition has no verified equivalent, show that and offer a user-chosen section or the beginning. If the saved bytes are absent, state that the old edition is unavailable and do not substitute the newer text under the old label. For the first release, cover Markdown section and text anchors. PDF relocation remains outside that release.
 
 A matched location is evidence about a passage. It does not turn a saved bookmark into a claim that the reader inspected the revised text.
 
@@ -121,7 +122,7 @@ A matched location is evidence about a passage. It does not turn a saved bookmar
 
 Use the new choice only when resuming a work with a changed or newer edition. Ordinary opens and explicit edition links continue to use their stated destination.
 
-Test unchanged text, inserted material before the bookmark, duplicated nearby text, a deleted section, inaccessible saved bytes, and cancelling the choice. Verify that switching does not overwrite the earlier position before the existing bookmark policy records progress in the chosen edition. Exercise the comparison and both actions in the mobile and desktop layouts.
+Test unchanged text, inserted material before the bookmark, duplicated nearby text, a deleted section, an absent source offset, inaccessible saved bytes, and cancelling the choice. With a progress-only bookmark, verify that the comparison stays hidden and only the exact saved edition offers an approximate resume. Verify that switching does not overwrite the earlier position before the existing bookmark policy records progress in the chosen edition. Exercise the comparison and both actions in the mobile and desktop layouts.
 
 The first release is ready when every uncertain landing is visible and choosing one edition preserves the ability to return to the other.
 

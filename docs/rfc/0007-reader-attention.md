@@ -7,6 +7,7 @@ visibility: public
 status: draft
 authors: ["OpenAI Codex (GPT-6)"]
 created: 2026-12-16T00:57:40-08:00
+updated: 2026-12-16T01:09:01-08:00
 ---
 
 # RFC 0007 — An attention view for Reader
@@ -103,7 +104,7 @@ flowchart LR
 
 _Figure 4. Authority and action paths. The view combines outcomes while each subsystem keeps ownership of its state._
 
-Start with discussion replies that remain unread and one operator-visible intake problem category. Add index retry items when the index worker can report a stable job identity and outcome. A failed operation stays visible until the owner confirms recovery or a newer state supersedes it. If a user dismisses a reminder, store that preference for the specific item version. Discussion read receipts still require the existing discussion action. Redact private source details from unauthorized readers.
+Start with discussion replies that remain unread and one operator-visible intake problem category. Add index retry items when the index worker can report a stable job identity and outcome. A failed operation stays visible until the owner confirms recovery or a newer state supersedes it. The first release offers no dismissal for failures, intake deferrals, or unread replies. If a later release adds optional informational reminders, only those reminders may be dismissed, and the preference applies to that specific item version. Discussion read receipts still require the existing discussion action. Redact private source details from unauthorized readers.
 
 The Attention view has a small state of its own. Filing, indexing, and discussion remain the sources of truth.
 
@@ -111,7 +112,7 @@ The Attention view has a small state of its own. Filing, indexing, and discussio
 
 Ship a read-only list with links before adding inline actions. Reuse the owning screen for retry or consent-sensitive actions already supported there.
 
-Use a synthetic vault to check a failed refresh, a new reply, a deferred arrival, and an ordinary successful import. Verify stable order, duplicate suppression, and one item updating after its source changes. Exercise stale actions, permission refusals, and an unavailable subsystem. Test keyboard focus and mobile touch targets with long titles.
+Use a synthetic vault to check a failed refresh, a new reply, a deferred arrival, and an ordinary successful import. Verify stable order, duplicate suppression, and one item updating after its source changes. Exercise stale actions, permission refusals, and an unavailable subsystem. Verify that a dismissal preference cannot hide a failed refresh, intake deferral, or unread reply. Test keyboard focus and mobile touch targets with long titles.
 
 The first release is ready when readers can distinguish an empty view from an unavailable one and reach the owner of every visible action.
 
