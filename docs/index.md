@@ -11,6 +11,7 @@ This corpus describes how Reader works: its architecture, contracts, capabilitie
 - [Shared highlights and discussion](annotations.md) — source anchors, replies, persistence, and CLI/MCP tools.
 - [Portable local links](portable-links.md) — source-preserving GitHub and local-asset repairs.
 - [Deterministic inbox runner](inbox-runner.md) — explicit Obsidian launch, deterministic controls, librarian judgment, and recovery.
+- [Reader requests for comments](rfc/README.md) — proposals for work pages, attention, and edition-aware resume.
 - [ADR 0001: Private-vault intake](decisions/0001-private-vault-intake.md) — accepted rationale for date repair, private filing and separate cloud consent; implementation pending.
 - [ADR 0002: Keyboard feedback](decisions/0002-keyboard-feedback.md) — active sequences, inline completion and temporary command history.
 - [ADR 0004: Unfinished key sequences do not time out](decisions/0004-sequences-do-not-time-out.md) — a started sequence waits for its next key or Escape.
