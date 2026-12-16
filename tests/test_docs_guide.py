@@ -1,6 +1,7 @@
 """The user guide under docs/guide/ (#457): its links resolve, each page shows the demo and points at the reference.
 
 The guide is a set of short task pages; docs/web.md stays the reference. These checks read the Markdown only."""
+import json
 from pathlib import Path
 import re
 
@@ -8,9 +9,11 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / 'docs' / 'guide'
+IMAGE_MANIFEST = ROOT / '.reader' / 'review' / 'omitted-doc-images.json'
+OMITTED_IMAGES = set(json.loads(IMAGE_MANIFEST.read_text())) if IMAGE_MANIFEST.is_file() else set()
 TOPICS = ['first-steps', 'keyboard', 'reading-and-layouts', 'margins-and-discussion', 'what-changed-and-versions',
           'search', 'queue-and-history', 'voices-and-chat', 'quizzes-and-writing', 'inbox', 'themes', 'phone']
-LINK = re.compile(r'(!?)\[[^\]]*\]\(([^)\s]+)\)')
+LINK = re.compile(r'(!?)\[[^\[\]\n]*\]\(([^)\s]+)\)')
 SOURCE_FILE = re.compile(r'\bsrc/|\bweb/src/|[\w/-]+\.(?:py|ts|tsx|js|mjs|cjs|css|html)\b')
 
 
@@ -60,9 +63,8 @@ def test_every_link_on_a_guide_page_resolves(name):
     for is_image, target in links(page):
         file, _, anchor = target.partition('#')
         destination = (page.parent / file).resolve() if file else page
-        if is_image and not (ROOT / 'docs' / 'images').is_dir():
-            continue  # CI workers leave published screenshots out of their archive.
-        assert destination.is_file(), f'{page.name}: {target} does not exist'
+        archived_image = is_image and destination.is_relative_to(ROOT) and destination.relative_to(ROOT).as_posix() in OMITTED_IMAGES
+        assert destination.is_file() or archived_image, f'{page.name}: {target} does not exist'
         if anchor:
             assert anchor in anchors(destination), f'{page.name}: {target} has no such heading'
         checked += 1
