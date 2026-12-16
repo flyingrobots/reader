@@ -18,6 +18,7 @@ Choose the proposal that matches the reader’s current goal.
 
 | RFC | Goal |
 | --- | --- |
+| [0001 — Deterministic inbox intake and librarian judgment](0001-inbox-intake-and-librarian-judgment.md) | Propose index maintenance, durable receipts, and optional reflection after filing. |
 | [0006 — A stable page for each library work](0006-stable-work-page.md) | Give a work a lasting address that keeps its reading entry point, editions, and provenance together. |
 | [0007 — An attention view for Reader](0007-reader-attention.md) | Collect actionable items in one quiet view and let people clear them through the workflow that owns each item. |
 | [0008 — Resume reading when an edition changes](0008-edition-resume.md) | Let a reader continue a saved edition or deliberately switch after seeing what changed around their place. |
