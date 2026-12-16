@@ -2688,7 +2688,7 @@ without it has no runnable voices, and the panel says so. Reader has two templat
 
 - [`templates/voices.read-only.json`](../templates/voices.read-only.json): start
   here. Claude (Claude Code) and Codex can read the vault and cannot change it
-  ([Read-only template](#read-only-template)).
+  ([Read-only template](#read-only-template), [decision record](decisions/0006-read-only-starter-voices.md)).
 - [`templates/voices.json`](../templates/voices.json): the full-authority example.
   The Reader librarian (Codex), Agy (agy) and Claude (Claude Code) can read, write
   and commit in the vault; Kai is a manual voice

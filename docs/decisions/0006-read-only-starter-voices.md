@@ -18,4 +18,4 @@ An empty registry would avoid starting a voice until the operator configures one
 
 The registry test covers the shipped arguments and lack of write or commit authority. Runtime behavior still depends on the installed provider CLI and its configuration.
 
-[Voice setup](../web.md#voices-and-chat)
+[Voice setup](../web.md#voice-registry)
