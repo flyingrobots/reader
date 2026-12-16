@@ -95,6 +95,16 @@ restriction. Outside the sandbox the guard stops them before they run.
 To show a rule matters, build a profile without it and run the canaries; exactly the matching canary fails. Do this
 from a scratch script that calls `prepare()` and `command_for()`; the runner has no option to weaken itself.
 
+## Checking the installed package
+
+`tests/test_installed_wheel.py` covers the `uv tool install` path. It builds the wheel with the build backend from
+the development environment (`hatchling`, in the `dev` dependency group), installs it with pip into a fresh virtual
+environment under the run directory, and runs `reader --help` and `reader demo --no-serve` from a folder that is not
+a Git repository. It also requires every tracked file under `src/reader_mcp/` to be in the wheel. The sandbox has no
+network, so the fresh environment borrows the runtime dependencies from the checkout's `.venv` by path; the
+checkout's `src/` is not on that path. The test therefore shows that the package is complete, not that the declared
+dependency ranges resolve.
+
 ## When a test is refused
 
 `Operation not permitted` from a test usually means it reached for something outside its fixture: a path in your real

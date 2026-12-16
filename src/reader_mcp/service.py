@@ -18,6 +18,20 @@ ACTIONS = {'update': ['request-update'], 'restart': ['restart', '--detach'], 'pa
 MAX_OUTPUT = 256 * 1024
 
 
+def code_version(code=CODE):
+    """This code's version: the checkout's pyproject.toml, or the installed package's metadata without one."""
+    try:
+        import tomllib
+        return tomllib.loads((code / 'pyproject.toml').read_text())['project']['version']
+    except (OSError, ValueError, KeyError):
+        pass
+    from importlib import metadata
+    try:
+        return metadata.version('reader-library')
+    except metadata.PackageNotFoundError:
+        return None
+
+
 def code_commit(code=CODE):
     """The checked-out commit of this code, read from Git metadata without running git."""
     try:
@@ -112,10 +126,5 @@ def health(library, started_at):
         busy.append({'kind': 'maintenance', 'label': running['label']})
     if inbox_running(library.root):
         busy.append({'kind': 'inbox', 'label': 'Inbox run'})
-    try:
-        import tomllib
-        reader_version = tomllib.loads((CODE / 'pyproject.toml').read_text())['project']['version']
-    except (OSError, ValueError, KeyError):
-        reader_version = None
-    return {'status': 'ok', 'version': reader_version, 'commit': code_commit(), 'pid': os.getpid(),
+    return {'status': 'ok', 'version': code_version(), 'commit': code_commit(), 'pid': os.getpid(),
             'started_at': started_at, 'now': clock.now().isoformat(timespec='seconds'), 'busy': busy}
