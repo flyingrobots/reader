@@ -30,9 +30,9 @@ page.
 
 ## File the arrivals
 
-**You got mail** starts the librarian. It needs an AI program installed on your computer. The demo has none, and
-there the run stops at once: the page shows **Failed**, says that no model could classify the arrival, and leaves
-every document safely in the inbox. You can try again after you install one.
+**You got mail** starts inbox processing. Even in the demo, the inbox can call a real AI provider available on your computer and may consume model usage. Open the inbox without starting a run if you only want to inspect the sample arrivals.
+
+If no configured provider can classify an arrival, Reader reports the provider failure and retains the unresolved arrival for retry. The demo’s scripted chat voices are separate from inbox processing.
 
 **Back to Library** at the lower left leaves Reader Admin.
 
