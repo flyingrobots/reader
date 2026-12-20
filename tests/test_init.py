@@ -1,0 +1,187 @@
+"""Tests for `reader init` (#453)."""
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+import pytest
+
+from reader_mcp import vault_config
+
+
+pytestmark = pytest.mark.xfail(strict=True, reason="RED: awaiting reader init implementation")
+
+
+def _clean_env(tmp_path: Path, *, git_identity: bool = True) -> dict[str, str]:
+    home = tmp_path / "home"
+    home.mkdir(parents=True, exist_ok=True)
+    cfg = tmp_path / "config"
+    cfg.mkdir(parents=True, exist_ok=True)
+    env = {
+        "PATH": os.environ.get("PATH", ""),
+        "HOME": str(home),
+        "READER_CONFIG_DIR": str(cfg),
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src"),
+    }
+    if git_identity:
+        env["GIT_AUTHOR_NAME"] = "Test User"
+        env["GIT_AUTHOR_EMAIL"] = "test@example.invalid"
+        env["GIT_COMMITTER_NAME"] = "Test User"
+        env["GIT_COMMITTER_EMAIL"] = "test@example.invalid"
+    return env
+
+
+def _run_cli(args: list[str], env: dict[str, str], *, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, "-m", "reader_mcp.cli", *args],
+        env=env,
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+
+def _git(path: Path, *args: str, env: dict[str, str]) -> str:
+    res = subprocess.run(["git", *args], cwd=path, env=env, capture_output=True, text=True, check=True)
+    return res.stdout.strip()
+
+
+def test_init_absent_directory_creates_ready_vault(tmp_path: Path) -> None:
+    env = _clean_env(tmp_path)
+    vault = tmp_path / "My Reader Vault"
+    res = _run_cli(["init", str(vault), "--yes", "--no-open"], env)
+    assert res.returncode == 0, res.stderr
+    assert "reader web" in res.stdout
+
+    assert (vault / "library").is_dir()
+    assert (vault / "inbox").is_dir()
+    assert (vault / "voices.json").is_file()
+    assert (vault / "AGENTS.md").is_file()
+    assert (vault / ".gitignore").is_file()
+    assert (vault / ".git").is_dir()
+    assert not (vault / ".obsidian").exists()
+
+    # Exact starter voices template
+    repo_root = Path(__file__).resolve().parents[1]
+    assert (vault / "voices.json").read_text(encoding="utf-8") == (
+        repo_root / "templates/voices.read-only.json"
+    ).read_text(encoding="utf-8")
+
+    # Single commit with only init-written files and no remote
+    assert _git(vault, "rev-list", "--count", "HEAD", env=env) == "1"
+    committed = set(_git(vault, "show", "--name-only", "--pretty=format:", "HEAD", env=env).splitlines())
+    assert committed == {".gitignore", "AGENTS.md", "inbox/.gitkeep", "library/.gitkeep", "voices.json"}
+    assert _git(vault, "remote", env=env) == ""
+
+    # Default vault recorded
+    assert vault_config.read_default(env) == str(vault)
+
+    # Keyword search works with no agent CLI or embedding model
+    doc = vault / "library/hello.md"
+    doc.write_text("# Hello Reader\n\nQuantum bananas explain local keyword search.\n", encoding="utf-8")
+    idx = _run_cli(["--root", str(vault), "index", "--no-semantic"], env)
+    assert idx.returncode == 0, idx.stderr
+    srch = _run_cli(["--root", str(vault), "search", "quantum bananas", "--mode", "keyword"], env)
+    assert srch.returncode == 0, srch.stderr
+    payload = json.loads(srch.stdout)
+    assert any(r["path"] == "library/hello.md" for r in payload["results"])
+
+
+def test_init_second_run_writes_nothing_and_exits_zero(tmp_path: Path) -> None:
+    env = _clean_env(tmp_path)
+    vault = tmp_path / "vault"
+    first = _run_cli(["init", str(vault), "--yes", "--no-open"], env)
+    assert first.returncode == 0, first.stderr
+    head_before = _git(vault, "rev-parse", "HEAD", env=env)
+
+    second = _run_cli(["init", str(vault), "--yes", "--no-open"], env)
+    assert second.returncode == 0, second.stderr
+    assert _git(vault, "rev-parse", "HEAD", env=env) == head_before
+    assert _git(vault, "status", "--porcelain", env=env) == ""
+
+
+def test_init_refuses_non_empty_directory_without_adopt(tmp_path: Path) -> None:
+    env = _clean_env(tmp_path)
+    folder = tmp_path / "notes"
+    folder.mkdir()
+    existing = folder / "keep.md"
+    existing.write_text("Pre-existing note.\n", encoding="utf-8")
+
+    res = _run_cli(["init", str(folder), "--yes", "--no-open"], env)
+    assert res.returncode != 0
+    assert "--adopt" in res.stderr
+    assert existing.read_text(encoding="utf-8") == "Pre-existing note.\n"
+    assert not (folder / "library").exists()
+    assert not (folder / ".git").exists()
+
+
+def test_init_adopt_leaves_existing_files_untouched_and_uncommitted(tmp_path: Path) -> None:
+    env = _clean_env(tmp_path)
+    folder = tmp_path / "existing-notes"
+    folder.mkdir()
+    existing = folder / "keep.md"
+    existing.write_text("Pre-existing note.\n", encoding="utf-8")
+
+    res = _run_cli(["init", str(folder), "--adopt", "--yes", "--no-open"], env)
+    assert res.returncode == 0, res.stderr
+    assert existing.read_text(encoding="utf-8") == "Pre-existing note.\n"
+    committed = set(_git(folder, "show", "--name-only", "--pretty=format:", "HEAD", env=env).splitlines())
+    assert "keep.md" not in committed
+    assert "voices.json" in committed
+    status = _git(folder, "status", "--porcelain", env=env)
+    assert "keep.md" in status
+
+
+def test_init_adopts_existing_git_repo_with_uncommitted_work(tmp_path: Path) -> None:
+    env = _clean_env(tmp_path)
+    repo = tmp_path / "existing-repo"
+    repo.mkdir()
+    _git(repo, "init", env=env)
+    tracked = repo / "README.md"
+    tracked.write_text("Initial.\n", encoding="utf-8")
+    _git(repo, "add", "README.md", env=env)
+    _git(repo, "commit", "-m", "Initial", env=env)
+    tracked.write_text("Modified uncommitted work.\n", encoding="utf-8")
+
+    res = _run_cli(["init", str(repo), "--adopt", "--yes", "--no-open"], env)
+    assert res.returncode == 0, res.stderr
+    assert tracked.read_text(encoding="utf-8") == "Modified uncommitted work.\n"
+    committed = set(_git(repo, "show", "--name-only", "--pretty=format:", "HEAD", env=env).splitlines())
+    assert "README.md" not in committed
+    assert "voices.json" in committed
+    assert " M README.md" in _git(repo, "status", "--porcelain", env=env)
+
+
+def test_init_obsidian_creates_obsidian_directory(tmp_path: Path) -> None:
+    env = _clean_env(tmp_path)
+    vault = tmp_path / "obsidian-vault"
+    res = _run_cli(["init", str(vault), "--obsidian", "--yes", "--no-open"], env)
+    assert res.returncode == 0, res.stderr
+    assert (vault / ".obsidian").is_dir()
+
+
+def test_init_refuses_unrecognized_reader_data_without_repairing(tmp_path: Path) -> None:
+    env = _clean_env(tmp_path)
+    vault = tmp_path / "damaged"
+    vault.mkdir()
+    bad = vault / "voices.json"
+    bad.write_text("{not valid json", encoding="utf-8")
+
+    res = _run_cli(["init", str(vault), "--adopt", "--yes", "--no-open"], env)
+    assert res.returncode != 0
+    assert "voices.json" in res.stderr
+    assert bad.read_text(encoding="utf-8") == "{not valid json"
+    assert not (vault / "library").exists()
+
+
+def test_init_missing_git_identity_refuses_and_leaves_no_partial_vault(tmp_path: Path) -> None:
+    env = _clean_env(tmp_path, git_identity=False)
+    vault = tmp_path / "no-identity"
+    res = _run_cli(["init", str(vault), "--yes", "--no-open"], env)
+    assert res.returncode != 0
+    assert "user.name" in res.stderr or "user.email" in res.stderr
+    assert not vault.exists()
