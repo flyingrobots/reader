@@ -11,6 +11,7 @@ path, so a file missing from the wheel is missing from the run.
 """
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import sysconfig
@@ -33,7 +34,12 @@ def clean_env(home):
 def files(root):
     """Every file of a demo vault except Git's own store and rebuildable caches, whose names vary by run."""
     skip = {'.git', '.reader', '__pycache__'}
-    return sorted(str(p.relative_to(root)) for p in root.rglob('*') if p.is_file() and not skip & set(p.relative_to(root).parts))
+    stamp = re.compile(r'/\d{8}T\d{6}Z-([0-9a-f]+)/')
+    return sorted(
+        stamp.sub(r'/<timestamp>-\1/', str(p.relative_to(root)))
+        for p in root.rglob('*')
+        if p.is_file() and not skip & set(p.relative_to(root).parts)
+    )
 
 
 @pytest.fixture(scope='module')
