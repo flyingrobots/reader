@@ -95,6 +95,7 @@ def main(argv=None):
     init = commands.add_parser('init', help='Create a ready Reader vault or adopt an existing folder')
     init.add_argument('path', nargs='?', help='Vault directory to create or adopt (default: ~/Reader Vault)')
     init.add_argument('--adopt', action='store_true', help='Initialize a non-empty folder without moving or committing existing files')
+    init.add_argument('--trust-repo', action='store_true', help='Trust an existing Git repository (.git) enough to run Git commands during --adopt')
     init.add_argument('--obsidian', action='store_true', help='Also create an .obsidian/ directory')
     init.add_argument('--yes', action='store_true', help='Accept defaults without prompting')
     init.add_argument('--no-open', action='store_true', help='Do not start `reader web` or open the browser')

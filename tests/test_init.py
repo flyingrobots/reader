@@ -144,7 +144,7 @@ def test_init_adopts_existing_git_repo_with_uncommitted_work(tmp_path: Path) -> 
     _git(repo, "commit", "-m", "Initial", env=env)
     tracked.write_text("Modified uncommitted work.\n", encoding="utf-8")
 
-    res = _run_cli(["init", str(repo), "--adopt", "--yes", "--no-open"], env)
+    res = _run_cli(["init", str(repo), "--adopt", "--trust-repo", "--yes", "--no-open"], env)
     assert res.returncode == 0, res.stderr
     assert tracked.read_text(encoding="utf-8") == "Modified uncommitted work.\n"
     committed = set(_git(repo, "show", "--name-only", "--pretty=format:", "HEAD", env=env).splitlines())
@@ -253,7 +253,7 @@ def test_init_adopt_restores_existing_git_index_when_hook_rejects_commit(tmp_pat
     hook.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
     hook.chmod(0o755)
 
-    res = _run_cli(["init", str(repo), "--adopt", "--yes", "--no-open"], env)
+    res = _run_cli(["init", str(repo), "--adopt", "--trust-repo", "--yes", "--no-open"], env)
     assert res.returncode != 0
     assert not (repo / "voices.json").exists()
     assert not (repo / "AGENTS.md").exists()
@@ -275,11 +275,56 @@ def test_init_adopt_refuses_pending_deletion_of_tracked_starter_file(tmp_path: P
     _git(repo, "commit", "-m", "Add AGENTS", env=env)
     _git(repo, "rm", "AGENTS.md", env=env)
 
-    res = _run_cli(["init", str(repo), "--adopt", "--yes", "--no-open"], env)
+    res = _run_cli(["init", str(repo), "--adopt", "--trust-repo", "--yes", "--no-open"], env)
     assert res.returncode != 0
     assert "AGENTS.md" in res.stderr
     assert not agents.exists()
     assert "D  AGENTS.md" in _git(repo, "status", "--porcelain", env=env)
+
+
+def test_init_refuses_existing_git_directory_without_trust_repo(tmp_path: Path) -> None:
+    env = _clean_env(tmp_path)
+    repo = tmp_path / "untrusted-repo"
+    repo.mkdir()
+    _git(repo, "init", env=env)
+    sentinel_bin = tmp_path / "sentinel-bin"
+    sentinel_bin.mkdir()
+    called = tmp_path / "git-called"
+    fake_git = sentinel_bin / "git"
+    fake_git.write_text(f"#!/bin/sh\necho called > '{called}'\nexit 99\n", encoding="utf-8")
+    fake_git.chmod(0o755)
+    env["PATH"] = f"{sentinel_bin}:{env['PATH']}"
+
+    res = _run_cli(["init", str(repo), "--adopt", "--yes", "--no-open"], env)
+    assert res.returncode != 0
+    assert "--trust-repo" in res.stderr
+    assert not called.exists(), "must not invoke git before --trust-repo is granted"
+    assert not (repo / "library").exists()
+    assert not (repo / "voices.json").exists()
+    assert not (repo / ".reader").exists()
+
+
+def test_init_refuses_gitdir_pointer_file_without_trust_repo(tmp_path: Path) -> None:
+    env = _clean_env(tmp_path)
+    folder = tmp_path / "pointer-repo"
+    folder.mkdir()
+    real_gitdir = tmp_path / "real-gitdir"
+    real_gitdir.mkdir()
+    (folder / ".git").write_text(f"gitdir: {real_gitdir}\n", encoding="utf-8")
+    sentinel_bin = tmp_path / "sentinel-bin"
+    sentinel_bin.mkdir()
+    called = tmp_path / "git-called"
+    fake_git = sentinel_bin / "git"
+    fake_git.write_text(f"#!/bin/sh\necho called > '{called}'\nexit 99\n", encoding="utf-8")
+    fake_git.chmod(0o755)
+    env["PATH"] = f"{sentinel_bin}:{env['PATH']}"
+
+    res = _run_cli(["init", str(folder), "--adopt", "--yes", "--no-open"], env)
+    assert res.returncode != 0
+    assert "--trust-repo" in res.stderr
+    assert not called.exists(), "must not invoke git on a .git pointer file without --trust-repo"
+    assert not (folder / "library").exists()
+    assert not (folder / "voices.json").exists()
 
 
 def test_init_ignores_inherited_git_location_overrides(tmp_path: Path) -> None:

@@ -244,6 +244,7 @@ def init_vault(
     raw_path: str | None = None,
     *,
     adopt: bool = False,
+    trust_repo: bool = False,
     obsidian: bool = False,
     yes: bool = False,
     no_open: bool = False,
@@ -273,7 +274,15 @@ def init_vault(
                 "Re-run with --adopt to initialize it without moving or committing existing files."
             )
 
-    has_existing_repo = target.is_dir() and (target / ".git").exists()
+    git_marker = target / ".git"
+    has_existing_repo = target.is_dir() and (git_marker.exists() or git_marker.is_symlink())
+    if has_existing_repo and not trust_repo:
+        raise ValueError(
+            f"{target} already contains a Git repository (.git). "
+            "Refusing to run Git commands against it without explicit trust. "
+            "Adoption authorizes writing Reader starter files; trusting the repository authorizes executing Git metadata and hooks. "
+            "Re-run with --adopt --trust-repo only if you trust this repository."
+        )
     if has_existing_repo:
         _check_tracked_deletions(target)
     if not _has_git_identity(target, has_existing_repo=has_existing_repo):
@@ -335,6 +344,7 @@ def main(args) -> int:
         result = init_vault(
             args.path,
             adopt=args.adopt,
+            trust_repo=args.trust_repo,
             obsidian=args.obsidian,
             yes=args.yes,
             no_open=args.no_open,
