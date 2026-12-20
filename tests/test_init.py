@@ -11,9 +11,6 @@ import pytest
 from reader_mcp import vault_config
 
 
-pytestmark = pytest.mark.xfail(strict=True, reason="RED: awaiting reader init implementation")
-
-
 def _clean_env(tmp_path: Path, *, git_identity: bool = True) -> dict[str, str]:
     home = tmp_path / "home"
     home.mkdir(parents=True, exist_ok=True)
@@ -153,7 +150,7 @@ def test_init_adopts_existing_git_repo_with_uncommitted_work(tmp_path: Path) -> 
     committed = set(_git(repo, "show", "--name-only", "--pretty=format:", "HEAD", env=env).splitlines())
     assert "README.md" not in committed
     assert "voices.json" in committed
-    assert " M README.md" in _git(repo, "status", "--porcelain", env=env)
+    assert _git(repo, "status", "--porcelain", env=env).endswith("M README.md")
 
 
 def test_init_obsidian_creates_obsidian_directory(tmp_path: Path) -> None:

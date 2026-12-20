@@ -195,8 +195,19 @@ dates. It never touches a folder that is not an earlier demo. See
 writes the same library as a static website that runs entirely in the browser; see
 [static web demo](docs/demo.md#static-web-demo).
 
-When you are ready for your own documents: a vault is a Git repository with a `library/` folder. Put your Markdown
-and PDF files anywhere under `library/`:
+When you are ready for your own documents, create a vault in one command (it
+creates `library/` and `inbox/`, initializes Git, copies the read-only starter
+`voices.json` and `AGENTS.md`, builds the keyword search index, and records it
+as your default vault):
+
+```sh
+uv run --locked reader init ~/my-vault
+```
+
+Add `--adopt` to initialize an existing folder without moving or committing
+files that are already there, `--obsidian` to also create `.obsidian/`, and
+`--no-open` to skip offering to start `reader web`. To do the steps manually
+instead:
 
 ```sh
 mkdir -p ~/my-vault/library ~/my-vault/inbox

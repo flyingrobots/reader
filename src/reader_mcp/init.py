@@ -1,0 +1,296 @@
+"""Create a ready Reader vault or adopt an existing folder (#453)."""
+
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import webbrowser
+
+from .search import Search
+from .vault_config import record_default
+
+DEFAULT_VAULT_NAME = "Reader Vault"
+_CHECKOUT_TEMPLATES = Path(__file__).resolve().parents[2] / "templates"
+_PACKAGED_TEMPLATES = Path(__file__).resolve().parent / "templates"
+_GITIGNORE = ".reader/\n.DS_Store\n"
+_TEMPLATE_FILES = (
+    ("voices.read-only.json", "voices.json"),
+    ("vault-AGENTS.md", "AGENTS.md"),
+)
+
+
+def _template_text(name: str) -> str:
+    for base in (_PACKAGED_TEMPLATES, _CHECKOUT_TEMPLATES):
+        candidate = base / name
+        if candidate.is_file():
+            return candidate.read_text(encoding="utf-8")
+    raise ValueError(f"Missing packaged template: {name}")
+
+
+def _git_env() -> dict[str, str]:
+    env = dict(os.environ)
+    env.setdefault("GIT_TERMINAL_PROMPT", "0")
+    return env
+
+
+def _git(cwd: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["git", *args],
+        cwd=cwd,
+        env=_git_env(),
+        capture_output=True,
+        text=True,
+        check=check,
+    )
+
+
+def _has_git_identity(cwd: Path | None) -> bool:
+    author_name = os.environ.get("GIT_AUTHOR_NAME", "").strip()
+    author_email = os.environ.get("GIT_AUTHOR_EMAIL", "").strip()
+    committer_name = os.environ.get("GIT_COMMITTER_NAME", "").strip()
+    committer_email = os.environ.get("GIT_COMMITTER_EMAIL", "").strip()
+    if author_name and author_email and (committer_name or author_name) and (committer_email or author_email):
+        return True
+    base = cwd if cwd is not None and cwd.is_dir() else Path.cwd()
+    name = _git(base, "config", "user.name", check=False).stdout.strip()
+    email = _git(base, "config", "user.email", check=False).stdout.strip()
+    return bool(name and email)
+
+
+def _check_unrecognized_data(target: Path) -> None:
+    for name in ("library", "inbox"):
+        entry = target / name
+        if entry.exists() or entry.is_symlink():
+            if entry.is_symlink() or not entry.is_dir():
+                raise ValueError(
+                    f"{entry} exists but is not a directory. Nothing was changed or repaired."
+                )
+    reader_dir = target / ".reader"
+    if reader_dir.exists() or reader_dir.is_symlink():
+        if reader_dir.is_symlink() or not reader_dir.is_dir():
+            raise ValueError(
+                f"{reader_dir} exists but is not a directory. Nothing was changed or repaired."
+            )
+    for rel in ("voices.json", "indexes/settings.json"):
+        file = target / rel
+        if file.is_symlink() or (file.exists() and not file.is_file()):
+            raise ValueError(
+                f"{file} exists but is not a regular file. Nothing was changed or repaired."
+            )
+        if file.is_file():
+            try:
+                parsed = json.loads(file.read_text(encoding="utf-8"))
+            except (OSError, UnicodeError, ValueError) as exc:
+                raise ValueError(
+                    f"Unrecognized Reader data in {file}: {exc}. Nothing was changed or repaired."
+                ) from exc
+            if not isinstance(parsed, dict):
+                raise ValueError(
+                    f"Unrecognized Reader data in {file}: expected a JSON object. Nothing was changed or repaired."
+                )
+
+
+def _is_existing_vault(target: Path) -> bool:
+    return (
+        target.is_dir()
+        and (target / "library").is_dir()
+        and (target / "inbox").is_dir()
+        and (target / ".git").exists()
+    )
+
+
+def _resolve_target(raw_path: str | None, *, yes: bool) -> Path:
+    if raw_path:
+        return Path(os.path.abspath(Path(raw_path).expanduser()))
+    default = Path.home() / DEFAULT_VAULT_NAME
+    if yes or not sys.stdin.isatty():
+        return Path(os.path.abspath(default))
+    answer = input(f"Vault path [{default}]: ").strip()
+    return Path(os.path.abspath(Path(answer or default).expanduser()))
+
+
+def _populate_vault(
+    root: Path,
+    *,
+    obsidian: bool,
+    created_files: list[str],
+    created_dirs: list[Path],
+) -> None:
+    for dirname in ("library", "inbox"):
+        folder = root / dirname
+        if not folder.exists():
+            folder.mkdir(parents=True)
+            created_dirs.append(folder)
+        if not any(folder.iterdir()):
+            keep = folder / ".gitkeep"
+            keep.write_text("", encoding="utf-8")
+            created_files.append(f"{dirname}/.gitkeep")
+
+    if obsidian:
+        obs = root / ".obsidian"
+        if not obs.exists():
+            obs.mkdir(parents=True)
+            created_dirs.append(obs)
+        if obs.is_dir() and not any(obs.iterdir()):
+            keep = obs / ".gitkeep"
+            keep.write_text("", encoding="utf-8")
+            created_files.append(".obsidian/.gitkeep")
+
+    gitignore = root / ".gitignore"
+    if not gitignore.exists():
+        gitignore.write_text(_GITIGNORE, encoding="utf-8")
+        created_files.append(".gitignore")
+
+    for src_name, dest_name in _TEMPLATE_FILES:
+        dest = root / dest_name
+        if not dest.exists():
+            dest.write_text(_template_text(src_name), encoding="utf-8")
+            created_files.append(dest_name)
+
+
+def _rollback_created(created_files: list[str], created_dirs: list[Path], root: Path, git_created: bool) -> None:
+    for rel in reversed(created_files):
+        (root / rel).unlink(missing_ok=True)
+    for folder in reversed(created_dirs):
+        try:
+            folder.rmdir()
+        except OSError:
+            pass
+    if git_created and (root / ".git").is_dir():
+        shutil.rmtree(root / ".git", ignore_errors=True)
+
+
+def _init_git_and_commit(root: Path, created_files: list[str]) -> bool:
+    git_created = False
+    if not (root / ".git").exists():
+        res = _git(root, "init", check=False)
+        if res.returncode != 0:
+            raise ValueError(f"git init failed: {(res.stderr or res.stdout).strip()}")
+        git_created = True
+    if created_files:
+        add = _git(root, "add", "--", *created_files, check=False)
+        if add.returncode != 0:
+            raise ValueError(f"git add failed: {(add.stderr or add.stdout).strip()}")
+        commit = _git(root, "commit", "--only", "-m", "Initialize Reader vault", "--", *created_files, check=False)
+        if commit.returncode != 0:
+            raise ValueError(f"git commit failed: {(commit.stderr or commit.stdout).strip()}")
+    return git_created
+
+
+def init_vault(
+    raw_path: str | None = None,
+    *,
+    adopt: bool = False,
+    obsidian: bool = False,
+    yes: bool = False,
+    no_open: bool = False,
+    port: int = 8766,
+) -> dict[str, object]:
+    target = _resolve_target(raw_path, yes=yes)
+    if target.exists() and not target.is_dir():
+        raise ValueError(f"{target} exists and is not a directory.")
+
+    if target.exists():
+        _check_unrecognized_data(target)
+        if _is_existing_vault(target):
+            return {
+                "status": "already_initialized",
+                "vault": str(target),
+                "created_files": [],
+                "web_command": "reader web",
+            }
+        has_entries = any(target.iterdir())
+        if has_entries and not adopt:
+            raise ValueError(
+                f"{target} is not empty and is not a Reader vault. "
+                "Re-run with --adopt to initialize it without moving or committing existing files."
+            )
+
+    if not _has_git_identity(target if target.exists() else None):
+        raise ValueError(
+            "Git identity is not configured. Set user.name and user.email before running `reader init`:\n"
+            '  git config --global user.name "Your Name"\n'
+            '  git config --global user.email "you@example.com"'
+        )
+
+    use_staging = not target.exists() or not any(target.iterdir())
+    created_files: list[str] = []
+    created_dirs: list[Path] = []
+    git_created = False
+
+    if use_staging:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        staging = Path(tempfile.mkdtemp(prefix=".reader-init-", dir=target.parent))
+        try:
+            _populate_vault(staging, obsidian=obsidian, created_files=created_files, created_dirs=created_dirs)
+            git_created = _init_git_and_commit(staging, created_files)
+            Search(staging).index(semantic=False)
+            if target.exists():
+                target.rmdir()
+            os.replace(staging, target)
+        except BaseException:
+            shutil.rmtree(staging, ignore_errors=True)
+            raise
+    else:
+        try:
+            _populate_vault(target, obsidian=obsidian, created_files=created_files, created_dirs=created_dirs)
+            git_created = _init_git_and_commit(target, created_files)
+            Search(target).index(semantic=False)
+        except BaseException:
+            _rollback_created(created_files, created_dirs, target, git_created)
+            raise
+
+    config_path = record_default(target)
+    return {
+        "status": "initialized",
+        "vault": str(target),
+        "created_files": created_files,
+        "config_file": str(config_path),
+        "web_command": "reader web",
+        "obsidian": obsidian,
+        "no_open": no_open,
+        "port": port,
+    }
+
+
+def main(args) -> int:
+    try:
+        result = init_vault(
+            args.path,
+            adopt=args.adopt,
+            obsidian=args.obsidian,
+            yes=args.yes,
+            no_open=args.no_open,
+            port=args.port,
+        )
+    except (ValueError, OSError) as exc:
+        print(f"Reader: {exc}", file=sys.stderr)
+        return 1
+
+    if args.json:
+        print(json.dumps(result, indent=2))
+        return 0
+
+    if result["status"] == "already_initialized":
+        print(f"Already a Reader vault: {result['vault']}")
+        print(f"Run `{result['web_command']}` to open it.")
+        return 0
+
+    print(f"Initialized Reader vault: {result['vault']}")
+    print(f"Default vault recorded in: {result['config_file']}")
+    print(f"Run `{result['web_command']}` (or `reader --root \"{result['vault']}\" web`) to open it.")
+
+    if not args.no_open and sys.stdin.isatty():
+        should_open = args.yes
+        if not should_open:
+            answer = input("Start Reader and open your browser now? [y/N]: ").strip().lower()
+            should_open = answer in ("y", "yes")
+        if should_open:
+            from .web import serve_web
+
+            webbrowser.open(f"http://127.0.0.1:{args.port}")
+            serve_web(Path(result["vault"]), args.port, "You")
+    return 0
