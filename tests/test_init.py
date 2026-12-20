@@ -379,7 +379,6 @@ def test_init_opens_browser_only_after_web_server_is_ready(tmp_path: Path, monke
     assert events == ["bound", "open:http://127.0.0.1:43210"]
 
 
-@pytest.mark.xfail(strict=True, reason="RED: awaiting serve_web on_ready cleanup")
 def test_serve_web_closes_resources_when_on_ready_raises(monkeypatch: pytest.MonkeyPatch) -> None:
     import reader_mcp.web as web_mod
 

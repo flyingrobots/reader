@@ -1976,9 +1976,9 @@ def serve_web(root, port=8766, participant='You', *, on_ready=None):
     server = WebServer(('127.0.0.1', port), WebLibrary(root), participant)
     url = f'http://127.0.0.1:{server.server_port}'
     print(f'Reader web: {url}', flush=True)
-    if on_ready is not None:
-        on_ready(url)
     try:
+        if on_ready is not None:
+            on_ready(url)
         server.serve_forever()
     except KeyboardInterrupt:
         pass
