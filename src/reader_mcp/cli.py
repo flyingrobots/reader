@@ -92,6 +92,15 @@ def main(argv=None):
     image.add_argument('--lock-store', required=True, help='Existing absolute workstation git-locks store')
     doctor = commands.add_parser('doctor', help='Report what is installed and what each gap disables; changes nothing')
     doctor.add_argument('--json', action='store_true', help='Print the report as JSON (docs/doctor.md)')
+    init = commands.add_parser('init', help='Create a ready Reader vault or adopt an existing folder')
+    init.add_argument('path', nargs='?', help='Vault directory to create or adopt (default: ~/Reader Vault)')
+    init.add_argument('--adopt', action='store_true', help='Initialize a non-empty folder without moving or committing existing files')
+    init.add_argument('--trust-repo', action='store_true', help='Trust an existing Git repository (.git) enough to run Git commands during --adopt')
+    init.add_argument('--obsidian', action='store_true', help='Also create an .obsidian/ directory')
+    init.add_argument('--yes', action='store_true', help='Accept defaults without prompting')
+    init.add_argument('--no-open', action='store_true', help='Do not start `reader web` or open the browser')
+    init.add_argument('--port', type=int, default=8766, help='Port for optional `reader web` start')
+    init.add_argument('--json', action='store_true', help='Print the result as JSON')
     config = commands.add_parser("config", help="Read or change this user's Reader settings")
     config_vault = config.add_subparsers(dest="config_action", required=True).add_parser(
         "vault", help="Print the vault commands use and the rule that selected it; with PATH, make it the default")
@@ -100,6 +109,9 @@ def main(argv=None):
     if args.command == 'doctor':  # Runs without a vault, so a missing vault is a reported check, not a usage error.
         from .doctor import main as run_doctor
         sys.exit(run_doctor(args.root, args.json))
+    if args.command == 'init':
+        from .init import main as run_init
+        sys.exit(run_init(args))
     if args.command == "metadata-schema":
         from .metadata import schema
         print(json.dumps(schema(args.profile), indent=2))

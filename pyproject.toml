@@ -29,6 +29,10 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/reader_mcp"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"templates/voices.read-only.json" = "reader_mcp/templates/voices.read-only.json"
+"templates/vault-AGENTS.md" = "reader_mcp/templates/vault-AGENTS.md"
+
 [dependency-groups]
 dev = [
     "hatchling>=1.27,<2",
