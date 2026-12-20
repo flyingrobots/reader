@@ -165,7 +165,36 @@ def _build_keyword_index(root: Path) -> None:
         raise ValueError("Keyword search index did not complete.")
 
 
+_STARTER_CANDIDATES = (
+    "library/.gitkeep",
+    "inbox/.gitkeep",
+    ".obsidian/.gitkeep",
+    ".gitignore",
+    "voices.json",
+    "AGENTS.md",
+)
+
+
+def _check_tracked_deletions(target: Path) -> None:
+    tracked: set[str] = set()
+    ls_files = _git(target, "ls-files", "-z", "--", *_STARTER_CANDIDATES, check=False)
+    if ls_files.returncode == 0:
+        tracked.update(p for p in ls_files.stdout.split("\0") if p)
+    ls_tree = _git(target, "ls-tree", "-z", "--name-only", "HEAD", "--", *_STARTER_CANDIDATES, check=False)
+    if ls_tree.returncode == 0:
+        tracked.update(p for p in ls_tree.stdout.split("\0") if p)
+    deleted = sorted(p for p in tracked if not (target / p).exists() and not (target / p).is_symlink())
+    if deleted:
+        names = ", ".join(deleted)
+        raise ValueError(
+            f"Refusing to overwrite pending deletion of tracked file(s): {names}. "
+            "Commit or restore them before running `reader init --adopt`."
+        )
+
+
 def _rollback_created(created_files: list[str], created_dirs: list[Path], root: Path, git_created: bool) -> None:
+    if not git_created and created_files and (root / ".git").exists():
+        _git(root, "rm", "--cached", "--quiet", "--ignore-unmatch", "--", *created_files, check=False)
     for rel in reversed(created_files):
         (root / rel).unlink(missing_ok=True)
     for folder in reversed(created_dirs):
@@ -226,6 +255,8 @@ def init_vault(
             )
 
     has_existing_repo = target.is_dir() and (target / ".git").exists()
+    if has_existing_repo:
+        _check_tracked_deletions(target)
     if not _has_git_identity(target, has_existing_repo=has_existing_repo):
         raise ValueError(
             "Git identity is not configured. Set user.name and user.email before running `reader init`:\n"

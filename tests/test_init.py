@@ -232,3 +232,48 @@ def test_init_already_initialized_qualifies_web_command_when_not_default(tmp_pat
     again = _run_cli(["init", str(v1), "--yes", "--no-open"], env)
     assert again.returncode == 0, again.stderr
     assert f'--root "{v1}"' in again.stdout
+
+
+def test_init_adopt_restores_existing_git_index_when_hook_rejects_commit(tmp_path: Path) -> None:
+    env = _clean_env(tmp_path)
+    repo = tmp_path / "hook-repo"
+    repo.mkdir()
+    _git(repo, "init", env=env)
+    existing = repo / "note.md"
+    existing.write_text("Pre-existing note.\n", encoding="utf-8")
+    _git(repo, "add", "note.md", env=env)
+    _git(repo, "commit", "-m", "Initial", env=env)
+    # Pre-existing staged change that must remain untouched on rollback
+    existing.write_text("Staged edit.\n", encoding="utf-8")
+    _git(repo, "add", "note.md", env=env)
+    # Pre-commit hook rejects the init commit
+    hook = repo / ".git/hooks/pre-commit"
+    hook.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    hook.chmod(0o755)
+
+    res = _run_cli(["init", str(repo), "--adopt", "--yes", "--no-open"], env)
+    assert res.returncode != 0
+    assert not (repo / "voices.json").exists()
+    assert not (repo / "AGENTS.md").exists()
+    status = _git(repo, "status", "--porcelain", env=env)
+    assert "voices.json" not in status
+    assert "AGENTS.md" not in status
+    assert "M  note.md" in status
+
+
+def test_init_adopt_refuses_pending_deletion_of_tracked_starter_file(tmp_path: Path) -> None:
+    env = _clean_env(tmp_path)
+    repo = tmp_path / "deleted-agents"
+    repo.mkdir()
+    _git(repo, "init", env=env)
+    agents = repo / "AGENTS.md"
+    agents.write_text("Custom instructions.\n", encoding="utf-8")
+    _git(repo, "add", "AGENTS.md", env=env)
+    _git(repo, "commit", "-m", "Add AGENTS", env=env)
+    _git(repo, "rm", "AGENTS.md", env=env)
+
+    res = _run_cli(["init", str(repo), "--adopt", "--yes", "--no-open"], env)
+    assert res.returncode != 0
+    assert "AGENTS.md" in res.stderr
+    assert not agents.exists()
+    assert "D  AGENTS.md" in _git(repo, "status", "--porcelain", env=env)
