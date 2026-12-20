@@ -27,9 +27,10 @@ def main(argv=None):
     repair.add_argument("--apply", action="store_true", help="Write repair records and explicitly linked image assets")
     repair.add_argument("--git-root", type=Path, help="Root containing local Git checkouts (default ~/git)")
     repair.add_argument("--image-root", type=Path, action='append', default=[], help="Explicit additional image directory; repeat as needed")
-    inbox = commands.add_parser("inbox", help="Start, inspect or stop deterministic inbox processing")
-    inbox.add_argument("action", choices=['start', 'status', 'stop', 'hold', 'release', 'allow-cloud'])
+    inbox = commands.add_parser("inbox", help="Start, inspect, sync or stop deterministic inbox processing")
+    inbox.add_argument("action", choices=['start', 'status', 'stop', 'hold', 'release', 'allow-cloud', 'sync'])
     inbox.add_argument("arrival", nargs='?', help="The arrival for hold, release or allow-cloud")
+    inbox.add_argument("--trust-repo", action="store_true", help="Explicitly trust the vault Git repository for sync")
     status = commands.add_parser("status", help="Inspect a receipt by UUID")
     status.add_argument("request_id")
     serve_parser = commands.add_parser("serve", help="Run the local MCP server over stdio")
@@ -178,10 +179,14 @@ def main(argv=None):
             from .reading import reading_copy
             result = reading_copy(store.root, args.path)
         elif args.command == "inbox":
-            from .inbox_view import InboxView
-            view = InboxView(store.root)
-            choices = {'hold': 'hold', 'release': None, 'allow-cloud': 'cloud'}
-            result = view.choose(args.arrival, choices[args.action]) if args.action in choices else getattr(view, args.action)()
+            if args.action == 'sync':
+                from .vault_sync import sync_vault
+                result = sync_vault(store.root, trust_repo=args.trust_repo)
+            else:
+                from .inbox_view import InboxView
+                view = InboxView(store.root)
+                choices = {'hold': 'hold', 'release': None, 'allow-cloud': 'cloud'}
+                result = view.choose(args.arrival, choices[args.action]) if args.action in choices else getattr(view, args.action)()
         elif args.command == "repair-links":
             from .portable_links import PortableLinks
             if bool(args.paths) == bool(args.all):

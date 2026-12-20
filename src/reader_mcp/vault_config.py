@@ -12,6 +12,22 @@ from typing import NamedTuple, Optional
 
 CHECKOUT = Path(__file__).resolve().parents[2]
 LIMIT = 64 * 1024
+GIT_OVERRIDE_VARS = (
+    'GIT_DIR',
+    'GIT_WORK_TREE',
+    'GIT_INDEX_FILE',
+    'GIT_OBJECT_DIRECTORY',
+    'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+    'GIT_COMMON_DIR',
+)
+
+
+def git_env(environ=None):
+    """Return a copy of the environment with inherited Git location overrides stripped and prompts disabled."""
+    source = os.environ if environ is None else environ
+    env = {k: v for k, v in source.items() if k not in GIT_OVERRIDE_VARS}
+    env.setdefault('GIT_TERMINAL_PROMPT', '0')
+    return env
 
 
 class Resolved(NamedTuple):
@@ -49,7 +65,27 @@ def read_settings(file):
         raise ValueError(f'Cannot read the Reader settings file {file}: {exc}') from exc
     if not isinstance(settings, dict) or not isinstance(settings.get('vault', ''), str):
         raise ValueError(f'The Reader settings file {file} is not a JSON object with a "vault" path')
+    trusted = settings.get('trusted_repos')
+    if trusted is not None and (not isinstance(trusted, list) or not all(isinstance(item, str) for item in trusted)):
+        raise ValueError(f'The Reader settings file {file} has an invalid "trusted_repos" list')
     return settings
+
+
+def _write_settings(file, settings):
+    file = Path(file)
+    file.parent.mkdir(parents=True, exist_ok=True)
+    handle, temporary = tempfile.mkstemp(dir=file.parent, prefix='.config-', suffix='.tmp')
+    try:
+        with os.fdopen(handle, 'w', encoding='utf-8') as out:
+            json.dump(settings, out, indent=2)
+            out.write('\n')
+            out.flush()
+            os.fsync(out.fileno())
+        os.replace(temporary, file)
+    except BaseException:
+        Path(temporary).unlink(missing_ok=True)
+        raise
+    return file
 
 
 def read_default(environ=None):
@@ -66,19 +102,25 @@ def record_default(vault, environ=None):
         raise ValueError(f'{path} is not a directory')
     file = default_file(environ)
     settings = read_settings(file) | {'vault': str(path)}
-    file.parent.mkdir(parents=True, exist_ok=True)
-    handle, temporary = tempfile.mkstemp(dir=file.parent, prefix='.config-', suffix='.tmp')
-    try:
-        with os.fdopen(handle, 'w', encoding='utf-8') as out:
-            json.dump(settings, out, indent=2)
-            out.write('\n')
-            out.flush()
-            os.fsync(out.fileno())
-        os.replace(temporary, file)
-    except BaseException:
-        Path(temporary).unlink(missing_ok=True)
-        raise
-    return file
+    return _write_settings(file, settings)
+
+
+def is_trusted_repo(vault, environ=None):
+    """Return True only when `vault` is explicitly recorded in user-local trusted_repos."""
+    resolved = str(Path(vault).expanduser().resolve())
+    trusted = read_settings(default_file(environ)).get('trusted_repos') or []
+    return any(str(Path(item).expanduser().resolve()) == resolved for item in trusted)
+
+
+def record_trusted_repo(vault, environ=None):
+    """Record `vault` as explicitly trusted for Reader Git operations outside the vault itself."""
+    resolved = str(Path(vault).expanduser().resolve())
+    file = default_file(environ)
+    settings = read_settings(file)
+    trusted = list(settings.get('trusted_repos') or [])
+    if not any(str(Path(item).expanduser().resolve()) == resolved for item in trusted):
+        trusted.append(resolved)
+    return _write_settings(file, settings | {'trusted_repos': trusted})
 
 
 def resolve(root=None, environ=None):
