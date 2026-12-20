@@ -245,3 +245,64 @@ def test_choice_assembler_rejects_full_decision_payload(vault: Path) -> None:
     }
     with pytest.raises(ValueError, match='schema'):
         intake_decision.assemble_choice_decision(entry, fields, forged, ['notes'])
+
+
+def test_bom_prefixed_frontmatter_is_stripped_before_extracting_summary() -> None:
+    text = '\ufeff---\ntitle: BOM Note\ncollection: notes\nauthor: Ada\n---\n\nActual opening paragraph.\n'
+    assert intake_decision.extract_summary({}, text, 'BOM Note') == 'Actual opening paragraph.'
+
+
+def test_choice_prompt_includes_files_and_unread_pdfs() -> None:
+    context = {
+        'source': 'inbox/mixed',
+        'snapshot_sha256': 'abc',
+        'files': [{'path': 'note.md'}, {'path': 'scan.pdf'}],
+        'reading': [{'path': 'note.md', 'excerpt': 'Readable text.'}],
+        'reading_scope': 'Unlisted PDFs have not been read.',
+    }
+    fields = {'title': 'Mixed', 'slug': 'mixed', 'author': '', 'project': '', 'summary': 'Readable text.', 'collection': ''}
+    prompt = intake_decision.choice_prompt(context, fields, ['notes'])
+    payload = json.loads(prompt.rsplit('\n\n', 1)[1])
+    assert payload['files'] == [{'path': 'note.md'}, {'path': 'scan.pdf'}]
+    assert payload['unread_pdfs'] == ['scan.pdf']
+    assert 'unread_pdfs' in prompt
+
+
+def test_defer_collection_does_not_collide_with_defer_action(vault: Path) -> None:
+    (vault / 'inbox/note.md').write_text('# Note\n\nSome content.\n', encoding='utf-8')
+    entry = intake.snapshot(vault, 'inbox/note.md')
+    fields = {'title': 'Note', 'slug': 'note', 'author': '', 'project': '', 'summary': 'Some content.', 'collection': ''}
+    schema = intake_decision.choice_schema(['defer'])
+    assert schema['properties']['choice']['enum'] == ['collection:defer', 'defer']
+    filed = intake_decision.assemble_choice_decision(entry, fields, {'choice': 'collection:defer', 'reason': ''}, ['defer'])
+    assert filed['disposition'] == 'file'
+    assert filed['collection'] == 'defer'
+    deferred = intake_decision.assemble_choice_decision(entry, fields, {'choice': 'defer', 'reason': 'Unreadable.'}, ['defer'])
+    assert deferred['disposition'] == 'defer'
+    assert deferred['reason'] == 'Unreadable.'
+
+
+def test_configured_librarian_name_is_excluded_from_deterministic_author(vault: Path) -> None:
+    (vault / 'indexes/settings.json').parent.mkdir(parents=True, exist_ok=True)
+    (vault / 'indexes/settings.json').write_text(json.dumps({'navigation_author': 'Aurora Archivist'}), encoding='utf-8')
+    (vault / 'inbox/paper.pdf').write_bytes(b'%PDF-1.4\n')
+    entry = intake.snapshot(vault, 'inbox/paper.pdf')
+    context = {
+        'source': 'inbox/paper.pdf',
+        'snapshot_sha256': entry['snapshot_sha256'],
+        'files': entry['files'],
+        'existing_collections': ['research'],
+        'existing_projects': [],
+        'reading': [{
+            'path': 'paper.pdf',
+            'excerpt': 'Readable paper.',
+            'source_metadata': {'title': 'Paper', 'author': 'Aurora Archivist'},
+        }],
+    }
+    fields, _, _ = intake._resolve_arrival_fields(vault, entry, context)
+    assert fields['author'] == ''
+
+
+def test_primary_rel_prefers_markdown_extension_consistently() -> None:
+    entry = {'files': [{'path': '00.bin'}, {'path': 'report.markdown'}]}
+    assert intake._primary_rel(entry) == 'report.markdown'

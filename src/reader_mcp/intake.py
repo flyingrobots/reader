@@ -244,15 +244,30 @@ def model_chain_for(root, runtime, codex):
     return CHAINS[key]
 
 
-def _resolve_arrival_fields(root, entry, context):
-    primary_rel = entry.get('receipt', {}).get('document') or next(
+def _primary_rel(entry):
+    return entry.get('receipt', {}).get('document') or next(
         (r['path'] for r in entry['files'] if r['path'].endswith(('.md', '.markdown', '.txt'))),
         entry['files'][0]['path'],
     )
+
+
+def _configured_librarian(root):
+    from .browse import Browse
+    try:
+        settings_reader = Browse(root)
+        settings_reader.settings()
+        return settings_reader.navigation_author
+    except (OSError, ValueError):
+        return None
+
+
+def _resolve_arrival_fields(root, entry, context):
+    primary_rel = _primary_rel(entry)
     source_root = checked_path(root, entry['source'])
     primary_path = source_root / primary_rel if source_root.is_dir() else source_root
     frontmatter, _ = _primary_frontmatter(primary_path)
-    raw_author = fallback_author(entry, primary_path)
+    librarian = _configured_librarian(root)
+    raw_author = fallback_author(entry, primary_path, librarian)
     if isinstance(raw_author, list):
         author = raw_author[0] if len(raw_author) == 1 else ''
     else:
@@ -261,7 +276,7 @@ def _resolve_arrival_fields(root, entry, context):
         reading_rows = [r for r in context.get('reading', []) if isinstance(r, dict)]
         primary_row = intake_decision._primary_reading(reading_rows, primary_rel)
         source_meta = primary_row.get('source_metadata') if isinstance(primary_row.get('source_metadata'), dict) else {}
-        if meta_author := _clean_source_author(source_meta.get('author')):
+        if meta_author := _clean_source_author(source_meta.get('author'), librarian):
             author = meta_author[0] if isinstance(meta_author, list) and len(meta_author) == 1 else ('' if isinstance(meta_author, list) else meta_author)
     project = fallback_project(entry, primary_path)
     fields, deterministic = intake_decision.resolve_deterministic(
@@ -765,7 +780,7 @@ def apply_plan(root, runtime, plan):
                         warnings.append(warning)
         index = dest + '/index.md'
         if not (root / index).exists():
-            primary = entry.get('receipt', {}).get('document') or next((r['path'] for r in entry['files'] if r['path'].endswith('.md')), entry['files'][0]['path'])
+            primary = _primary_rel(entry)
             links = '\n'.join('- [' + Path(p).name.replace('[', '\\[').replace(']', '\\]') + '](' + quote(str(Path(p).relative_to(Path(dest))), safe='/') + ')' for p in copies)
             body = '# ' + decision['title'] + '\n\n' + decision['summary'] + '\n\n'
             body += '[Preserved source](originals/' + quote(primary, safe='/') + ')\n\n'
