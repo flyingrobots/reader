@@ -182,3 +182,53 @@ def test_init_missing_git_identity_refuses_and_leaves_no_partial_vault(tmp_path:
     assert res.returncode != 0
     assert "user.name" in res.stderr or "user.email" in res.stderr
     assert not vault.exists()
+
+
+def test_init_rejects_dangling_symlink_for_starter_file(tmp_path: Path) -> None:
+    env = _clean_env(tmp_path)
+    folder = tmp_path / "symlink-folder"
+    folder.mkdir()
+    outside = tmp_path / "outside.md"
+    (folder / "AGENTS.md").symlink_to(outside)
+
+    res = _run_cli(["init", str(folder), "--adopt", "--yes", "--no-open"], env)
+    assert res.returncode != 0
+    assert "AGENTS.md" in res.stderr
+    assert not outside.exists()
+
+
+def test_init_rejects_invalid_voices_schema(tmp_path: Path) -> None:
+    env = _clean_env(tmp_path)
+    folder = tmp_path / "bad-voices"
+    folder.mkdir()
+    (folder / "voices.json").write_text("{}", encoding="utf-8")
+
+    res = _run_cli(["init", str(folder), "--adopt", "--yes", "--no-open"], env)
+    assert res.returncode != 0
+    assert "voices.json" in res.stderr
+    assert not (folder / "library").exists()
+
+
+def test_init_rolls_back_git_when_hook_rejects_commit(tmp_path: Path) -> None:
+    env = _clean_env(tmp_path)
+    folder = tmp_path / "ignored-voices"
+    folder.mkdir()
+    (folder / ".gitignore").write_text("voices.json\n", encoding="utf-8")
+
+    res = _run_cli(["init", str(folder), "--adopt", "--yes", "--no-open"], env)
+    assert res.returncode != 0
+    assert not (folder / ".git").exists()
+    assert not (folder / "library").exists()
+    assert not (folder / "voices.json").exists()
+
+
+def test_init_already_initialized_qualifies_web_command_when_not_default(tmp_path: Path) -> None:
+    env = _clean_env(tmp_path)
+    v1 = tmp_path / "vault-one"
+    v2 = tmp_path / "vault-two"
+    assert _run_cli(["init", str(v1), "--yes", "--no-open"], env).returncode == 0
+    assert _run_cli(["init", str(v2), "--yes", "--no-open"], env).returncode == 0
+
+    again = _run_cli(["init", str(v1), "--yes", "--no-open"], env)
+    assert again.returncode == 0, again.stderr
+    assert f'--root "{v1}"' in again.stdout

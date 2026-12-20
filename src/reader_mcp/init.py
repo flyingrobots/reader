@@ -9,8 +9,10 @@ import sys
 import tempfile
 import webbrowser
 
+from .browse import Browse
 from .search import Search
-from .vault_config import record_default
+from .vault_config import read_default, record_default
+from .voices import Registry
 
 DEFAULT_VAULT_NAME = "Reader Vault"
 _CHECKOUT_TEMPLATES = Path(__file__).resolve().parents[2] / "templates"
@@ -47,50 +49,56 @@ def _git(cwd: Path, *args: str, check: bool = True) -> subprocess.CompletedProce
     )
 
 
-def _has_git_identity(cwd: Path | None) -> bool:
-    author_name = os.environ.get("GIT_AUTHOR_NAME", "").strip()
-    author_email = os.environ.get("GIT_AUTHOR_EMAIL", "").strip()
-    committer_name = os.environ.get("GIT_COMMITTER_NAME", "").strip()
-    committer_email = os.environ.get("GIT_COMMITTER_EMAIL", "").strip()
-    if author_name and author_email and (committer_name or author_name) and (committer_email or author_email):
-        return True
-    base = cwd if cwd is not None and cwd.is_dir() else Path.cwd()
-    name = _git(base, "config", "user.name", check=False).stdout.strip()
-    email = _git(base, "config", "user.email", check=False).stdout.strip()
-    return bool(name and email)
+def _git_config_value(cwd: Path, key: str, *, include_local: bool) -> str:
+    if include_local:
+        return _git(cwd, "config", key, check=False).stdout.strip()
+    for scope in ("--global", "--system"):
+        res = _git(cwd, "config", scope, key, check=False)
+        if res.returncode == 0 and res.stdout.strip():
+            return res.stdout.strip()
+    return ""
+
+
+def _has_git_identity(target: Path, *, has_existing_repo: bool) -> bool:
+    cwd = target if target.is_dir() else Path.cwd()
+    cfg_name = _git_config_value(cwd, "user.name", include_local=has_existing_repo)
+    cfg_email = _git_config_value(cwd, "user.email", include_local=has_existing_repo)
+    author_name = os.environ.get("GIT_AUTHOR_NAME", "").strip() or cfg_name
+    author_email = os.environ.get("GIT_AUTHOR_EMAIL", "").strip() or cfg_email
+    committer_name = os.environ.get("GIT_COMMITTER_NAME", "").strip() or cfg_name
+    committer_email = os.environ.get("GIT_COMMITTER_EMAIL", "").strip() or cfg_email
+    return bool(author_name and author_email and committer_name and committer_email)
 
 
 def _check_unrecognized_data(target: Path) -> None:
-    for name in ("library", "inbox"):
+    for name in ("library", "inbox", ".reader", ".obsidian"):
         entry = target / name
-        if entry.exists() or entry.is_symlink():
-            if entry.is_symlink() or not entry.is_dir():
-                raise ValueError(
-                    f"{entry} exists but is not a directory. Nothing was changed or repaired."
-                )
-    reader_dir = target / ".reader"
-    if reader_dir.exists() or reader_dir.is_symlink():
-        if reader_dir.is_symlink() or not reader_dir.is_dir():
+        if entry.is_symlink() or (entry.exists() and not entry.is_dir()):
             raise ValueError(
-                f"{reader_dir} exists but is not a directory. Nothing was changed or repaired."
+                f"{entry} exists but is not a regular directory. Nothing was changed or repaired."
             )
-    for rel in ("voices.json", "indexes/settings.json"):
+    for rel in ("voices.json", "AGENTS.md", ".gitignore", "indexes/settings.json"):
         file = target / rel
         if file.is_symlink() or (file.exists() and not file.is_file()):
             raise ValueError(
                 f"{file} exists but is not a regular file. Nothing was changed or repaired."
             )
-        if file.is_file():
-            try:
-                parsed = json.loads(file.read_text(encoding="utf-8"))
-            except (OSError, UnicodeError, ValueError) as exc:
-                raise ValueError(
-                    f"Unrecognized Reader data in {file}: {exc}. Nothing was changed or repaired."
-                ) from exc
-            if not isinstance(parsed, dict):
-                raise ValueError(
-                    f"Unrecognized Reader data in {file}: expected a JSON object. Nothing was changed or repaired."
-                )
+    voices_file = target / "voices.json"
+    if voices_file.is_file():
+        try:
+            Registry(target).load()
+        except (OSError, UnicodeError, ValueError) as exc:
+            raise ValueError(
+                f"Unrecognized Reader data in {voices_file}: {exc}. Nothing was changed or repaired."
+            ) from exc
+    settings_file = target / "indexes/settings.json"
+    if settings_file.is_file():
+        try:
+            Browse(target).settings()
+        except (OSError, UnicodeError, ValueError) as exc:
+            raise ValueError(
+                f"Unrecognized Reader data in {settings_file}: {exc}. Nothing was changed or repaired."
+            ) from exc
 
 
 def _is_existing_vault(target: Path) -> bool:
@@ -121,7 +129,7 @@ def _populate_vault(
 ) -> None:
     for dirname in ("library", "inbox"):
         folder = root / dirname
-        if not folder.exists():
+        if not folder.exists() and not folder.is_symlink():
             folder.mkdir(parents=True)
             created_dirs.append(folder)
         if not any(folder.iterdir()):
@@ -131,7 +139,7 @@ def _populate_vault(
 
     if obsidian:
         obs = root / ".obsidian"
-        if not obs.exists():
+        if not obs.exists() and not obs.is_symlink():
             obs.mkdir(parents=True)
             created_dirs.append(obs)
         if obs.is_dir() and not any(obs.iterdir()):
@@ -140,15 +148,21 @@ def _populate_vault(
             created_files.append(".obsidian/.gitkeep")
 
     gitignore = root / ".gitignore"
-    if not gitignore.exists():
+    if not gitignore.exists() and not gitignore.is_symlink():
         gitignore.write_text(_GITIGNORE, encoding="utf-8")
         created_files.append(".gitignore")
 
     for src_name, dest_name in _TEMPLATE_FILES:
         dest = root / dest_name
-        if not dest.exists():
+        if not dest.exists() and not dest.is_symlink():
             dest.write_text(_template_text(src_name), encoding="utf-8")
             created_files.append(dest_name)
+
+
+def _build_keyword_index(root: Path) -> None:
+    result = Search(root).index(semantic=False)
+    if isinstance(result, dict) and result.get("complete") is False:
+        raise ValueError("Keyword search index did not complete.")
 
 
 def _rollback_created(created_files: list[str], created_dirs: list[Path], root: Path, git_created: bool) -> None:
@@ -163,13 +177,12 @@ def _rollback_created(created_files: list[str], created_dirs: list[Path], root: 
         shutil.rmtree(root / ".git", ignore_errors=True)
 
 
-def _init_git_and_commit(root: Path, created_files: list[str]) -> bool:
-    git_created = False
+def _init_git_and_commit(root: Path, created_files: list[str], state: dict[str, bool]) -> None:
     if not (root / ".git").exists():
         res = _git(root, "init", check=False)
         if res.returncode != 0:
             raise ValueError(f"git init failed: {(res.stderr or res.stdout).strip()}")
-        git_created = True
+        state["git_created"] = True
     if created_files:
         add = _git(root, "add", "--", *created_files, check=False)
         if add.returncode != 0:
@@ -177,7 +190,6 @@ def _init_git_and_commit(root: Path, created_files: list[str]) -> bool:
         commit = _git(root, "commit", "--only", "-m", "Initialize Reader vault", "--", *created_files, check=False)
         if commit.returncode != 0:
             raise ValueError(f"git commit failed: {(commit.stderr or commit.stdout).strip()}")
-    return git_created
 
 
 def init_vault(
@@ -193,14 +205,18 @@ def init_vault(
     if target.exists() and not target.is_dir():
         raise ValueError(f"{target} exists and is not a directory.")
 
+    # Fail before creating or moving anything if the user's settings file is unreadable.
+    current_default = read_default()
+
     if target.exists():
         _check_unrecognized_data(target)
         if _is_existing_vault(target):
+            web_cmd = "reader web" if current_default == str(target) else f'reader --root "{target}" web'
             return {
                 "status": "already_initialized",
                 "vault": str(target),
                 "created_files": [],
-                "web_command": "reader web",
+                "web_command": web_cmd,
             }
         has_entries = any(target.iterdir())
         if has_entries and not adopt:
@@ -209,7 +225,8 @@ def init_vault(
                 "Re-run with --adopt to initialize it without moving or committing existing files."
             )
 
-    if not _has_git_identity(target if target.exists() else None):
+    has_existing_repo = target.is_dir() and (target / ".git").exists()
+    if not _has_git_identity(target, has_existing_repo=has_existing_repo):
         raise ValueError(
             "Git identity is not configured. Set user.name and user.email before running `reader init`:\n"
             '  git config --global user.name "Your Name"\n'
@@ -219,15 +236,15 @@ def init_vault(
     use_staging = not target.exists() or not any(target.iterdir())
     created_files: list[str] = []
     created_dirs: list[Path] = []
-    git_created = False
+    state = {"git_created": False}
 
     if use_staging:
         target.parent.mkdir(parents=True, exist_ok=True)
         staging = Path(tempfile.mkdtemp(prefix=".reader-init-", dir=target.parent))
         try:
             _populate_vault(staging, obsidian=obsidian, created_files=created_files, created_dirs=created_dirs)
-            git_created = _init_git_and_commit(staging, created_files)
-            Search(staging).index(semantic=False)
+            _build_keyword_index(staging)
+            _init_git_and_commit(staging, created_files, state)
             if target.exists():
                 target.rmdir()
             os.replace(staging, target)
@@ -237,10 +254,10 @@ def init_vault(
     else:
         try:
             _populate_vault(target, obsidian=obsidian, created_files=created_files, created_dirs=created_dirs)
-            git_created = _init_git_and_commit(target, created_files)
-            Search(target).index(semantic=False)
+            _build_keyword_index(target)
+            _init_git_and_commit(target, created_files, state)
         except BaseException:
-            _rollback_created(created_files, created_dirs, target, git_created)
+            _rollback_created(created_files, created_dirs, target, state["git_created"])
             raise
 
     config_path = record_default(target)
@@ -283,12 +300,9 @@ def main(args) -> int:
     print(f"Default vault recorded in: {result['config_file']}")
     print(f"Run `{result['web_command']}` (or `reader --root \"{result['vault']}\" web`) to open it.")
 
-    if not args.no_open and sys.stdin.isatty():
-        should_open = args.yes
-        if not should_open:
-            answer = input("Start Reader and open your browser now? [y/N]: ").strip().lower()
-            should_open = answer in ("y", "yes")
-        if should_open:
+    if not args.no_open and not args.yes and sys.stdin.isatty():
+        answer = input("Start Reader and open your browser now? [y/N]: ").strip().lower()
+        if answer in ("y", "yes"):
             from .web import serve_web
 
             webbrowser.open(f"http://127.0.0.1:{args.port}")
