@@ -68,9 +68,12 @@ if not marker.exists():
                     print(json.dumps({'type':'turn.completed','usage':{'input_tokens':0,'cached_input_tokens':0,'output_tokens':0}}),flush=True)
                     usage.unlink()
                 time.sleep(.1)
-value=dict(source=context['source'],snapshot_sha256=context['snapshot_sha256'],disposition='file',
-           collection='filed',slug=re.sub('[^a-z0-9-]','-',context['source'].split('/')[-1].lower()),
-           title='Synthetic mail',author='',project='',summary='A synthetic fixture arrival.',reason='')
+if 'available_collections' in context:
+    value=dict(choice=context['available_collections'][0],reason='')
+else:
+    value=dict(source=context['source'],snapshot_sha256=context['snapshot_sha256'],disposition='file',
+               collection='filed',slug=re.sub('[^a-z0-9-]','-',context['source'].split('/')[-1].lower()),
+               title='Synthetic mail',author='',project='',summary='A synthetic fixture arrival.',reason='')
 pathlib.Path(args[args.index('--output-last-message')+1]).write_text(json.dumps(value))
 """
 
