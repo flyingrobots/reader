@@ -327,6 +327,54 @@ def test_init_refuses_gitdir_pointer_file_without_trust_repo(tmp_path: Path) -> 
     assert not (folder / "voices.json").exists()
 
 
+@pytest.mark.xfail(strict=True, reason="RED: awaiting serve_web on_ready hook")
+def test_init_opens_browser_only_after_web_server_is_ready(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import argparse
+    import reader_mcp.init as init_mod
+    import reader_mcp.web as web_mod
+
+    vault = tmp_path / "ready-vault"
+    events: list[str] = []
+
+    monkeypatch.setattr(
+        init_mod,
+        "init_vault",
+        lambda *_a, **_kw: {
+            "status": "initialized",
+            "vault": str(vault),
+            "created_files": [],
+            "config_file": str(tmp_path / "config.json"),
+            "web_command": "reader web",
+            "obsidian": False,
+            "no_open": False,
+            "port": 0,
+        },
+    )
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda _prompt: "y")
+    monkeypatch.setattr(init_mod.webbrowser, "open", lambda url: events.append(f"open:{url}"))
+
+    def fake_serve_web(_root: Path, _port: int, _participant: str, *, on_ready=None):
+        assert events == [], "browser must not open before serve_web is ready"
+        events.append("bound")
+        if on_ready is not None:
+            on_ready("http://127.0.0.1:43210")
+
+    monkeypatch.setattr(web_mod, "serve_web", fake_serve_web)
+    args = argparse.Namespace(
+        path=str(vault),
+        adopt=False,
+        trust_repo=False,
+        obsidian=False,
+        yes=False,
+        no_open=False,
+        port=0,
+        json=False,
+    )
+    assert init_mod.main(args) == 0
+    assert events == ["bound", "open:http://127.0.0.1:43210"]
+
+
 def test_init_ignores_inherited_git_location_overrides(tmp_path: Path) -> None:
     env = _clean_env(tmp_path)
     other = tmp_path / "other-repo"
