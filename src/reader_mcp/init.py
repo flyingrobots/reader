@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import sys
@@ -32,8 +33,18 @@ def _template_text(name: str) -> str:
     raise ValueError(f"Missing packaged template: {name}")
 
 
+_GIT_OVERRIDE_VARS = (
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_COMMON_DIR",
+)
+
+
 def _git_env() -> dict[str, str]:
-    env = dict(os.environ)
+    env = {k: v for k, v in os.environ.items() if k not in _GIT_OVERRIDE_VARS}
     env.setdefault("GIT_TERMINAL_PROMPT", "0")
     return env
 
@@ -192,7 +203,13 @@ def _check_tracked_deletions(target: Path) -> None:
         )
 
 
-def _rollback_created(created_files: list[str], created_dirs: list[Path], root: Path, git_created: bool) -> None:
+def _rollback_created(
+    created_files: list[str],
+    created_dirs: list[Path],
+    root: Path,
+    git_created: bool,
+    reader_created: bool = False,
+) -> None:
     if not git_created and created_files and (root / ".git").exists():
         _git(root, "rm", "--cached", "--quiet", "--ignore-unmatch", "--", *created_files, check=False)
     for rel in reversed(created_files):
@@ -202,6 +219,8 @@ def _rollback_created(created_files: list[str], created_dirs: list[Path], root: 
             folder.rmdir()
         except OSError:
             pass
+    if reader_created and (root / ".reader").is_dir():
+        shutil.rmtree(root / ".reader", ignore_errors=True)
     if git_created and (root / ".git").is_dir():
         shutil.rmtree(root / ".git", ignore_errors=True)
 
@@ -240,7 +259,7 @@ def init_vault(
     if target.exists():
         _check_unrecognized_data(target)
         if _is_existing_vault(target):
-            web_cmd = "reader web" if current_default == str(target) else f'reader --root "{target}" web'
+            web_cmd = "reader web" if current_default == str(target) else f"reader --root {shlex.quote(str(target))} web"
             return {
                 "status": "already_initialized",
                 "vault": str(target),
@@ -283,12 +302,19 @@ def init_vault(
             shutil.rmtree(staging, ignore_errors=True)
             raise
     else:
+        reader_existed = (target / ".reader").exists()
         try:
             _populate_vault(target, obsidian=obsidian, created_files=created_files, created_dirs=created_dirs)
             _build_keyword_index(target)
             _init_git_and_commit(target, created_files, state)
         except BaseException:
-            _rollback_created(created_files, created_dirs, target, state["git_created"])
+            _rollback_created(
+                created_files,
+                created_dirs,
+                target,
+                state["git_created"],
+                reader_created=not reader_existed,
+            )
             raise
 
     config_path = record_default(target)
@@ -329,7 +355,7 @@ def main(args) -> int:
 
     print(f"Initialized Reader vault: {result['vault']}")
     print(f"Default vault recorded in: {result['config_file']}")
-    print(f"Run `{result['web_command']}` (or `reader --root \"{result['vault']}\" web`) to open it.")
+    print(f"Run `{result['web_command']}` (or `reader --root {shlex.quote(str(result['vault']))} web`) to open it.")
 
     if not args.no_open and not args.yes and sys.stdin.isatty():
         answer = input("Start Reader and open your browser now? [y/N]: ").strip().lower()

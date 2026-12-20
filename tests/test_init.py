@@ -223,15 +223,17 @@ def test_init_rolls_back_git_when_hook_rejects_commit(tmp_path: Path) -> None:
 
 
 def test_init_already_initialized_qualifies_web_command_when_not_default(tmp_path: Path) -> None:
+    import shlex
+
     env = _clean_env(tmp_path)
-    v1 = tmp_path / "vault-one"
+    v1 = tmp_path / 'vault "one"'
     v2 = tmp_path / "vault-two"
     assert _run_cli(["init", str(v1), "--yes", "--no-open"], env).returncode == 0
     assert _run_cli(["init", str(v2), "--yes", "--no-open"], env).returncode == 0
 
     again = _run_cli(["init", str(v1), "--yes", "--no-open"], env)
     assert again.returncode == 0, again.stderr
-    assert f'--root "{v1}"' in again.stdout
+    assert f"--root {shlex.quote(str(v1))}" in again.stdout
 
 
 def test_init_adopt_restores_existing_git_index_when_hook_rejects_commit(tmp_path: Path) -> None:
@@ -255,6 +257,7 @@ def test_init_adopt_restores_existing_git_index_when_hook_rejects_commit(tmp_pat
     assert res.returncode != 0
     assert not (repo / "voices.json").exists()
     assert not (repo / "AGENTS.md").exists()
+    assert not (repo / ".reader").exists()
     status = _git(repo, "status", "--porcelain", env=env)
     assert "voices.json" not in status
     assert "AGENTS.md" not in status
@@ -277,3 +280,18 @@ def test_init_adopt_refuses_pending_deletion_of_tracked_starter_file(tmp_path: P
     assert "AGENTS.md" in res.stderr
     assert not agents.exists()
     assert "D  AGENTS.md" in _git(repo, "status", "--porcelain", env=env)
+
+
+def test_init_ignores_inherited_git_location_overrides(tmp_path: Path) -> None:
+    env = _clean_env(tmp_path)
+    other = tmp_path / "other-repo"
+    other.mkdir()
+    _git(other, "init", env=env)
+    env["GIT_DIR"] = str(other / ".git")
+    env["GIT_WORK_TREE"] = str(other)
+
+    vault = tmp_path / "isolated-vault"
+    res = _run_cli(["init", str(vault), "--yes", "--no-open"], env)
+    assert res.returncode == 0, res.stderr
+    assert (vault / ".git").is_dir()
+    assert not (other / "voices.json").exists()
