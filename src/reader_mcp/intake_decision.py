@@ -99,8 +99,9 @@ def extract_summary(frontmatter: dict[str, object], excerpt: str, title: str) ->
     tokens = _MARKDOWN.parse(body)
     for idx, token in enumerate(tokens):
         if token.type == 'paragraph_open' and idx + 1 < len(tokens):
-            if plain := _single_line(_inline_text(tokens[idx + 1]), 400):
-                if opening_byline(plain):
+            inline_token = tokens[idx + 1]
+            if plain := _single_line(_inline_text(inline_token), 400):
+                if opening_byline(inline_token.content) or opening_byline(plain):
                     continue
                 return plain
     return title if excerpt.strip() else ''
@@ -196,7 +197,7 @@ def resolve_deterministic(
         'collection': collection,
     }
 
-    has_readable = any(isinstance(r.get('excerpt'), str) and r['excerpt'].strip() for r in reading_rows)
+    has_readable = bool(excerpt.strip())
     readable_pdfs = {
         r['path']
         for r in reading_rows

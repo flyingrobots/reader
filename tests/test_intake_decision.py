@@ -402,3 +402,26 @@ def test_missing_primary_reading_does_not_substitute_attachment(vault: Path) -> 
 def test_extract_summary_skips_opening_byline_paragraph() -> None:
     text = '# Engine Note\n\nWritten by Ada Lovelace\n\nExplains the Bernoulli algorithm.\n'
     assert intake_decision.extract_summary({}, text, 'Engine Note') == 'Explains the Bernoulli algorithm.'
+    emphasized = '# Engine Note\n\n**By codex — October 2026**\n\nExplains the emphasized byline case.\n'
+    assert intake_decision.extract_summary({}, emphasized, 'Engine Note') == 'Explains the emphasized byline case.'
+
+
+def test_primary_without_excerpt_blocks_zero_model_filing(vault: Path) -> None:
+    (vault / 'library/notes').mkdir(parents=True, exist_ok=True)
+    (vault / 'inbox/mixed').mkdir(parents=True, exist_ok=True)
+    (vault / 'inbox/mixed/a-attachment.pdf').write_bytes(b'%PDF-1.4\n')
+    (vault / 'inbox/mixed/note.md').write_text(
+        '---\ntitle: Primary Note\nsummary: Primary summary.\ncollection: notes\n---\n\nPrimary body.\n',
+        encoding='utf-8',
+    )
+    entry = intake.snapshot(vault, 'inbox/mixed')
+    context = {
+        'source': 'inbox/mixed',
+        'snapshot_sha256': entry['snapshot_sha256'],
+        'files': entry['files'],
+        'existing_collections': ['notes'],
+        'existing_projects': [],
+        'reading': [{'path': 'a-attachment.pdf', 'excerpt': 'Readable PDF attachment.'}],
+    }
+    _, decision, _ = intake._resolve_arrival_fields(vault, entry, context)
+    assert decision is None
