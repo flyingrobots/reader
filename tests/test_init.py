@@ -327,7 +327,6 @@ def test_init_refuses_gitdir_pointer_file_without_trust_repo(tmp_path: Path) -> 
     assert not (folder / "voices.json").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="RED: awaiting serve_web on_ready hook")
 def test_init_opens_browser_only_after_web_server_is_ready(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     import argparse
     import reader_mcp.init as init_mod

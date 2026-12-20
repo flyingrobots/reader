@@ -1972,9 +1972,12 @@ class WebHandler(BaseHTTPRequestHandler):
                 remaining -= len(data)
 
 
-def serve_web(root, port=8766, participant='You'):
+def serve_web(root, port=8766, participant='You', *, on_ready=None):
     server = WebServer(('127.0.0.1', port), WebLibrary(root), participant)
-    print(f'Reader web: http://127.0.0.1:{server.server_port}', flush=True)
+    url = f'http://127.0.0.1:{server.server_port}'
+    print(f'Reader web: {url}', flush=True)
+    if on_ready is not None:
+        on_ready(url)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

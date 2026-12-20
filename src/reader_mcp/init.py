@@ -372,6 +372,5 @@ def main(args) -> int:
         if answer in ("y", "yes"):
             from .web import serve_web
 
-            webbrowser.open(f"http://127.0.0.1:{args.port}")
-            serve_web(Path(result["vault"]), args.port, "You")
+            serve_web(Path(result["vault"]), args.port, "You", on_ready=webbrowser.open)
     return 0
