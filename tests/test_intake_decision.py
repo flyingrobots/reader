@@ -370,3 +370,35 @@ def test_markdown_ast_handles_nested_fences_indented_code_and_inline_markup() ->
     )
     assert intake_decision.extract_title({}, text, {}, 'doc.md') == 'Nested Fence Title'
     assert intake_decision.extract_summary({}, text, 'Nested Fence Title') == 'See the Reader docs for AST parsing details.'
+
+
+def test_missing_primary_reading_does_not_substitute_attachment(vault: Path) -> None:
+    (vault / 'library/notes').mkdir(parents=True, exist_ok=True)
+    (vault / 'inbox/mixed').mkdir(parents=True, exist_ok=True)
+    (vault / 'inbox/mixed/a-attachment.pdf').write_bytes(b'%PDF-1.4\n')
+    (vault / 'inbox/mixed/note.md').write_text(
+        '---\ntitle: Primary Note\ncollection: notes\n---\n\nPrimary body.\n',
+        encoding='utf-8',
+    )
+    entry = intake.snapshot(vault, 'inbox/mixed')
+    context = {
+        'source': 'inbox/mixed',
+        'snapshot_sha256': entry['snapshot_sha256'],
+        'files': entry['files'],
+        'existing_collections': ['notes'],
+        'existing_projects': [],
+        'reading': [{
+            'path': 'a-attachment.pdf',
+            'excerpt': 'Unrelated attachment prose.',
+            'source_metadata': {'author': 'Wrong Author'},
+        }],
+    }
+    fields, decision, _ = intake._resolve_arrival_fields(vault, entry, context)
+    assert fields['summary'] == ''
+    assert fields['author'] == ''
+    assert decision is None
+
+
+def test_extract_summary_skips_opening_byline_paragraph() -> None:
+    text = '# Engine Note\n\nWritten by Ada Lovelace\n\nExplains the Bernoulli algorithm.\n'
+    assert intake_decision.extract_summary({}, text, 'Engine Note') == 'Explains the Bernoulli algorithm.'

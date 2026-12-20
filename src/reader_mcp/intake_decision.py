@@ -7,7 +7,7 @@ import unicodedata
 from markdown_it import MarkdownIt
 
 from .browse import SKIP as BROWSE_SKIP
-from .metadata import FrontmatterError, decode_frontmatter
+from .metadata import FrontmatterError, decode_frontmatter, opening_byline
 
 SLUG = re.compile(r'^[a-z0-9][a-z0-9-]{0,79}$')
 RESERVED = {'perspectives', 'asides', 'reactions', 'reflections', 'connections'} | BROWSE_SKIP
@@ -100,6 +100,8 @@ def extract_summary(frontmatter: dict[str, object], excerpt: str, title: str) ->
     for idx, token in enumerate(tokens):
         if token.type == 'paragraph_open' and idx + 1 < len(tokens):
             if plain := _single_line(_inline_text(tokens[idx + 1]), 400):
+                if opening_byline(plain):
+                    continue
                 return plain
     return title if excerpt.strip() else ''
 
@@ -151,10 +153,7 @@ def _primary_reading(reading_rows: list[dict[str, object]], primary_rel: str) ->
     for row in reading_rows:
         if row.get('path') == primary_rel:
             return row
-    for row in reading_rows:
-        if isinstance(row.get('excerpt'), str) and row['excerpt'].strip():
-            return row
-    return reading_rows[0] if reading_rows else {}
+    return {}
 
 
 def resolve_deterministic(
