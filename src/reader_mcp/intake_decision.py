@@ -39,7 +39,12 @@ def slugify(text: str, fallback: str = 'arrival') -> str:
 
 
 def _strip_frontmatter(text: str) -> str:
-    return _FRONTMATTER_RE.sub('', text.removeprefix('\ufeff'), count=1)
+    without_bom = text.removeprefix('\ufeff')
+    if matched := _FRONTMATTER_RE.match(without_bom):
+        return without_bom[matched.end():]
+    if without_bom.startswith(('---\n', '---\r\n')):
+        return ''
+    return without_bom
 
 
 def _clean_label(value: object, limit: int) -> str:

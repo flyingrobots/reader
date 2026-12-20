@@ -349,3 +349,8 @@ def test_project_aliases_resolve_before_deriving_collection_options(vault: Path)
     assert fields['project'] == 'Widget'
     options = intake_decision.collection_options(context['existing_collections'], fields['project'], fm_coll)
     assert 'widget' in options
+
+
+def test_truncated_frontmatter_is_not_treated_as_prose_summary() -> None:
+    text = '---\ntitle: Synthetic Note\ncollection: notes\nextra: ' + ('x' * 16000)
+    assert intake_decision.extract_summary({'title': 'Synthetic Note'}, text, 'Synthetic Note') == 'Synthetic Note'
