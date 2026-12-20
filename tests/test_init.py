@@ -379,6 +379,39 @@ def test_init_opens_browser_only_after_web_server_is_ready(tmp_path: Path, monke
     assert events == ["bound", "open:http://127.0.0.1:43210"]
 
 
+@pytest.mark.xfail(strict=True, reason="RED: awaiting serve_web on_ready cleanup")
+def test_serve_web_closes_resources_when_on_ready_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    import reader_mcp.web as web_mod
+
+    closed: list[str] = []
+
+    class FakeLibrary:
+        def close(self) -> None:
+            closed.append("library")
+
+    class FakeServer:
+        server_port = 43210
+
+        def __init__(self, _addr, library, _participant):
+            self.library = library
+
+        def serve_forever(self) -> None:
+            raise AssertionError("serve_forever must not run if on_ready raises")
+
+        def server_close(self) -> None:
+            closed.append("server")
+
+    monkeypatch.setattr(web_mod, "WebLibrary", lambda _root: FakeLibrary())
+    monkeypatch.setattr(web_mod, "WebServer", FakeServer)
+
+    def boom(_url: str) -> None:
+        raise RuntimeError("browser failed")
+
+    with pytest.raises(RuntimeError, match="browser failed"):
+        web_mod.serve_web(Path("/tmp/unused"), 0, "You", on_ready=boom)
+    assert closed == ["library", "server"]
+
+
 def test_init_ignores_inherited_git_location_overrides(tmp_path: Path) -> None:
     env = _clean_env(tmp_path)
     other = tmp_path / "other-repo"
