@@ -11,17 +11,26 @@ import tempfile
 import webbrowser
 
 from .browse import Browse
-from .search import Search
-from .vault_config import read_default, record_default
+from .search_guard import run_index
+from .vault_config import read_default, record_default, resolve
 from .voices import Registry
 
 DEFAULT_VAULT_NAME = "Reader Vault"
 _CHECKOUT_TEMPLATES = Path(__file__).resolve().parents[2] / "templates"
 _PACKAGED_TEMPLATES = Path(__file__).resolve().parent / "templates"
 _GITIGNORE = ".reader/\n.DS_Store\n"
+_INBOX_README = "# Inbox\n\nDrop Markdown or PDF arrivals here for Reader to file.\n"
 _TEMPLATE_FILES = (
     ("voices.read-only.json", "voices.json"),
     ("vault-AGENTS.md", "AGENTS.md"),
+)
+_STARTER_CANDIDATES = (
+    "library/.gitkeep",
+    "inbox/README.md",
+    ".obsidian/.gitkeep",
+    ".gitignore",
+    "voices.json",
+    "AGENTS.md",
 )
 
 
@@ -88,7 +97,7 @@ def _check_unrecognized_data(target: Path) -> None:
             raise ValueError(
                 f"{entry} exists but is not a regular directory. Nothing was changed or repaired."
             )
-    for rel in ("voices.json", "AGENTS.md", ".gitignore", "indexes/settings.json"):
+    for rel in ("voices.json", "AGENTS.md", ".gitignore", "inbox/README.md", "indexes/settings.json"):
         file = target / rel
         if file.is_symlink() or (file.exists() and not file.is_file()):
             raise ValueError(
@@ -144,9 +153,14 @@ def _populate_vault(
             folder.mkdir(parents=True)
             created_dirs.append(folder)
         if not any(folder.iterdir()):
-            keep = folder / ".gitkeep"
-            keep.write_text("", encoding="utf-8")
-            created_files.append(f"{dirname}/.gitkeep")
+            if dirname == "inbox":
+                readme = folder / "README.md"
+                readme.write_text(_INBOX_README, encoding="utf-8")
+                created_files.append("inbox/README.md")
+            else:
+                keep = folder / ".gitkeep"
+                keep.write_text("", encoding="utf-8")
+                created_files.append(f"{dirname}/.gitkeep")
 
     if obsidian:
         obs = root / ".obsidian"
@@ -171,19 +185,24 @@ def _populate_vault(
 
 
 def _build_keyword_index(root: Path) -> None:
-    result = Search(root).index(semantic=False)
+    if os.environ.get("READER_INDEX_WORKER") == "1":
+        from .search import Search
+
+        result = Search(root).index(semantic=False)
+    else:
+        result = run_index(root, semantic=False)
     if isinstance(result, dict) and result.get("complete") is False:
         raise ValueError("Keyword search index did not complete.")
 
 
-_STARTER_CANDIDATES = (
-    "library/.gitkeep",
-    "inbox/.gitkeep",
-    ".obsidian/.gitkeep",
-    ".gitignore",
-    "voices.json",
-    "AGENTS.md",
-)
+def _web_command(target: Path) -> str:
+    try:
+        resolved = resolve(None)
+    except (OSError, ValueError):
+        resolved = None
+    if resolved is not None and resolved.vault == target.resolve():
+        return "reader web"
+    return f"reader --root {shlex.quote(str(target))} web"
 
 
 def _check_tracked_deletions(target: Path) -> None:
@@ -261,12 +280,13 @@ def init_vault(
     if target.exists():
         _check_unrecognized_data(target)
         if _is_existing_vault(target):
-            web_cmd = "reader web" if current_default == str(target) else f"reader --root {shlex.quote(str(target))} web"
+            if current_default is None:
+                record_default(target)
             return {
                 "status": "already_initialized",
                 "vault": str(target),
                 "created_files": [],
-                "web_command": web_cmd,
+                "web_command": _web_command(target),
             }
         has_entries = any(target.iterdir())
         if has_entries and not adopt:
@@ -330,7 +350,7 @@ def init_vault(
         "created_files": created_files,
         "git_skipped": git_skipped,
         "config_file": str(config_path),
-        "web_command": "reader web",
+        "web_command": _web_command(target),
         "obsidian": obsidian,
         "no_open": no_open,
         "port": port,

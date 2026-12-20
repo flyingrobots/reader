@@ -71,7 +71,7 @@ def test_init_absent_directory_creates_ready_vault(tmp_path: Path) -> None:
     # Single commit with only init-written files and no remote
     assert _git(vault, "rev-list", "--count", "HEAD", env=env) == "1"
     committed = set(_git(vault, "show", "--name-only", "--pretty=format:", "HEAD", env=env).splitlines())
-    assert committed == {".gitignore", "AGENTS.md", "inbox/.gitkeep", "library/.gitkeep", "voices.json"}
+    assert committed == {".gitignore", "AGENTS.md", "inbox/README.md", "library/.gitkeep", "voices.json"}
     assert _git(vault, "remote", env=env) == ""
 
     # Default vault recorded
@@ -409,6 +409,31 @@ def test_serve_web_closes_resources_when_on_ready_raises(monkeypatch: pytest.Mon
     with pytest.raises(RuntimeError, match="browser failed"):
         web_mod.serve_web(Path("/tmp/unused"), 0, "You", on_ready=boom)
     assert closed == ["library", "server"]
+
+
+def test_init_qualifies_web_command_when_reader_root_overrides_default(tmp_path: Path) -> None:
+    env = _clean_env(tmp_path)
+    other = tmp_path / "other-vault"
+    other.mkdir()
+    env["READER_ROOT"] = str(other)
+    vault = tmp_path / "new-vault"
+    res = _run_cli(["init", str(vault), "--yes", "--no-open", "--json"], env)
+    assert res.returncode == 0, res.stderr
+    payload = json.loads(res.stdout)
+    assert f"--root {vault}" in payload["web_command"] or f"--root '{vault}'" in payload["web_command"]
+
+
+def test_init_retry_records_default_when_previous_default_missing(tmp_path: Path) -> None:
+    env = _clean_env(tmp_path)
+    vault = tmp_path / "retry-vault"
+    assert _run_cli(["init", str(vault), "--yes", "--no-open"], env).returncode == 0
+    # Simulate a previous failed record_default() by removing config.json
+    (tmp_path / "config/config.json").unlink()
+    assert vault_config.read_default(env) is None
+
+    again = _run_cli(["init", str(vault), "--yes", "--no-open"], env)
+    assert again.returncode == 0, again.stderr
+    assert vault_config.read_default(env) == str(vault)
 
 
 def test_init_ignores_inherited_git_location_overrides(tmp_path: Path) -> None:
