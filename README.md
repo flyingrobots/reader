@@ -205,10 +205,10 @@ uv run --locked reader init ~/my-vault
 ```
 
 Add `--adopt` to initialize an existing folder without moving or committing
-files that are already there, `--trust-repo` alongside `--adopt` when the
-folder already contains a `.git` repository whose metadata and hooks you trust,
-`--obsidian` to also create `.obsidian/`, and `--no-open` to skip offering to
-start `reader web`. To do the steps manually instead:
+files that are already there (for a folder that already has `.git`, starter
+files are left untracked and zero Git commands are run unless you also pass
+`--trust-repo`), `--obsidian` to also create `.obsidian/`, and `--no-open` to
+skip offering to start `reader web`. To do the steps manually instead:
 
 ```sh
 mkdir -p ~/my-vault/library ~/my-vault/inbox

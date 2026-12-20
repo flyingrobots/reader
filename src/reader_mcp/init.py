@@ -209,8 +209,9 @@ def _rollback_created(
     root: Path,
     git_created: bool,
     reader_created: bool = False,
+    allow_git: bool = True,
 ) -> None:
-    if not git_created and created_files and (root / ".git").exists():
+    if allow_git and not git_created and created_files and (root / ".git").exists():
         _git(root, "rm", "--cached", "--quiet", "--ignore-unmatch", "--", *created_files, check=False)
     for rel in reversed(created_files):
         (root / rel).unlink(missing_ok=True)
@@ -276,16 +277,10 @@ def init_vault(
 
     git_marker = target / ".git"
     has_existing_repo = target.is_dir() and (git_marker.exists() or git_marker.is_symlink())
-    if has_existing_repo and not trust_repo:
-        raise ValueError(
-            f"{target} already contains a Git repository (.git). "
-            "Refusing to run Git commands against it without explicit trust. "
-            "Adoption authorizes writing Reader starter files; trusting the repository authorizes executing Git metadata and hooks. "
-            "Re-run with --adopt --trust-repo only if you trust this repository."
-        )
-    if has_existing_repo:
+    git_skipped = has_existing_repo and not trust_repo
+    if has_existing_repo and trust_repo:
         _check_tracked_deletions(target)
-    if not _has_git_identity(target, has_existing_repo=has_existing_repo):
+    if not git_skipped and not _has_git_identity(target, has_existing_repo=has_existing_repo):
         raise ValueError(
             "Git identity is not configured. Set user.name and user.email before running `reader init`:\n"
             '  git config --global user.name "Your Name"\n'
@@ -315,7 +310,8 @@ def init_vault(
         try:
             _populate_vault(target, obsidian=obsidian, created_files=created_files, created_dirs=created_dirs)
             _build_keyword_index(target)
-            _init_git_and_commit(target, created_files, state)
+            if not git_skipped:
+                _init_git_and_commit(target, created_files, state)
         except BaseException:
             _rollback_created(
                 created_files,
@@ -323,6 +319,7 @@ def init_vault(
                 target,
                 state["git_created"],
                 reader_created=not reader_existed,
+                allow_git=not git_skipped,
             )
             raise
 
@@ -331,6 +328,7 @@ def init_vault(
         "status": "initialized",
         "vault": str(target),
         "created_files": created_files,
+        "git_skipped": git_skipped,
         "config_file": str(config_path),
         "web_command": "reader web",
         "obsidian": obsidian,
@@ -363,9 +361,18 @@ def main(args) -> int:
         print(f"Run `{result['web_command']}` to open it.")
         return 0
 
-    print(f"Initialized Reader vault: {result['vault']}")
-    print(f"Default vault recorded in: {result['config_file']}")
-    print(f"Run `{result['web_command']}` (or `reader --root {shlex.quote(str(result['vault']))} web`) to open it.")
+    if result.get("git_skipped"):
+        print("✓ Reader vault initialized.")
+        print("✓ Search index built.")
+        print("")
+        print("Existing Git repository detected.")
+        print("Git integration skipped. Starter files remain untracked.")
+        print(f"Default vault recorded in: {result['config_file']}")
+        print(f"Run `{result['web_command']}` (or `reader --root {shlex.quote(str(result['vault']))} web`) to open it.")
+    else:
+        print(f"Initialized Reader vault: {result['vault']}")
+        print(f"Default vault recorded in: {result['config_file']}")
+        print(f"Run `{result['web_command']}` (or `reader --root {shlex.quote(str(result['vault']))} web`) to open it.")
 
     if not args.no_open and not args.yes and sys.stdin.isatty():
         answer = input("Start Reader and open your browser now? [y/N]: ").strip().lower()

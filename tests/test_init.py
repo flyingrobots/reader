@@ -282,11 +282,13 @@ def test_init_adopt_refuses_pending_deletion_of_tracked_starter_file(tmp_path: P
     assert "D  AGENTS.md" in _git(repo, "status", "--porcelain", env=env)
 
 
-def test_init_refuses_existing_git_directory_without_trust_repo(tmp_path: Path) -> None:
+def test_init_adopts_existing_git_directory_without_trust_repo_skips_git(tmp_path: Path) -> None:
     env = _clean_env(tmp_path)
     repo = tmp_path / "untrusted-repo"
     repo.mkdir()
     _git(repo, "init", env=env)
+    head_marker = repo / ".git/HEAD"
+    head_before = head_marker.read_text(encoding="utf-8")
     sentinel_bin = tmp_path / "sentinel-bin"
     sentinel_bin.mkdir()
     called = tmp_path / "git-called"
@@ -296,15 +298,18 @@ def test_init_refuses_existing_git_directory_without_trust_repo(tmp_path: Path) 
     env["PATH"] = f"{sentinel_bin}:{env['PATH']}"
 
     res = _run_cli(["init", str(repo), "--adopt", "--yes", "--no-open"], env)
-    assert res.returncode != 0
-    assert "--trust-repo" in res.stderr
-    assert not called.exists(), "must not invoke git before --trust-repo is granted"
-    assert not (repo / "library").exists()
-    assert not (repo / "voices.json").exists()
-    assert not (repo / ".reader").exists()
+    assert res.returncode == 0, res.stderr
+    assert not called.exists(), "must invoke zero git commands without --trust-repo"
+    assert "Git integration skipped" in res.stdout
+    assert "Starter files remain untracked" in res.stdout
+    assert (repo / "library").is_dir()
+    assert (repo / "voices.json").is_file()
+    assert (repo / ".reader").is_dir()
+    assert head_marker.read_text(encoding="utf-8") == head_before
+    assert not (repo / ".git/index").exists()
 
 
-def test_init_refuses_gitdir_pointer_file_without_trust_repo(tmp_path: Path) -> None:
+def test_init_adopts_gitdir_pointer_file_without_trust_repo_skips_git(tmp_path: Path) -> None:
     env = _clean_env(tmp_path)
     folder = tmp_path / "pointer-repo"
     folder.mkdir()
@@ -320,11 +325,11 @@ def test_init_refuses_gitdir_pointer_file_without_trust_repo(tmp_path: Path) -> 
     env["PATH"] = f"{sentinel_bin}:{env['PATH']}"
 
     res = _run_cli(["init", str(folder), "--adopt", "--yes", "--no-open"], env)
-    assert res.returncode != 0
-    assert "--trust-repo" in res.stderr
-    assert not called.exists(), "must not invoke git on a .git pointer file without --trust-repo"
-    assert not (folder / "library").exists()
-    assert not (folder / "voices.json").exists()
+    assert res.returncode == 0, res.stderr
+    assert not called.exists(), "must invoke zero git commands on a .git pointer file without --trust-repo"
+    assert "Git integration skipped" in res.stdout
+    assert (folder / "library").is_dir()
+    assert (folder / "voices.json").is_file()
 
 
 def test_init_opens_browser_only_after_web_server_is_ready(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
