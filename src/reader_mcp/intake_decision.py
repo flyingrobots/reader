@@ -77,13 +77,19 @@ def extract_summary(frontmatter: dict[str, object], excerpt: str, title: str) ->
             return cleaned
     body = _strip_frontmatter(excerpt)
     prose_lines: list[str] = []
+    in_fence = False
     for raw in body.splitlines():
         line = raw.strip()
+        if line.startswith(('```', '~~~')):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
         if not line:
             if prose_lines:
                 break
             continue
-        if line.startswith('#') or line == '---' or line.startswith('```'):
+        if line.startswith('#') or line == '---':
             continue
         plain = _MD_LINK_RE.sub(r'\1', line).replace('**', '').replace('__', '').strip()
         if plain:
@@ -95,8 +101,12 @@ def extract_summary(frontmatter: dict[str, object], excerpt: str, title: str) ->
     return title if excerpt.strip() else ''
 
 
-def canonical_project(raw_project: str | list[str] | None, existing_projects: list[str]) -> str:
-    """Match a raw project name case-insensitively against configured projects."""
+def canonical_project(
+    raw_project: str | list[str] | None,
+    existing_projects: list[str],
+    project_aliases: dict[str, str] | None = None,
+) -> str:
+    """Match a raw project name case-insensitively against configured aliases and projects."""
     if isinstance(raw_project, list):
         items = [c for v in raw_project if isinstance(v, str) and (c := _clean_label(v, 200))]
         if len(items) != 1:
@@ -108,6 +118,11 @@ def canonical_project(raw_project: str | list[str] | None, existing_projects: li
     if not cleaned:
         return ''
     folded = cleaned.casefold()
+    if project_aliases:
+        folded_aliases = {k.casefold(): v for k, v in project_aliases.items() if isinstance(k, str) and isinstance(v, str) and v.strip()}
+        if mapped := folded_aliases.get(folded):
+            cleaned = _clean_label(mapped, 200) or cleaned
+            folded = cleaned.casefold()
     for name in existing_projects:
         if name.casefold() == folded:
             return name
@@ -146,6 +161,7 @@ def resolve_deterministic(
     author: str | None,
     project: str | list[str] | None,
     primary_rel: str,
+    project_aliases: dict[str, str] | None = None,
 ) -> tuple[dict[str, str], dict[str, str] | None]:
     """Extract deterministic editorial fields and return a complete decision when collection is also known."""
     reading_rows = [r for r in context.get('reading', []) if isinstance(r, dict)]
@@ -156,7 +172,7 @@ def resolve_deterministic(
     title = extract_title(frontmatter, excerpt, source_meta, primary_rel)
     slug = slugify(title or Path(primary_rel).stem)
     existing_projects = [p for p in context.get('existing_projects', []) if isinstance(p, str)]
-    canon_project = canonical_project(project, existing_projects)
+    canon_project = canonical_project(project, existing_projects, project_aliases)
     summary = extract_summary(frontmatter, excerpt, title)
 
     existing_collections = [c for c in context.get('existing_collections', []) if isinstance(c, str)]

@@ -261,6 +261,21 @@ def _configured_librarian(root):
         return None
 
 
+def _configured_project_aliases(root):
+    settings_path = root / 'indexes/settings.json'
+    if not settings_path.is_file():
+        return {}
+    try:
+        if settings_path.stat().st_size > 128 * 1024:
+            return {}
+        data = json.loads(settings_path.read_text())
+    except (OSError, ValueError, UnicodeError):
+        return {}
+    if not isinstance(data, dict) or not isinstance(data.get('project_aliases'), dict):
+        return {}
+    return {k: v for k, v in data['project_aliases'].items() if isinstance(k, str) and isinstance(v, str)}
+
+
 def _resolve_arrival_fields(root, entry, context):
     primary_rel = _primary_rel(entry)
     source_root = checked_path(root, entry['source'])
@@ -278,9 +293,12 @@ def _resolve_arrival_fields(root, entry, context):
         source_meta = primary_row.get('source_metadata') if isinstance(primary_row.get('source_metadata'), dict) else {}
         if meta_author := _clean_source_author(source_meta.get('author'), librarian):
             author = meta_author[0] if isinstance(meta_author, list) and len(meta_author) == 1 else ('' if isinstance(meta_author, list) else meta_author)
+        elif isinstance(primary_row.get('excerpt'), str) and primary_row['excerpt'].strip():
+            author = _clean_source_author(opening_byline(primary_row['excerpt'], librarian), librarian) or ''
     project = fallback_project(entry, primary_path)
     fields, deterministic = intake_decision.resolve_deterministic(
         entry, context, frontmatter, author, project, primary_rel,
+        project_aliases=_configured_project_aliases(root),
     )
     fm_coll = frontmatter.get('collection') if isinstance(frontmatter.get('collection'), str) else None
     return fields, deterministic, fm_coll

@@ -306,3 +306,46 @@ def test_configured_librarian_name_is_excluded_from_deterministic_author(vault: 
 def test_primary_rel_prefers_markdown_extension_consistently() -> None:
     entry = {'files': [{'path': '00.bin'}, {'path': 'report.markdown'}]}
     assert intake._primary_rel(entry) == 'report.markdown'
+
+
+def test_pdf_opening_byline_is_extracted_when_metadata_author_missing(vault: Path) -> None:
+    (vault / 'inbox/paper.pdf').write_bytes(b'%PDF-1.4\n')
+    entry = intake.snapshot(vault, 'inbox/paper.pdf')
+    context = {
+        'source': 'inbox/paper.pdf',
+        'snapshot_sha256': entry['snapshot_sha256'],
+        'files': entry['files'],
+        'existing_collections': ['research'],
+        'existing_projects': [],
+        'reading': [{
+            'path': 'paper.pdf',
+            'excerpt': 'Paper Title\n\nWritten by Ada Lovelace\n\nThis paper explores engines.\n',
+            'source_metadata': {'title': 'Paper Title'},
+        }],
+    }
+    fields, _, _ = intake._resolve_arrival_fields(vault, entry, context)
+    assert fields['author'] == 'Ada Lovelace'
+
+
+def test_extract_summary_skips_fenced_code_contents() -> None:
+    text = '# Example\n\n```json\n{"debug": true}\n```\n\nActual explanatory paragraph.\n'
+    assert intake_decision.extract_summary({}, text, 'Example') == 'Actual explanatory paragraph.'
+
+
+def test_project_aliases_resolve_before_deriving_collection_options(vault: Path) -> None:
+    (vault / 'library/reports').mkdir(parents=True, exist_ok=True)
+    (vault / 'indexes/settings.json').parent.mkdir(parents=True, exist_ok=True)
+    (vault / 'indexes/settings.json').write_text(json.dumps({
+        'projects': [{'name': 'Widget'}],
+        'project_aliases': {'team/widget': 'Widget'},
+    }), encoding='utf-8')
+    (vault / 'inbox/note.md').write_text(
+        '---\ntitle: Widget Note\nsummary: Alias test.\nproject: team/widget\n---\n\nBody.\n',
+        encoding='utf-8',
+    )
+    entry = intake.snapshot(vault, 'inbox/note.md')
+    context = intake.model_context(vault, entry)
+    fields, _, fm_coll = intake._resolve_arrival_fields(vault, entry, context)
+    assert fields['project'] == 'Widget'
+    options = intake_decision.collection_options(context['existing_collections'], fields['project'], fm_coll)
+    assert 'widget' in options
