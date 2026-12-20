@@ -354,3 +354,19 @@ def test_project_aliases_resolve_before_deriving_collection_options(vault: Path)
 def test_truncated_frontmatter_is_not_treated_as_prose_summary() -> None:
     text = '---\ntitle: Synthetic Note\ncollection: notes\nextra: ' + ('x' * 16000)
     assert intake_decision.extract_summary({'title': 'Synthetic Note'}, text, 'Synthetic Note') == 'Synthetic Note'
+
+
+def test_markdown_ast_handles_nested_fences_indented_code_and_inline_markup() -> None:
+    text = (
+        'Nested Fence Title\n'
+        '==================\n\n'
+        '````markdown\n'
+        '```json\n'
+        '{"debug": true}\n'
+        '```\n'
+        '````\n\n'
+        '    indented_code()\n\n'
+        'See the [Reader docs](https://example.com) for **AST** `parsing` details.\n'
+    )
+    assert intake_decision.extract_title({}, text, {}, 'doc.md') == 'Nested Fence Title'
+    assert intake_decision.extract_summary({}, text, 'Nested Fence Title') == 'See the Reader docs for AST parsing details.'

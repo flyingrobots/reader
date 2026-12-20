@@ -4,7 +4,10 @@ from pathlib import Path
 import re
 import unicodedata
 
+from markdown_it import MarkdownIt
+
 from .browse import SKIP as BROWSE_SKIP
+from .metadata import FrontmatterError, decode_frontmatter
 
 SLUG = re.compile(r'^[a-z0-9][a-z0-9-]{0,79}$')
 RESERVED = {'perspectives', 'asides', 'reactions', 'reflections', 'connections'} | BROWSE_SKIP
@@ -17,9 +20,7 @@ PLACEHOLDER_LABELS = frozenset({
     'none', 'n/a', 'na', 'tbd',
 })
 DEFAULT_COLLECTIONS = ('briefings', 'engineering', 'notes', 'research', 'tasks')
-_FRONTMATTER_RE = re.compile(r'\A---\r?\n.*?\r?\n---(?:\r?\n|\Z)', re.DOTALL)
-_HEADING_RE = re.compile(r'^\s*#\s+(.+?)\s*$', re.MULTILINE)
-_MD_LINK_RE = re.compile(r'\[([^\]]+)\]\([^)]+\)')
+_MARKDOWN = MarkdownIt('commonmark')
 
 
 def _single_line(text: str, limit: int) -> str:
@@ -38,13 +39,25 @@ def slugify(text: str, fallback: str = 'arrival') -> str:
     return slug if slug and SLUG.fullmatch(slug) else fallback
 
 
-def _strip_frontmatter(text: str) -> str:
-    without_bom = text.removeprefix('\ufeff')
-    if matched := _FRONTMATTER_RE.match(without_bom):
-        return without_bom[matched.end():]
-    if without_bom.startswith(('---\n', '---\r\n')):
+def _body_without_frontmatter(text: str) -> str:
+    try:
+        _, body, _ = decode_frontmatter(text.encode('utf-8'))
+    except FrontmatterError:
         return ''
-    return without_bom
+    return body.decode('utf-8', errors='replace')
+
+
+def _inline_text(token: object) -> str:
+    children = getattr(token, 'children', None)
+    if not children:
+        return str(getattr(token, 'content', ''))
+    parts: list[str] = []
+    for child in children:
+        if child.type in ('text', 'code_inline'):
+            parts.append(child.content)
+        elif child.type in ('softbreak', 'hardbreak'):
+            parts.append(' ')
+    return ''.join(parts)
 
 
 def _clean_label(value: object, limit: int) -> str:
@@ -64,10 +77,12 @@ def extract_title(
     for candidate in (frontmatter.get('title'), source_metadata.get('title')):
         if cleaned := _clean_label(candidate, 500):
             return cleaned
-    body = _strip_frontmatter(excerpt)
-    if match := _HEADING_RE.search(body):
-        if cleaned := _clean_label(match.group(1), 500):
-            return cleaned
+    body = _body_without_frontmatter(excerpt)
+    tokens = _MARKDOWN.parse(body)
+    for idx, token in enumerate(tokens):
+        if token.type == 'heading_open' and token.tag == 'h1' and idx + 1 < len(tokens):
+            if cleaned := _clean_label(_inline_text(tokens[idx + 1]), 500):
+                return cleaned
     if excerpt.strip():
         stem = Path(primary_rel).stem.replace('-', ' ').replace('_', ' ').strip()
         if stem:
@@ -80,29 +95,12 @@ def extract_summary(frontmatter: dict[str, object], excerpt: str, title: str) ->
     for key in ('summary', 'description'):
         if cleaned := _clean_label(frontmatter.get(key), 4000):
             return cleaned
-    body = _strip_frontmatter(excerpt)
-    prose_lines: list[str] = []
-    in_fence = False
-    for raw in body.splitlines():
-        line = raw.strip()
-        if line.startswith(('```', '~~~')):
-            in_fence = not in_fence
-            continue
-        if in_fence:
-            continue
-        if not line:
-            if prose_lines:
-                break
-            continue
-        if line.startswith('#') or line == '---':
-            continue
-        plain = _MD_LINK_RE.sub(r'\1', line).replace('**', '').replace('__', '').strip()
-        if plain:
-            prose_lines.append(plain)
-        if sum(len(p) for p in prose_lines) >= 400:
-            break
-    if prose_lines:
-        return _single_line(' '.join(prose_lines), 400)
+    body = _body_without_frontmatter(excerpt)
+    tokens = _MARKDOWN.parse(body)
+    for idx, token in enumerate(tokens):
+        if token.type == 'paragraph_open' and idx + 1 < len(tokens):
+            if plain := _single_line(_inline_text(tokens[idx + 1]), 400):
+                return plain
     return title if excerpt.strip() else ''
 
 
