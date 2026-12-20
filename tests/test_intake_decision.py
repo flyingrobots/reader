@@ -152,3 +152,96 @@ def test_binary_only_arrival_without_readable_text_calls_model(vault: Path, monk
 
     assert called == ['inbox/picture.png']
     assert decision['disposition'] == 'defer'
+
+
+def test_pdf_source_metadata_author_is_preserved_when_provenance_missing(vault: Path) -> None:
+    (vault / 'inbox/paper.pdf').write_bytes(b'%PDF-1.4\n')
+    entry = intake.snapshot(vault, 'inbox/paper.pdf')
+    context = {
+        'source': 'inbox/paper.pdf',
+        'snapshot_sha256': entry['snapshot_sha256'],
+        'files': entry['files'],
+        'existing_collections': ['research'],
+        'existing_projects': [],
+        'reading': [{
+            'path': 'paper.pdf',
+            'excerpt': 'Readable extracted text from the paper.',
+            'source_metadata': {'title': 'Paper Title', 'author': 'Ada Lovelace'},
+        }],
+    }
+    fields, _, _ = intake._resolve_arrival_fields(vault, entry, context)
+    assert fields['author'] == 'Ada Lovelace'
+
+
+def test_non_slug_frontmatter_collection_does_not_take_deterministic_path(vault: Path) -> None:
+    (vault / 'library/Research Notes').mkdir(parents=True, exist_ok=True)
+    (vault / 'inbox/note.md').write_text(
+        '---\ntitle: Field Note\nsummary: Useful summary.\ncollection: Research Notes\n---\n\nBody.\n',
+        encoding='utf-8',
+    )
+    entry = intake.snapshot(vault, 'inbox/note.md')
+    context = intake.model_context(vault, entry)
+    fields, decision, _ = intake._resolve_arrival_fields(vault, entry, context)
+    assert fields['collection'] == ''
+    assert decision is None
+
+
+def test_multi_author_list_is_left_blank_in_decision_for_list_preserving_fallback(vault: Path) -> None:
+    (vault / 'library/notes').mkdir(parents=True, exist_ok=True)
+    (vault / 'inbox/coauthored.md').write_text(
+        '---\ntitle: Joint Paper\nsummary: Two authors.\nauthor: [Ada Lovelace, Grace Hopper]\ncollection: notes\n---\n\nBody.\n',
+        encoding='utf-8',
+    )
+    entry = intake.snapshot(vault, 'inbox/coauthored.md')
+    context = intake.model_context(vault, entry)
+    fields, decision, _ = intake._resolve_arrival_fields(vault, entry, context)
+    assert fields['author'] == ''
+    assert decision is not None
+    assert decision['author'] == ''
+    assert intake.fallback_author(entry, vault / 'inbox/coauthored.md') == ['Ada Lovelace', 'Grace Hopper']
+
+
+def test_single_element_project_list_is_preserved_and_multi_project_list_stays_empty() -> None:
+    assert intake_decision.canonical_project(['bijou'], ['Bijou']) == 'Bijou'
+    assert intake_decision.canonical_project(['bijou', 'reader'], ['Bijou', 'Reader']) == ''
+
+
+def test_inventoried_pdf_missing_from_reading_blocks_zero_model_filing(vault: Path) -> None:
+    (vault / 'library/notes').mkdir(parents=True, exist_ok=True)
+    (vault / 'inbox/mixed').mkdir(parents=True, exist_ok=True)
+    (vault / 'inbox/mixed/note.md').write_text(
+        '---\ntitle: Mixed Bundle\nsummary: Has an omitted PDF.\ncollection: notes\n---\n\nBody.\n',
+        encoding='utf-8',
+    )
+    (vault / 'inbox/mixed/scan.pdf').write_bytes(b'%PDF-1.4\n')
+    entry = intake.snapshot(vault, 'inbox/mixed')
+    context = {
+        'source': 'inbox/mixed',
+        'snapshot_sha256': entry['snapshot_sha256'],
+        'files': entry['files'],
+        'existing_collections': ['notes'],
+        'existing_projects': [],
+        'reading': [{'path': 'note.md', 'excerpt': 'Readable markdown text.'}],
+    }
+    _, decision, _ = intake._resolve_arrival_fields(vault, entry, context)
+    assert decision is None
+
+
+def test_choice_assembler_rejects_full_decision_payload(vault: Path) -> None:
+    (vault / 'inbox/note.md').write_text('# Note\n\nSome content.\n', encoding='utf-8')
+    entry = intake.snapshot(vault, 'inbox/note.md')
+    fields = {'title': 'Note', 'slug': 'note', 'author': '', 'project': '', 'summary': 'Some content.', 'collection': ''}
+    forged = {
+        'source': entry['source'],
+        'snapshot_sha256': entry['snapshot_sha256'],
+        'disposition': 'file',
+        'collection': 'other',
+        'slug': 'forged',
+        'title': 'Forged Title',
+        'author': 'Someone Else',
+        'project': '',
+        'summary': 'Forged summary.',
+        'reason': '',
+    }
+    with pytest.raises(ValueError, match='schema'):
+        intake_decision.assemble_choice_decision(entry, fields, forged, ['notes'])

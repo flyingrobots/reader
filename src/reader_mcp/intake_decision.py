@@ -95,8 +95,13 @@ def extract_summary(frontmatter: dict[str, object], excerpt: str, title: str) ->
     return title if excerpt.strip() else ''
 
 
-def canonical_project(raw_project: str | None, existing_projects: list[str]) -> str:
+def canonical_project(raw_project: str | list[str] | None, existing_projects: list[str]) -> str:
     """Match a raw project name case-insensitively against configured projects."""
+    if isinstance(raw_project, list):
+        items = [c for v in raw_project if isinstance(v, str) and (c := _clean_label(v, 200))]
+        if len(items) != 1:
+            return ''
+        raw_project = items[0]
     if not raw_project:
         return ''
     cleaned = _clean_label(raw_project, 200)
@@ -139,7 +144,7 @@ def resolve_deterministic(
     context: dict[str, object],
     frontmatter: dict[str, object],
     author: str | None,
-    project: str | None,
+    project: str | list[str] | None,
     primary_rel: str,
 ) -> tuple[dict[str, str], dict[str, str] | None]:
     """Extract deterministic editorial fields and return a complete decision when collection is also known."""
@@ -157,11 +162,11 @@ def resolve_deterministic(
     existing_collections = [c for c in context.get('existing_collections', []) if isinstance(c, str)]
     fm_coll = frontmatter.get('collection') if isinstance(frontmatter.get('collection'), str) else ''
     collection = ''
-    if fm_coll and fm_coll in existing_collections and fm_coll not in RESERVED:
+    if fm_coll and SLUG.fullmatch(fm_coll) and fm_coll in existing_collections and fm_coll not in RESERVED:
         collection = fm_coll
     elif canon_project:
         proj_slug = slugify(canon_project, '')
-        if proj_slug and proj_slug in existing_collections and proj_slug not in RESERVED:
+        if proj_slug and SLUG.fullmatch(proj_slug) and proj_slug in existing_collections and proj_slug not in RESERVED:
             collection = proj_slug
 
     fields = {
@@ -174,7 +179,22 @@ def resolve_deterministic(
     }
 
     has_readable = any(isinstance(r.get('excerpt'), str) and r['excerpt'].strip() for r in reading_rows)
-    has_pdf_refusal = any(
+    readable_pdfs = {
+        r['path']
+        for r in reading_rows
+        if isinstance(r.get('path'), str)
+        and Path(r['path']).suffix.lower() == '.pdf'
+        and isinstance(r.get('excerpt'), str)
+        and r['excerpt'].strip()
+    }
+    inventoried_pdfs = {
+        f['path']
+        for f in context.get('files', [])
+        if isinstance(f, dict)
+        and isinstance(f.get('path'), str)
+        and Path(f['path']).suffix.lower() == '.pdf'
+    }
+    has_pdf_refusal = bool(inventoried_pdfs - readable_pdfs) or any(
         isinstance(r.get('path'), str)
         and Path(r['path']).suffix.lower() == '.pdf'
         and not (isinstance(r.get('excerpt'), str) and r['excerpt'].strip())
@@ -243,8 +263,6 @@ def assemble_choice_decision(
     options: list[str],
 ) -> dict[str, str]:
     """Combine a validated model choice with deterministically extracted fields."""
-    if isinstance(raw_choice, dict) and set(raw_choice) == DECISION_FIELDS and all(isinstance(v, str) for v in raw_choice.values()):
-        return dict(raw_choice)
     if not isinstance(raw_choice, dict) or set(raw_choice) != {'choice', 'reason'}:
         raise ValueError('Editorial choice does not match its schema')
     choice, reason = raw_choice.get('choice'), raw_choice.get('reason')

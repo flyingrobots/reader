@@ -1,4 +1,4 @@
-# 5. Deterministic inbox classification and minimal-choice LLM calls
+# 8. Deterministic inbox classification and minimal-choice LLM calls
 
 Date: 2026-12-19
 

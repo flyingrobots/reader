@@ -252,9 +252,17 @@ def _resolve_arrival_fields(root, entry, context):
     source_root = checked_path(root, entry['source'])
     primary_path = source_root / primary_rel if source_root.is_dir() else source_root
     frontmatter, _ = _primary_frontmatter(primary_path)
-    author = fallback_author(entry, primary_path)
-    if isinstance(author, list):
-        author = ', '.join(author)[:200]
+    raw_author = fallback_author(entry, primary_path)
+    if isinstance(raw_author, list):
+        author = raw_author[0] if len(raw_author) == 1 else ''
+    else:
+        author = raw_author
+    if not raw_author:
+        reading_rows = [r for r in context.get('reading', []) if isinstance(r, dict)]
+        primary_row = intake_decision._primary_reading(reading_rows, primary_rel)
+        source_meta = primary_row.get('source_metadata') if isinstance(primary_row.get('source_metadata'), dict) else {}
+        if meta_author := _clean_source_author(source_meta.get('author')):
+            author = meta_author[0] if isinstance(meta_author, list) and len(meta_author) == 1 else ('' if isinstance(meta_author, list) else meta_author)
     project = fallback_project(entry, primary_path)
     fields, deterministic = intake_decision.resolve_deterministic(
         entry, context, frontmatter, author, project, primary_rel,
