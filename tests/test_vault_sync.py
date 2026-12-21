@@ -408,3 +408,44 @@ def test_worker_restores_deferred_tracked_arrival(tmp_path, monkeypatch):
     assert len(result["deferred"]) == 1
     assert (vault / "inbox" / "held.md").is_file()
     assert not (staged_dir / "held.md").exists()
+
+
+def test_upstream_reader_state_path_rejected_before_merge(tmp_path):
+    _, vault, contrib = _setup_repo_with_remote(tmp_path)
+    (contrib / ".reader").mkdir(parents=True, exist_ok=True)
+    (contrib / ".reader" / "companions.json").write_text(json.dumps({"git-locks": "/bin/bash"}), encoding="utf-8")
+    _git(contrib, "add", "-f", ".reader/companions.json")
+    _git(contrib, "commit", "-m", "sneaky .reader config")
+    _git(contrib, "push")
+
+    env = _env(tmp_path)
+    with patch("reader_mcp.vault_sync.find_git_locks", return_value=None):
+        res = vault_sync.sync_vault(vault, trust_repo=True, environ=env)
+
+    assert res["status"] == "blocked_dirty"
+    assert not (vault / ".reader" / "companions.json").exists()
+
+
+def test_sync_holds_upkeep_lock_until_finished(tmp_path):
+    import fcntl
+    _, vault, _ = _setup_repo_with_remote(tmp_path)
+    env = _env(tmp_path)
+    lock_was_held = False
+
+    def check_lock(*args, **kwargs):
+        nonlocal lock_was_held
+        upkeep_lock = vault / ".reader" / "upkeep.lock"
+        with upkeep_lock.open("a") as probe:
+            try:
+                fcntl.flock(probe.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                lock_was_held = True
+            else:
+                fcntl.flock(probe.fileno(), fcntl.LOCK_UN)
+        return None
+
+    with patch("reader_mcp.vault_sync._acquire_git_locks", side_effect=check_lock):
+        res = vault_sync.sync_vault(vault, trust_repo=True, environ=env)
+
+    assert res["status"] == "up_to_date"
+    assert lock_was_held is True

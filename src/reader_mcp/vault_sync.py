@@ -101,7 +101,7 @@ def _has_upkeep_claims(root):
 
 @contextmanager
 def _admit_sync(root):
-    """Atomically check Upkeep claims, voice turn lock, and acquire the inbox-runner lock."""
+    """Hold upkeep.lock for the full sync lifetime while checking claims, voice turn, and run.lock (non-blocking)."""
     reader_dir = root / '.reader'
     runner_dir = reader_dir / 'inbox-runner'
     reader_dir.mkdir(parents=True, exist_ok=True)
@@ -123,13 +123,13 @@ def _admit_sync(root):
             lock_handle.close()
             yield 'An inbox run is already active in this vault.'
             return
-    try:
-        yield None
-    finally:
         try:
-            fcntl.flock(lock_handle.fileno(), fcntl.LOCK_UN)
+            yield None
         finally:
-            lock_handle.close()
+            try:
+                fcntl.flock(lock_handle.fileno(), fcntl.LOCK_UN)
+            finally:
+                lock_handle.close()
 
 
 def _acquire_git_locks(root, *, timeout=30):
@@ -167,6 +167,20 @@ def _release_git_locks(root, claim, *, timeout=30):
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         return f'Vault sync lock release failed (acquisition {acquisition}): {str(exc)[-500:]}'
     return None
+
+
+def _blocked_reader_state_paths(root, old_head, upstream_head, *, timeout=60, environ=None):
+    """Return any upstream paths targeting Reader-local `.reader/` state (case-insensitive for APFS)."""
+    diff_res = _git(
+        root, 'diff', '--name-only', '-z', f'{old_head}..{upstream_head}',
+        timeout=timeout, environ=environ,
+    )
+    if diff_res.returncode != 0:
+        raise RuntimeError('git diff failed: ' + (diff_res.stderr or diff_res.stdout)[-1000:])
+    return [
+        rel for rel in _parse_nul_paths(diff_res.stdout)
+        if rel.lower() == '.reader' or rel.lower().startswith('.reader/')
+    ]
 
 
 def _colliding_local_paths(root, old_head, upstream_head, *, timeout=60, environ=None):
@@ -324,6 +338,15 @@ def _sync_locked(root, *, timeout=60, environ=None):
             old_head=old_head,
             new_head=old_head,
             message='Local vault commits and upstream have diverged; resolve manually.',
+        )
+
+    reader_paths = _blocked_reader_state_paths(root, old_head, upstream_head, timeout=timeout, environ=environ)
+    if reader_paths:
+        return _result(
+            'blocked_dirty',
+            old_head=old_head,
+            new_head=old_head,
+            message='Upstream commit modifies Reader-local .reader/ state: ' + ', '.join(reader_paths[:5]),
         )
 
     collisions = _colliding_local_paths(root, old_head, upstream_head, timeout=timeout, environ=environ)
