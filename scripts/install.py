@@ -96,15 +96,40 @@ def _root_arg(argv: list[str] | None) -> str | None:
     return argv[idx + 1] if idx + 1 < len(argv) else None
 
 
+def _parse_claude_scope(output: str) -> str | None:
+    stripped = output.strip()
+    if stripped.startswith('{'):
+        try:
+            data = json.loads(stripped)
+            scope = data.get('scope')
+            if isinstance(scope, str):
+                return scope.strip().lower()
+        except ValueError:
+            pass
+    for line in output.splitlines():
+        s = line.strip()
+        if s.lower().startswith('scope:'):
+            return s.split(':', 1)[1].strip().lower().split()[0]
+    return None
+
+
+def _is_reader_command_for_vault(argv: list[str] | None, vault: Path) -> bool:
+    return bool(argv and len(argv) == 6 and argv[1:] == ['-m', 'reader_mcp.cli', '--root', str(vault), 'serve'])
+
+
 def _check_existing_claude(claude: str, command: list[str], vault: Path, *, replace_existing: bool) -> tuple[bool, bool, list[str] | None]:
     """Return (needs_add, replace, old_command)."""
     existing = subprocess.run([claude, 'mcp', 'get', 'reader'], capture_output=True, text=True)
     if existing.returncode == 0:
-        found = _parse_claude_command(existing.stdout + '\n' + existing.stderr)
+        combined = existing.stdout + '\n' + existing.stderr
+        found = _parse_claude_command(combined)
+        scope = _parse_claude_scope(combined)
+        # Only skip or replace when the inspected registration is actually user-scoped.
+        if scope is not None and scope != 'user':
+            return True, False, None
         if found == command:
             return False, False, found
-        found_root = _root_arg(found)
-        if found_root != str(vault):
+        if not _is_reader_command_for_vault(found, vault):
             sys.exit('Refusing to replace a different Claude Code MCP server named reader.')
         if not replace_existing:
             sys.exit("Pass --replace-existing to migrate this vault's existing Claude Code MCP server.")

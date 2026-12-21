@@ -200,3 +200,7 @@ def test_claude_command_and_args_text_parsed(tmp_path):
     parsed = mod._parse_claude_command(out)
     assert parsed == ["/some/python", "-m", "reader_mcp.cli", "--root", "/v/mine", "serve"]
     assert mod._root_arg(parsed) == "/v/mine"
+    assert mod._is_reader_command_for_vault(parsed, Path("/v/mine")) is True
+    assert mod._is_reader_command_for_vault(["other-server", "--root", "/v/mine"], Path("/v/mine")) is False
+    assert mod._parse_claude_scope("reader:\n  Scope: Local config (private to you in this project)\n") == "local"
+    assert mod._parse_claude_scope("reader:\n  Scope: User config\n") == "user"
