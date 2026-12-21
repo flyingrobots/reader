@@ -100,3 +100,62 @@ def test_claude_only_installs_mcp_and_skills_with_yes(tmp_path):
     assert any(name == "claude" and args[:3] == ["mcp", "add", "reader"] for name, args in calls)
     for skill in ("reader", "upkeep", "reflective-reading", "you-got-mail"):
         assert (claude_dir / "skills" / skill).is_symlink()
+
+
+def test_combined_print_and_claude_keeps_stdout_valid_json(tmp_path):
+    vault = _vault(tmp_path)
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    log = tmp_path / "calls.json"
+    _make_fake_cli(bin_dir, "claude", log)
+    fake_home = tmp_path / "home"
+    fake_home.mkdir()
+    env = {
+        **os.environ,
+        "HOME": str(fake_home),
+        "PATH": f"{bin_dir}:/usr/bin:/bin",
+        "CLAUDE_CONFIG_DIR": str(fake_home / ".claude"),
+    }
+    res = subprocess.run(
+        [sys.executable, str(SCRIPT), "--vault", str(vault), "--agent", "claude", "--agent", "print", "--yes"],
+        capture_output=True, text=True, env=env,
+    )
+    assert res.returncode == 0, res.stderr
+    payload = json.loads(res.stdout)
+    assert "mcpServers" in payload
+    assert "reader" in payload["mcpServers"]
+
+
+def test_claude_prefix_collision_vault_is_refused(tmp_path):
+    vault = _vault(tmp_path)
+    other_vault = tmp_path / "vault-other"
+    (other_vault / "library").mkdir(parents=True)
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    fake_home = tmp_path / "home"
+    fake_home.mkdir()
+    cli = bin_dir / "claude"
+    cli.write_text(
+        f"""#!/usr/bin/env python3
+import json, sys
+args = sys.argv[1:]
+if args[:3] == ['mcp', 'get', 'reader']:
+    print(json.dumps({{'command': '/some/python', 'args': ['-m', 'reader_mcp.cli', '--root', {str(other_vault.resolve())!r}, 'serve']}}))
+    sys.exit(0)
+sys.exit(0)
+""",
+        encoding="utf-8",
+    )
+    cli.chmod(cli.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    env = {
+        **os.environ,
+        "HOME": str(fake_home),
+        "PATH": f"{bin_dir}:/usr/bin:/bin",
+        "CLAUDE_CONFIG_DIR": str(fake_home / ".claude"),
+    }
+    res = subprocess.run(
+        [sys.executable, str(SCRIPT), "--vault", str(vault), "--agent", "claude", "--yes"],
+        capture_output=True, text=True, env=env,
+    )
+    assert res.returncode != 0
+    assert "different Claude Code MCP server" in res.stderr

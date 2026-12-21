@@ -5,6 +5,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import sys
@@ -13,7 +14,7 @@ import tempfile
 SKILLS = ('reader', 'upkeep', 'reflective-reading', 'you-got-mail')
 
 
-def _link_skills(code: Path, vault: Path, skills_dir: Path, *, replace_existing: bool):
+def _check_skills(code: Path, vault: Path, skills_dir: Path, *, replace_existing: bool) -> list[tuple[Path, Path]]:
     links = []
     for name in SKILLS:
         link, target = skills_dir / name, code / 'skills' / name
@@ -23,6 +24,10 @@ def _link_skills(code: Path, vault: Path, skills_dir: Path, *, replace_existing:
             if link.resolve() != target and not replace_existing:
                 sys.exit("Pass --replace-existing to migrate this vault's existing skills.")
         links.append((link, target))
+    return links
+
+
+def _apply_skills(links: list[tuple[Path, Path]]):
     for link, target in links:
         link.parent.mkdir(parents=True, exist_ok=True)
         if link.is_symlink() and link.resolve() == target:
@@ -34,50 +39,81 @@ def _link_skills(code: Path, vault: Path, skills_dir: Path, *, replace_existing:
         os.replace(pending, link)
 
 
-def _check_existing_codex(codex: str, command: list[str], vault: Path, *, replace_existing: bool) -> tuple[int, bool, list[str]]:
+def _check_existing_codex(codex: str, command: list[str], vault: Path, *, replace_existing: bool) -> tuple[bool, bool, list[str]]:
+    """Return (needs_add, replace, old_command)."""
     existing = subprocess.run([codex, 'mcp', 'get', 'reader', '--json'], capture_output=True, text=True)
     old = [str(vault / '.venv/bin/python'), '-m', 'reader_mcp.cli', '--root', str(vault), 'serve']
-    replace = False
     if existing.returncode == 0:
         transport = json.loads(existing.stdout).get('transport', {})
-        if transport.get('command') != command[0] or transport.get('args') != command[1:]:
-            if not replace_existing or transport.get('command') != old[0] or transport.get('args') != old[1:]:
-                sys.exit('Refusing to replace a different MCP server named reader.')
-            replace = True
-    elif 'No MCP server named' not in existing.stderr:
+        if transport.get('command') == command[0] and transport.get('args') == command[1:]:
+            return False, False, old
+        if not replace_existing or transport.get('command') != old[0] or transport.get('args') != old[1:]:
+            sys.exit('Refusing to replace a different MCP server named reader.')
+        return True, True, old
+    if 'No MCP server named' not in existing.stderr:
         sys.exit(existing.stderr or 'Could not inspect MCP configuration.')
-    return existing.returncode, replace, old
+    return True, False, old
 
 
-def _install_codex(code: Path, vault: Path, command: list[str], codex: str, *, replace_existing: bool):
-    home = Path(os.environ.get('CODEX_HOME', str(Path.home() / '.codex')))
-    rc, replace, old = _check_existing_codex(codex, command, vault, replace_existing=replace_existing)
-    if replace:
-        subprocess.run([codex, 'mcp', 'remove', 'reader'], check=True)
-    if replace or rc:
+def _parse_claude_command(output: str) -> list[str] | None:
+    """Extract command argv from `claude mcp get reader` output (JSON or human text)."""
+    stripped = output.strip()
+    if stripped.startswith('{'):
         try:
-            subprocess.run([codex, 'mcp', 'add', 'reader', '--', *command], check=True)
-        except subprocess.CalledProcessError:
-            if replace:
-                subprocess.run([codex, 'mcp', 'add', 'reader', '--', *old], check=True)
-            raise
-    _link_skills(code, vault, home / 'skills', replace_existing=replace_existing)
+            data = json.loads(stripped)
+            cmd = data.get('command')
+            args = data.get('args') or []
+            if isinstance(cmd, str) and isinstance(args, list):
+                return [cmd, *[str(a) for a in args]]
+        except ValueError:
+            pass
+    for line in output.splitlines():
+        if line.strip().lower().startswith('command:'):
+            raw = line.split(':', 1)[1].strip()
+            if raw:
+                try:
+                    return shlex.split(raw)
+                except ValueError:
+                    return raw.split()
+    return None
 
 
-def _install_claude(code: Path, vault: Path, command: list[str], claude: str, *, replace_existing: bool):
-    home = Path(os.environ.get('CLAUDE_CONFIG_DIR', str(Path.home() / '.claude')))
+def _root_arg(argv: list[str] | None) -> str | None:
+    if not argv or '--root' not in argv:
+        return None
+    idx = argv.index('--root')
+    return argv[idx + 1] if idx + 1 < len(argv) else None
+
+
+def _check_existing_claude(claude: str, command: list[str], vault: Path, *, replace_existing: bool) -> tuple[bool, bool, list[str] | None]:
+    """Return (needs_add, replace, old_command)."""
     existing = subprocess.run([claude, 'mcp', 'get', 'reader'], capture_output=True, text=True)
     if existing.returncode == 0:
-        output = existing.stdout + existing.stderr
-        if str(vault) not in output:
+        found = _parse_claude_command(existing.stdout + '\n' + existing.stderr)
+        if found == command:
+            return False, False, found
+        found_root = _root_arg(found)
+        if found_root != str(vault):
             sys.exit('Refusing to replace a different Claude Code MCP server named reader.')
-        if not replace_existing and command[0] not in output:
+        if not replace_existing:
             sys.exit("Pass --replace-existing to migrate this vault's existing Claude Code MCP server.")
-        subprocess.run([claude, 'mcp', 'remove', 'reader'], check=True)
-    elif 'No MCP server named' not in existing.stderr and 'not found' not in existing.stderr.lower():
+        return True, True, found
+    stderr_lower = existing.stderr.lower()
+    if 'no mcp server named' not in stderr_lower and 'not found' not in stderr_lower:
         sys.exit(existing.stderr or 'Could not inspect Claude Code MCP configuration.')
-    subprocess.run([claude, 'mcp', 'add', 'reader', '--', *command], check=True)
-    _link_skills(code, vault, home / 'skills', replace_existing=replace_existing)
+    return True, False, None
+
+
+def _apply_mcp(cli: str, command: list[str], *, needs_add: bool, replace: bool, old: list[str] | None):
+    if replace:
+        subprocess.run([cli, 'mcp', 'remove', 'reader'], check=True)
+    if needs_add:
+        try:
+            subprocess.run([cli, 'mcp', 'add', 'reader', '--', *command], check=True)
+        except subprocess.CalledProcessError:
+            if replace and old:
+                subprocess.run([cli, 'mcp', 'add', 'reader', '--', *old], check=True)
+            raise
 
 
 def _confirm(agents: list[str], vault: Path, *, yes: bool):
@@ -126,6 +162,7 @@ def main():
         if not selected:
             sys.exit('Neither codex nor claude was found on PATH. Pass --agent print for manual MCP configuration.')
 
+    print_mode = 'print' in selected
     if selected == ['print']:
         print(json.dumps({'mcpServers': {'reader': {'command': command[0], 'args': command[1:]}}}, indent=2))
         return
@@ -140,6 +177,19 @@ def main():
 
     _confirm(install_targets, vault, yes=args.yes)
 
+    # Preflight ALL registrations and skill paths BEFORE writing .reader/config.json.
+    plans = {}
+    for target in install_targets:
+        if target == 'codex':
+            home = Path(os.environ.get('CODEX_HOME', str(Path.home() / '.codex')))
+            links = _check_skills(code, vault, home / 'skills', replace_existing=args.replace_existing)
+            needs_add, replace, old = _check_existing_codex(bins[target], command, vault, replace_existing=args.replace_existing)
+        else:
+            home = Path(os.environ.get('CLAUDE_CONFIG_DIR', str(Path.home() / '.claude')))
+            links = _check_skills(code, vault, home / 'skills', replace_existing=args.replace_existing)
+            needs_add, replace, old = _check_existing_claude(bins[target], command, vault, replace_existing=args.replace_existing)
+        plans[target] = (links, needs_add, replace, old)
+
     runtime = code / '.reader'
     runtime.mkdir(exist_ok=True)
     with tempfile.NamedTemporaryFile(mode='w', dir=runtime, delete=False) as out:
@@ -148,24 +198,24 @@ def main():
     os.replace(temporary, runtime / 'config.json')
 
     for target in install_targets:
-        if target == 'codex':
-            _install_codex(code, vault, command, bins[target], replace_existing=args.replace_existing)
-        elif target == 'claude':
-            _install_claude(code, vault, command, bins[target], replace_existing=args.replace_existing)
+        links, needs_add, replace, old = plans[target]
+        _apply_mcp(bins[target], command, needs_add=needs_add, replace=replace, old=old)
+        _apply_skills(links)
 
-    if 'print' in selected:
+    if print_mode:
         print(json.dumps({'mcpServers': {'reader': {'command': command[0], 'args': command[1:]}}}, indent=2))
 
+    info_stream = sys.stderr if print_mode else sys.stdout
     # Reader SSH keys name this launcher, so moving the checkout only needs this step again.
     try:
         spec = importlib.util.spec_from_file_location('reader_remote', code / 'skills/reader/scripts/remote.py')
         remote = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(remote)
         launcher = remote.write_launcher(code / 'skills/reader/scripts/reader.py')
-        print(f'Stable launcher: {launcher}')
+        print(f'Stable launcher: {launcher}', file=info_stream)
     except (ValueError, OSError) as exc:
         print(f'Stable launcher not written: {exc}', file=sys.stderr)
-    print(f"Reader code: {code}\nPrivate vault: {vault}\nMCP and four skills installed for: {', '.join(install_targets)}.")
+    print(f"Reader code: {code}\nPrivate vault: {vault}\nMCP and four skills installed for: {', '.join(install_targets)}.", file=info_stream)
 
 
 if __name__ == '__main__':
