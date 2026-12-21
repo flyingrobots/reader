@@ -1749,7 +1749,7 @@ keys.command({name:'cclear',help:'Empty the location list',run:()=>quickfix.clea
 keys.command({name:'marks',help:'Your marks, in this document first',run:()=>panels.open('marks')});
 keys.command({name:'registers',aliases:['reg','display','di'],help:'What you have yanked, with citations',run:()=>panels.open('registers')});
 keys.command({name:'help',aliases:['h'],args:'[command]',help:'This map; `:help grep` jumps to a command',complete:typed=>prefixed(keys.commands(),typed),run:topic=>openHelp(topic)});
-const tutor=createTutor({keys,openHelp});
+const tutor=createTutor({keys,openHelp,hasDoc:()=>!!state.doc});
 keys.command({name:'tutor',help:'Open the interactive keyboard lesson',run:()=>tutor.open()});
 // The key map's surroundings; keys.renderHelp() writes the generated lists into #help-keys.
 const HELP_INTRO='Space is your leader. Comma works too. <kbd>v</kbd> selects from the keyboard and <kbd>:</kbd> takes a command. No commands run while you’re writing.';

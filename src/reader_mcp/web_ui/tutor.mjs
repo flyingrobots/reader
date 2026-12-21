@@ -148,7 +148,7 @@ export function createTutorState({keys,storage=globalThis.localStorage,isActive=
 }
 
 /** Mount the `:tutor` panel UI in the browser. */
-export function createTutor({keys,storage=globalThis.localStorage,openHelp=()=>{}}={}){
+export function createTutor({keys,storage=globalThis.localStorage,openHelp=()=>{},hasDoc=()=>true}={}){
   let panel=null,live=null;
   const isOpen=()=>!!panel&&!panel.hidden;
   const tracker=createTutorState({
@@ -191,6 +191,8 @@ export function createTutor({keys,storage=globalThis.localStorage,openHelp=()=>{
     }
     const progress=panel.querySelector('[data-tutor-progress]');
     if(progress)progress.textContent=`${count} of ${total} complete`;
+    const docNote=panel.querySelector('[data-tutor-doc-note]');
+    if(docNote)docNote.hidden=!!hasDoc();
   }
 
   function open(){
@@ -213,10 +215,9 @@ export function createTutor({keys,storage=globalThis.localStorage,openHelp=()=>{
         +`</header>`
         +`<p class="quiet sm:hidden">This interactive lesson needs a keyboard. <a href="#" data-tutor-guide>Open the keyboard guide</a> instead.</p>`
         +`<div class="callout">`
-        +`<h2>Practice section</h2>`
-        +`<p class="quiet">Try each key right here. Progress saves on this device and never writes to your vault.</p>`
-        +`<h3>Second practice heading</h3>`
-        +`<p class="quiet">Use heading jumps, leader hints, marks, search, and Escape in any order. You can close this lesson at any step.</p>`
+        +`<h2>Practice notes</h2>`
+        +`<p class="quiet">Try each key here. Progress saves on this device and never writes to your vault (practice highlights are suppressed while this lesson is open).</p>`
+        +`<p class="quiet" data-tutor-doc-note hidden>Some steps (heading jumps and highlight) require an open document. Open any document, then run <code>:tutor</code> again to complete them.</p>`
         +`</div>`
         +`<ol data-tutor-steps></ol>`
         +`<p class="sr-only" role="status" aria-live="polite" data-tutor-live></p>`;

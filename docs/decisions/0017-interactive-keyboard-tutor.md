@@ -48,6 +48,9 @@ Add a `:tutor` command that opens a built-in client-side keyboard lesson
 
 - `keys.mjs` gains a small subscriber API (`onEvent`) with no change to
   existing key dispatch or timeout behavior (ADR 0004).
-- `:tutor` works on any view, including the homepage with no document open.
+- `:tutor` opens on any view; document-dependent steps (heading jumps and
+  highlighting) require an open document and display a prerequisite note when
+  invoked without one. While `:tutor` is open, practice highlights are
+  suppressed so no annotation is written to the vault.
 - Browser-reserved keys (for example `Ctrl+W` in some browsers) remain noted
   via Reader's existing `Space W` alias.
