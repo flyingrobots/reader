@@ -118,3 +118,46 @@ def test_highlights_orphaned_anchor_and_snapshot_check(tmp_path):
         assert "snapshot" in str(exc).lower()
     else:
         raise AssertionError("Expected ValueError for mismatched snapshot")
+
+
+def test_highlights_instant_filter_fenced_heading_updated_at_and_lazy_load(tmp_path):
+    from unittest.mock import patch
+    ann = _seed_vault(tmp_path)
+    # Timezone-equivalent instant: Z must match +00:00.
+    app = WebLibrary(tmp_path)
+    tz_res = app.highlights("You", since="2026-12-01T10:00:00Z", until="2026-12-01T10:00:00Z")
+    assert tz_res["total"] == 1
+    assert tz_res["items"][0]["document_path"] == "library/proj-a/one.md"
+
+    # Fenced code block containing "# Install deps" must not mask "# Real section".
+    code_doc = tmp_path / "library" / "proj-a" / "code.md"
+    code_doc.write_text(
+        "# Real section\n\n```sh\n# Install deps\nnpm ci\n```\n\nTarget prose quote.\n",
+        encoding="utf-8",
+    )
+    _, text, _ = ann.document("library/proj-a/code.md")
+    start = text.index("Target prose quote.")
+    t = ann.create(
+        "library/proj-a/code.md", start, start + len("Target prose quote."),
+        "You", "note", None, "33333333-3333-4333-8333-333333333333",
+    )
+    t = ann.reply(t["id"], "Alice", "later reply", None, "44444444-4444-4444-8444-444444444444")
+    reply_ts = t["comments"][-1]["created_at"]
+
+    res_code = app.highlights("You", path="library/proj-a/code.md")
+    assert res_code["items"][0]["heading"] == "Real section"
+    assert res_code["items"][0]["updated_at"] == reply_ts
+
+    # Lazy page-scoped loading: limit=1 reads at most 1 source file.
+    read_paths = []
+    real_doc = app.annotations.document
+
+    def spy_doc(rel):
+        read_paths.append(rel)
+        return real_doc(rel)
+
+    with patch.object(app.annotations, "document", side_effect=spy_doc):
+        page = app.highlights("You", limit=1)
+    assert page["total"] == 4
+    assert len(page["items"]) == 1
+    assert len(read_paths) == 1

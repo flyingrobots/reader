@@ -365,6 +365,7 @@ class WebLibrary:
     def highlights(self, participant, *, include_others=False, path=None, project=None, kind=None,
                    since=None, until=None, order='newest', offset=0, limit=50, expected_snapshot=None):
         """Read-only collection of highlights, warnings, and comments across the library (#466)."""
+        from datetime import datetime as _dt, timezone as _tz
         participant = self.engagement.participant(participant)
         if kind is not None and kind not in ('highlight', 'warning'):
             raise ValueError('Expected kind to be highlight or warning')
@@ -373,16 +374,82 @@ class WebLibrary:
         if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 100:
             raise ValueError('Expected offset >= 0 and 1 <= limit <= 100')
 
-        def _date_prefix(value):
-            if value is None:
+        def _parse_instant(value):
+            if not value or not isinstance(value, str):
                 return None
-            return str(value)[:10] if len(str(value)) == 10 else str(value)
+            try:
+                parsed = _dt.fromisoformat(value.replace('Z', '+00:00'))
+            except ValueError:
+                return None
+            return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=_tz.utc)
 
-        since_cmp = _date_prefix(since)
-        until_cmp = _date_prefix(until)
+        since_date = since if (isinstance(since, str) and len(since) == 10) else None
+        until_date = until if (isinstance(until, str) and len(until) == 10) else None
+        since_dt = None if since_date else (_parse_instant(since) if since is not None else None)
+        until_dt = None if until_date else (_parse_instant(until) if until is not None else None)
 
         works, _ = self.works()
-        work_meta = {w['primary']: w for w in works}
+        work_index = WorkIndex(works)
+
+        def _heading_before(text, offset_pos):
+            heading = None
+            fence = None
+            for line in text[:offset_pos].splitlines():
+                stripped = line.lstrip()
+                if fence is None:
+                    m_open = re.match(r'^(`{3,}|~{3,})', stripped)
+                    if m_open:
+                        fence = m_open.group(1)
+                        continue
+                    m_head = re.match(r'^#{1,6}\s+(.+?)\s*$', stripped)
+                    if m_head:
+                        heading = m_head.group(1).strip()
+                else:
+                    if re.match(r'^' + re.escape(fence[0]) + r'{' + str(len(fence)) + r',}\s*$', stripped):
+                        fence = None
+            return heading
+
+        matched = []
+        for thread in self.engagement.inventory(path=path):
+            owner = thread.get('owner', '')
+            if not include_others and owner != participant:
+                continue
+            t_kind = thread.get('kind', 'highlight')
+            if kind is not None and t_kind != kind:
+                continue
+            doc_path = thread['document_path']
+            meta = work_index.known(doc_path) or {}
+            projects = list(meta.get('projects') or [])
+            if project is not None and project not in projects:
+                continue
+            created = thread.get('created_at') or ''
+            created_dt = _parse_instant(created)
+            if since_date is not None and created[:10] < since_date:
+                continue
+            if since_dt is not None and (created_dt is None or created_dt < since_dt):
+                continue
+            if until_date is not None and created[:10] > until_date:
+                continue
+            if until_dt is not None and (created_dt is None or created_dt > until_dt):
+                continue
+            all_comments = list(thread.get('comments') or [])
+            comment_times = [c.get('created_at') for c in all_comments if c.get('created_at')]
+            updated_at = max(comment_times) if comment_times else (thread.get('updated_at') or created)
+            matched.append((thread, meta, projects, t_kind, owner, all_comments, created, updated_at))
+
+        if order == 'newest':
+            matched.sort(key=lambda r: (r[6], r[0]['id']), reverse=True)
+        elif order == 'oldest':
+            matched.sort(key=lambda r: (r[6], r[0]['id']))
+        else:
+            matched.sort(key=lambda r: (r[0]['document_path'], r[6], r[0]['id']))
+
+        snapshot_payload = [[r[0]['id'], r[0].get('revision', 1)] for r in matched]
+        snapshot = hashlib.sha256(json.dumps(snapshot_payload, separators=(',', ':')).encode()).hexdigest()
+        if expected_snapshot is not None and expected_snapshot != snapshot:
+            raise ValueError('Highlights snapshot changed; reload before paging')
+
+        # Load source bytes only for the requested page (never for the entire inventory).
         doc_cache = {}
 
         def _doc(rel):
@@ -394,34 +461,9 @@ class WebLibrary:
                     doc_cache[rel] = None
             return doc_cache[rel]
 
-        def _heading_before(text, offset_pos):
-            heading = None
-            for match in re.finditer(r'(?m)^#{1,6}\s+(.+?)\s*$', text[:offset_pos]):
-                heading = match.group(1).strip()
-            return heading
-
-        items = []
-        for thread in self.engagement.inventory(path=path):
-            owner = thread.get('owner', '')
-            if not include_others and owner != participant:
-                continue
-            t_kind = thread.get('kind', 'highlight')
-            if kind is not None and t_kind != kind:
-                continue
+        page_items = []
+        for thread, meta, projects, t_kind, owner, all_comments, created, updated_at in matched[offset:offset + limit]:
             doc_path = thread['document_path']
-            meta = work_meta.get(doc_path) or {}
-            projects = list(meta.get('projects') or [])
-            if project is not None and project not in projects:
-                continue
-            created = thread.get('created_at') or ''
-            if since_cmp is not None:
-                lhs = created[:10] if len(since_cmp) == 10 else created
-                if lhs < since_cmp:
-                    continue
-            if until_cmp is not None:
-                lhs = created[:10] if len(until_cmp) == 10 else created
-                if lhs > until_cmp:
-                    continue
             cached = _doc(doc_path)
             if cached is None:
                 anchor_status = 'missing'
@@ -431,9 +473,8 @@ class WebLibrary:
                 anchor = self.annotations.anchor(thread, data, text)
                 anchor_status = anchor['status']
                 heading = _heading_before(text, anchor['start']) if 'start' in anchor else None
-            all_comments = list(thread.get('comments') or [])
             comments = all_comments if include_others else [c for c in all_comments if c.get('author') == participant]
-            items.append({
+            page_items.append({
                 'id': thread['id'],
                 'document_path': doc_path,
                 'title': meta.get('title') or PurePosixPath(doc_path).stem.replace('-', ' '),
@@ -445,28 +486,15 @@ class WebLibrary:
                 'heading': heading,
                 'anchor_status': anchor_status,
                 'created_at': created,
-                'updated_at': thread.get('updated_at') or created,
+                'updated_at': updated_at,
                 'resolved': bool(thread.get('resolved')),
                 'revision': thread.get('revision', 1),
             })
 
-        if order == 'newest':
-            items.sort(key=lambda r: (r['created_at'], r['id']), reverse=True)
-        elif order == 'oldest':
-            items.sort(key=lambda r: (r['created_at'], r['id']))
-        else:
-            items.sort(key=lambda r: (r['document_path'], r['created_at'], r['id']))
-
-        snapshot_payload = [[r['id'], r['revision']] for r in items]
-        snapshot = hashlib.sha256(json.dumps(snapshot_payload, separators=(',', ':')).encode()).hexdigest()
-        if expected_snapshot is not None and expected_snapshot != snapshot:
-            raise ValueError('Highlights snapshot changed; reload before paging')
-
-        page = items[offset:offset + limit]
         return {
             'participant': participant,
             'include_others': bool(include_others),
-            'total': len(items),
+            'total': len(matched),
             'offset': offset,
             'limit': limit,
             'order': order,
@@ -478,7 +506,7 @@ class WebLibrary:
                 'since': since,
                 'until': until,
             },
-            'items': page,
+            'items': page_items,
         }
 
     def works(self):
