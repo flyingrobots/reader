@@ -63,6 +63,7 @@
      },
      "read": "boolean",
      "read_at": "string:datetime",
+     "readable_text": "boolean",
      "threads": "number",
      "title": "string",
      "topics": {
@@ -101,6 +102,7 @@
        "string:datetime"
       ]
      },
+     "readable_text": "boolean",
      "threads": "number",
      "title": "string",
      "topics": {
