@@ -14,14 +14,13 @@ from reader_mcp import vault_sync
 
 
 def _git(cwd, *args, env=None):
-    merged = {
+    merged = vault_config.git_env({
         **os.environ,
         "GIT_AUTHOR_NAME": "Test Author",
         "GIT_AUTHOR_EMAIL": "test@example.com",
         "GIT_COMMITTER_NAME": "Test Author",
         "GIT_COMMITTER_EMAIL": "test@example.com",
-        "GIT_TERMINAL_PROMPT": "0",
-    }
+    })
     if env:
         merged.update(env)
     return subprocess.run(
@@ -63,6 +62,7 @@ def _env(tmp_path, **extra):
 def test_git_env_strips_override_vars_and_disables_prompts():
     source = {
         "PATH": "/usr/bin",
+        "GIT_TERMINAL_PROMPT": "1",
         "GIT_DIR": "/evil/.git",
         "GIT_WORK_TREE": "/evil",
         "GIT_INDEX_FILE": "/evil/index",
@@ -277,3 +277,134 @@ def test_init_records_trust_only_when_git_not_skipped(tmp_path, monkeypatch):
     res_trusted = init_mod.init_vault(adopted_trusted, adopt=True, trust_repo=True, no_open=True)
     assert res_trusted["git_skipped"] is False
     assert vault_config.is_trusted_repo(adopted_trusted)
+
+    # Already-initialized untrusted vault records trust on retry with --adopt --trust-repo
+    res_retry = init_mod.init_vault(adopted_untrusted, adopt=True, trust_repo=True, no_open=True)
+    assert res_retry["status"] == "already_initialized"
+    assert vault_config.is_trusted_repo(adopted_untrusted)
+
+
+def test_corrupt_config_returns_structured_error(tmp_path):
+    _, vault, _ = _setup_repo_with_remote(tmp_path)
+    cfg = tmp_path / "cfg"
+    cfg.mkdir(exist_ok=True)
+    (cfg / "config.json").write_text("{not-json", encoding="utf-8")
+    res = vault_sync.sync_vault(vault, environ={"READER_CONFIG_DIR": str(cfg)})
+    assert res["status"] == "error"
+
+
+def test_ignored_local_collision_blocks_fast_forward(tmp_path):
+    _, vault, contrib = _setup_repo_with_remote(tmp_path)
+    (vault / ".gitignore").write_text(".reader/\n", encoding="utf-8")
+    _git(vault, "add", ".gitignore")
+    _git(vault, "commit", "-m", "ignore .reader")
+    _git(vault, "push")
+
+    local_payload = vault / ".reader" / "inbox" / "arrival.md"
+    local_payload.parent.mkdir(parents=True, exist_ok=True)
+    local_payload.write_text("LOCAL SECRET BYTES\n", encoding="utf-8")
+
+    _git(contrib, "pull", "--ff-only")
+    remote_payload = contrib / ".reader" / "inbox" / "arrival.md"
+    remote_payload.parent.mkdir(parents=True, exist_ok=True)
+    remote_payload.write_text("REMOTE OVERWRITE\n", encoding="utf-8")
+    _git(contrib, "add", "-f", ".reader/inbox/arrival.md")
+    _git(contrib, "commit", "-m", "collide with ignored file")
+    _git(contrib, "push")
+
+    env = _env(tmp_path)
+    with patch("reader_mcp.vault_sync.find_git_locks", return_value=None):
+        res = vault_sync.sync_vault(vault, trust_repo=True, environ=env)
+    assert res["status"] == "blocked_dirty"
+    assert local_payload.read_text(encoding="utf-8") == "LOCAL SECRET BYTES\n"
+
+
+def test_upkeep_claims_and_first_sync_lock_file(tmp_path):
+    _, vault, _ = _setup_repo_with_remote(tmp_path)
+    env = _env(tmp_path)
+    with patch("reader_mcp.vault_sync.find_git_locks", return_value=None):
+        res = vault_sync.sync_vault(vault, trust_repo=True, environ=env)
+    assert res["status"] == "up_to_date"
+    assert (vault / ".reader" / "inbox-runner" / "run.lock").exists()
+
+    (vault / ".reader" / "upkeep-claims.json").write_text(json.dumps({"inbox/a.md": "worker-1"}), encoding="utf-8")
+    with patch("reader_mcp.vault_sync.find_git_locks", return_value=None):
+        busy = vault_sync.sync_vault(vault, trust_repo=True, environ=env)
+    assert busy["status"] == "busy"
+
+
+def test_updated_includes_preexisting_waiting_arrivals(tmp_path):
+    _, vault, contrib = _setup_repo_with_remote(tmp_path)
+    waiting = vault / ".reader" / "inbox" / "local.md"
+    waiting.parent.mkdir(parents=True, exist_ok=True)
+    waiting.write_text("waiting\n", encoding="utf-8")
+
+    (contrib / "library" / "other.md").write_text("# Other\n", encoding="utf-8")
+    _git(contrib, "add", ".")
+    _git(contrib, "commit", "-m", "library update")
+    _git(contrib, "push")
+
+    env = _env(tmp_path, READER_INBOX=".reader/inbox")
+    with patch("reader_mcp.vault_sync.find_git_locks", return_value=None):
+        res = vault_sync.sync_vault(vault, trust_repo=True, environ=env)
+    assert res["status"] == "updated"
+    assert "inbox/local.md" in res["arrivals"]
+
+
+def test_git_locks_release_failure_retains_updated_result(tmp_path):
+    _, vault, contrib = _setup_repo_with_remote(tmp_path)
+    (contrib / "inbox" / "new.md").write_text("# New\n", encoding="utf-8")
+    _git(contrib, "add", ".")
+    _git(contrib, "commit", "-m", "new arrival")
+    _git(contrib, "push")
+
+    real_run = subprocess.run
+
+    def flaky_release(args, *a, **kw):
+        if args and args[0] == "/fake/git-locks":
+            if args[1] == "claim":
+                return subprocess.CompletedProcess(
+                    args, 0, stdout=json.dumps({"event": "claimed", "acquisition": "acq-9"}), stderr=""
+                )
+            return subprocess.CompletedProcess(args, 1, stdout="", stderr="release boom")
+        return real_run(args, *a, **kw)
+
+    env = _env(tmp_path)
+    with patch("reader_mcp.vault_sync.find_git_locks", return_value="/fake/git-locks"), \
+         patch("reader_mcp.vault_sync.subprocess.run", side_effect=flaky_release):
+        res = vault_sync.sync_vault(vault, trust_repo=True, environ=env)
+
+    assert res["status"] == "updated"
+    assert res["arrivals"] == ["inbox/new.md"]
+    assert "warning" in res
+    assert "release boom" in res["warning"]
+
+
+def test_worker_restores_deferred_tracked_arrival(tmp_path, monkeypatch):
+    monkeypatch.delenv("READER_INBOX", raising=False)
+    _, vault, _ = _setup_repo_with_remote(tmp_path)
+    (vault / "inbox" / "held.md").write_text("# Held\n", encoding="utf-8")
+    _git(vault, "add", ".")
+    _git(vault, "commit", "-m", "tracked held arrival")
+    _git(vault, "push")
+
+    runtime = vault / ".reader" / "inbox-runner"
+    runtime.mkdir(parents=True, exist_ok=True)
+    staged_dir = vault / ".reader" / "inbox"
+    staged_dir.mkdir(parents=True, exist_ok=True)
+    os.rename(vault / "inbox" / "held.md", staged_dir / "held.md")
+
+    run_id = "00000000-0000-4000-8000-000000000001"
+    (runtime / "selection.json").write_text(json.dumps({
+        "run_id": run_id,
+        "arrivals": ["inbox/held.md"],
+        "files": ["inbox/held.md"],
+    }), encoding="utf-8")
+
+    with patch("reader_mcp.intake.arrival_choices.held", return_value={"held.md"}):
+        result = intake.worker(vault, "codex", run_id)
+
+    assert result["status"] == "verified"
+    assert len(result["deferred"]) == 1
+    assert (vault / "inbox" / "held.md").is_file()
+    assert not (staged_dir / "held.md").exists()

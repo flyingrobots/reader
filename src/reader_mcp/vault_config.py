@@ -26,7 +26,7 @@ def git_env(environ=None):
     """Return a copy of the environment with inherited Git location overrides stripped and prompts disabled."""
     source = os.environ if environ is None else environ
     env = {k: v for k, v in source.items() if k not in GIT_OVERRIDE_VARS}
-    env.setdefault('GIT_TERMINAL_PROMPT', '0')
+    env['GIT_TERMINAL_PROMPT'] = '0'
     return env
 
 

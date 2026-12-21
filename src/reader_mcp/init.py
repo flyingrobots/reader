@@ -266,6 +266,9 @@ def init_vault(
         if _is_existing_vault(target):
             if current_default is None:
                 record_default(target)
+            git_marker = target / ".git"
+            if trust_repo and (git_marker.exists() or git_marker.is_symlink()):
+                record_trusted_repo(target)
             return {
                 "status": "already_initialized",
                 "vault": str(target),

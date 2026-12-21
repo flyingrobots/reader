@@ -507,6 +507,9 @@ def run_git(root, *args, input=None):
 def restore_deferred_tracked_arrivals(root, sources):
     """Move deferred Git-tracked arrivals back from inbox_dir(root) to inbox/ to prevent dangling deletions."""
     root = Path(root)
+    git_marker = root / '.git'
+    if not (git_marker.exists() or git_marker.is_symlink()):
+        return []
     restored = []
     for source in sources:
         if not isinstance(source, str) or not source.startswith('inbox/') or source == 'inbox/README.md':
@@ -1061,6 +1064,8 @@ def worker(root, codex, run_id):
                  'filed': [e['destination'] for e in plan['entries'] if e.get('filed')],
                  'deferred': [{'source': e['source'], 'reason': e['decision']['reason']} for e in plan['entries'] if e['decision']['disposition'] == 'defer'],
                  'warnings': plan.get('warnings', []), 'swept': [plan['swept']] if plan.get('swept') else []}
+        if batch['deferred']:
+            restore_deferred_tracked_arrivals(root, [item['source'] for item in batch['deferred']])
         queue['results'].append(batch)
         queue['entries'] = queue['entries'][len(plan['entries']):]
         atomic(queue_path, queue, limit=MAX_PLAN)
