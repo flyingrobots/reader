@@ -202,6 +202,7 @@ export function createTutor({keys,storage=globalThis.localStorage,openHelp=()=>{
       panel.setAttribute('role','region');
       panel.setAttribute('aria-label','Interactive keyboard tutor');
       panel.setAttribute('data-slot','card');
+      panel.tabIndex=-1;
       panel.innerHTML=
         `<header class="help-keys-head">`
         +`<div><strong>Keyboard tutor</strong> <span class="quiet" data-tutor-progress></span></div>`
@@ -219,7 +220,7 @@ export function createTutor({keys,storage=globalThis.localStorage,openHelp=()=>{
         +`</div>`
         +`<ol data-tutor-steps></ol>`
         +`<p class="sr-only" role="status" aria-live="polite" data-tutor-live></p>`;
-      document.body.appendChild(panel);
+      document.body.prepend(panel);
       live=panel.querySelector('[data-tutor-live]');
       panel.querySelector('[data-tutor-reset]')?.addEventListener('click',()=>tracker.reset());
       panel.querySelector('[data-tutor-close]')?.addEventListener('click',()=>close());
@@ -227,6 +228,8 @@ export function createTutor({keys,storage=globalThis.localStorage,openHelp=()=>{
     }
     panel.hidden=false;
     render();
+    panel.scrollIntoView?.({block:'start'});
+    panel.focus?.({preventScroll:true});
   }
 
   function close(){
