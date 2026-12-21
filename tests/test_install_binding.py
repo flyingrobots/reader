@@ -35,7 +35,7 @@ else:sys.exit(2)
 
 def run(setup,*args):
     code,vault,_,_,env=setup
-    return subprocess.run([sys.executable,str(code/'scripts/install.py'),'--vault',str(vault),*args],env=env,capture_output=True,text=True)
+    return subprocess.run([sys.executable,str(code/'scripts/install.py'),'--vault',str(vault),'--agent','codex','--yes',*args],env=env,capture_output=True,text=True)
 
 
 def test_installs_explicit_vault_and_all_skills_idempotently(setup):
