@@ -362,6 +362,167 @@ class WebLibrary:
         self.local_model.close()
         self.private.close()
 
+    def highlights(self, participant, *, include_others=False, path=None, project=None, kind=None,
+                   since=None, until=None, order='newest', offset=0, limit=50, expected_snapshot=None):
+        """Read-only collection of highlights, warnings, and comments across the library (#466)."""
+        from datetime import date as _date, datetime as _dt, timezone as _tz
+        participant = self.engagement.participant(participant)
+        if kind is not None and kind not in ('highlight', 'warning'):
+            raise ValueError('Expected kind to be highlight or warning')
+        if order not in ('newest', 'oldest', 'document'):
+            raise ValueError('Expected order to be newest, oldest, or document')
+        if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 100:
+            raise ValueError('Expected offset >= 0 and 1 <= limit <= 100')
+
+        def _parse_instant(value):
+            if not value or not isinstance(value, str):
+                return None
+            try:
+                parsed = _dt.fromisoformat(value.replace('Z', '+00:00'))
+            except ValueError:
+                return None
+            return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=_tz.utc)
+
+        def _parse_bound(name, value):
+            if value is None:
+                return None, None
+            if not isinstance(value, str) or not value:
+                raise ValueError(f'Invalid {name} filter: expected YYYY-MM-DD or ISO timestamp')
+            if len(value) == 10:
+                try:
+                    _date.fromisoformat(value)
+                except ValueError as exc:
+                    raise ValueError(f'Invalid {name} filter: {value!r}') from exc
+                return value, None
+            parsed = _parse_instant(value)
+            if parsed is None:
+                raise ValueError(f'Invalid {name} filter: {value!r}')
+            return None, parsed
+
+        since_date, since_dt = _parse_bound('since', since)
+        until_date, until_dt = _parse_bound('until', until)
+
+        works, _ = self.works()
+        work_index = WorkIndex(works)
+
+        def _heading_before(text, offset_pos):
+            heading = None
+            fence = None
+            for line in text[:offset_pos].splitlines():
+                stripped = line.lstrip()
+                if fence is None:
+                    m_open = re.match(r'^(`{3,}|~{3,})', stripped)
+                    if m_open:
+                        fence = m_open.group(1)
+                        continue
+                    m_head = re.match(r'^#{1,6}\s+(.+?)\s*$', stripped)
+                    if m_head:
+                        heading = m_head.group(1).strip()
+                else:
+                    if re.match(r'^' + re.escape(fence[0]) + r'{' + str(len(fence)) + r',}\s*$', stripped):
+                        fence = None
+            return heading
+
+        matched = []
+        for thread in self.engagement.inventory(path=path):
+            owner = thread.get('owner', '')
+            if not include_others and owner != participant:
+                continue
+            t_kind = thread.get('kind', 'highlight')
+            if kind is not None and t_kind != kind:
+                continue
+            doc_path = thread['document_path']
+            meta = work_index.known(doc_path) or {}
+            projects = list(meta.get('projects') or [])
+            if project is not None and project not in projects:
+                continue
+            created = thread.get('created_at') or ''
+            created_dt = _parse_instant(created)
+            if since_date is not None and created[:10] < since_date:
+                continue
+            if since_dt is not None and (created_dt is None or created_dt < since_dt):
+                continue
+            if until_date is not None and created[:10] > until_date:
+                continue
+            if until_dt is not None and (created_dt is None or created_dt > until_dt):
+                continue
+            all_comments = list(thread.get('comments') or [])
+            comment_times = [c.get('created_at') for c in all_comments if c.get('created_at')]
+            updated_at = max(comment_times) if comment_times else (thread.get('updated_at') or created)
+            matched.append((thread, meta, projects, t_kind, owner, all_comments, created, updated_at))
+
+        if order == 'newest':
+            matched.sort(key=lambda r: (r[6], r[0]['id']), reverse=True)
+        elif order == 'oldest':
+            matched.sort(key=lambda r: (r[6], r[0]['id']))
+        else:
+            matched.sort(key=lambda r: (r[0]['document_path'], r[6], r[0]['id']))
+
+        snapshot_payload = [[r[0]['id'], r[0].get('revision', 1)] for r in matched]
+        snapshot = hashlib.sha256(json.dumps(snapshot_payload, separators=(',', ':')).encode()).hexdigest()
+        if expected_snapshot is not None and expected_snapshot != snapshot:
+            raise ValueError('Highlights snapshot changed; reload before paging')
+
+        # Load source bytes only for the requested page (never for the entire inventory).
+        doc_cache = {}
+
+        def _doc(rel):
+            if rel not in doc_cache:
+                try:
+                    data, text, _ = self.annotations.document(rel)
+                    doc_cache[rel] = (data, text)
+                except (ValueError, OSError, UnicodeDecodeError):
+                    doc_cache[rel] = None
+            return doc_cache[rel]
+
+        page_items = []
+        for thread, meta, projects, t_kind, owner, all_comments, created, updated_at in matched[offset:offset + limit]:
+            doc_path = thread['document_path']
+            cached = _doc(doc_path)
+            if cached is None:
+                anchor_status = 'missing'
+                heading = None
+            else:
+                data, text = cached
+                anchor = self.annotations.anchor(thread, data, text)
+                anchor_status = anchor['status']
+                heading = _heading_before(text, anchor['start']) if 'start' in anchor else None
+            comments = all_comments if include_others else [c for c in all_comments if c.get('author') == participant]
+            page_items.append({
+                'id': thread['id'],
+                'document_path': doc_path,
+                'title': meta.get('title') or PurePosixPath(doc_path).stem.replace('-', ' '),
+                'projects': projects,
+                'kind': t_kind,
+                'owner': owner,
+                'quote': thread['anchor']['quote'],
+                'comments': comments,
+                'heading': heading,
+                'anchor_status': anchor_status,
+                'created_at': created,
+                'updated_at': updated_at,
+                'resolved': bool(thread.get('resolved')),
+                'revision': thread.get('revision', 1),
+            })
+
+        return {
+            'participant': participant,
+            'include_others': bool(include_others),
+            'total': len(matched),
+            'offset': offset,
+            'limit': limit,
+            'order': order,
+            'snapshot': snapshot,
+            'filters': {
+                'path': path,
+                'project': project,
+                'kind': kind,
+                'since': since,
+                'until': until,
+            },
+            'items': page_items,
+        }
+
     def works(self):
         path = self.root / 'indexes/coverage.json'
         if path.exists():
@@ -1720,6 +1881,26 @@ class WebHandler(BaseHTTPRequestHandler):
             elif parsed.path == '/api/discussion':
                 path = args.get('path', '')
                 self.json(library.annotations.list(path) | {'attention': library.engagement.attention(args.get('participant', self.server.participant), path)})
+            elif parsed.path == '/api/highlights':
+                def _num(name, default):
+                    val = args.get(name, str(default))
+                    if not val.isdigit() or len(val) > 5:
+                        raise ValueError(f'Expected {name} as a non-negative integer')
+                    return int(val)
+                include_others = args.get('include_others', '').lower() in ('1', 'true', 'yes')
+                self.json(library.highlights(
+                    args.get('participant', self.server.participant),
+                    include_others=include_others,
+                    path=args.get('path') or args.get('document') or None,
+                    project=args.get('project') or None,
+                    kind=args.get('kind') or None,
+                    since=args.get('since') or None,
+                    until=args.get('until') or None,
+                    order=args.get('order', 'newest'),
+                    offset=_num('offset', 0),
+                    limit=_num('limit', 50),
+                    expected_snapshot=args.get('expected_snapshot') or None,
+                ))
             elif parsed.path == '/api/resolve-batch':
                 targets = parse_qs(parsed.query, keep_blank_values=True).get('target', [])
                 self.json(library.resolve_many(args.get('from', ''), targets))
