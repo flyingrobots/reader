@@ -1232,6 +1232,7 @@ function captureSelection(given=null){
   }catch(error){state.selected=null;hidePanel('selection-tools');if(!error.offline&&captureSelection.failed!==quote)toast(error.message);captureSelection.failed=quote;}
 }
 async function createAnnotation(kind,comment=''){
+  if(tutor?.isOpen()&&kind==='highlight'&&!comment){hidePanel('selection-tools');getSelection()?.removeAllRanges();toast('Practice highlight recorded (nothing saved to your vault).');return;}
   const selected=state.selected;if(!selected||selected.path!==state.doc?.path&&!embeds.doc(selected.path))throw new Error('Select the passage again.');
   const key=JSON.stringify([kind,comment]);selected.requests[key] ||= crypto.randomUUID();
   const thread=await api('api/annotations',{operation:'create',path:selected.path,start:selected.start,end:selected.end,owner:state.prefs.participant,comment,expected_sha256:selected.sha256,request_id:selected.requests[key],kind});

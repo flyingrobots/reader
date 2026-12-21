@@ -87,11 +87,12 @@ export function createKeys({drawHelp=()=>{},guard=()=>false,escape=()=>{},change
   const live=(entry,event)=>entry.run&&(!entry.when||entry.when(event));
   function clearPending(){pending=[];count='';register=null;choice=0;}
   function call(entry,args,event,tokens=sequence(entry.tokens)){
+    const dispatchMode=mode();
     const context={count:count?Math.min(LIMITS.count,+count):0,register,args,event,keys:api};
     clearPending();
     const result=entry.run(context);
     if(result&&typeof result.catch==='function')result.catch(error=>{console.error(error);notify(error.message||String(error),'error');});
-    if(result!==false){record(tokens,entry.hint||entry.help||entry.keys,'accepted');emitEvent({kind:'accept',mode:mode(),keys:entry.keys,hint:entry.hint||'',help:entry.help||'',group:entry.group||''});}
+    if(result!==false){record(tokens,entry.hint||entry.help||entry.keys,'accepted');emitEvent({kind:'accept',mode:dispatchMode,keys:entry.keys,hint:entry.hint||'',help:entry.help||'',group:entry.group||''});}
     return result!==false;
   }
   /** Run the first live exact binding that does not decline; true when one ran. */

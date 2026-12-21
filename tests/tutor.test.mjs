@@ -87,3 +87,27 @@ test('tutor detects command-line and visual highlight acceptance',()=>{
     assert.equal(tutor.completed().has('command'),true);
   });
 });
+
+test('tutor captures dispatch mode when handler exits visual and ignores events while inactive',()=>{
+  const storage=memoryStorage();
+  const keys=createKeys({storage});
+  let active=false;
+  keys.defineMode('visual',{label:()=>'VISUAL',escape:()=>keys.leave('visual')});
+  keys.map(
+    {mode:'normal',keys:'j',hint:'Scroll down',run:()=>{}},
+    {mode:'normal',keys:'v',run:()=>keys.enter('visual')},
+    {mode:'visual',keys:'h',help:'Highlight selection',run:()=>keys.leave('visual')},
+  );
+  const tutor=createTutorState({keys,storage,isActive:()=>active});
+
+  // Inactive: scrolling must not complete the step.
+  keys.feed('j');
+  assert.equal(tutor.completed().has('scroll'),false);
+
+  // Active: highlight handler synchronously exits visual mode, yet step completes.
+  active=true;
+  keys.feed('v');
+  keys.feed('h');
+  assert.equal(keys.mode(),'normal');
+  assert.equal(tutor.completed().has('highlight'),true);
+});

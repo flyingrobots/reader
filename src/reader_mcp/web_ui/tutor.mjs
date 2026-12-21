@@ -110,7 +110,7 @@ export function resolveStepKeys(step,listed=[]){
 }
 
 /** Stateful step tracker backed by device storage. Does not touch the DOM. */
-export function createTutorState({keys,storage=globalThis.localStorage,onChange=()=>{}}={}){
+export function createTutorState({keys,storage=globalThis.localStorage,isActive=()=>true,onChange=()=>{}}={}){
   let done=new Set();
   try{
     const saved=JSON.parse(storage?.getItem(TUTOR_STORAGE_KEY)||'[]');
@@ -122,6 +122,7 @@ export function createTutorState({keys,storage=globalThis.localStorage,onChange=
   }
 
   function handleEvent(event){
+    if(!isActive())return;
     for(const step of TUTOR_STEPS){
       if(done.has(step.id))continue;
       if(step.matchEvent(event)){
@@ -149,9 +150,11 @@ export function createTutorState({keys,storage=globalThis.localStorage,onChange=
 /** Mount the `:tutor` panel UI in the browser. */
 export function createTutor({keys,storage=globalThis.localStorage,openHelp=()=>{}}={}){
   let panel=null,live=null;
+  const isOpen=()=>!!panel&&!panel.hidden;
   const tracker=createTutorState({
     keys,
     storage,
+    isActive:isOpen,
     onChange(change){
       if(!panel)return;
       render();
@@ -176,13 +179,13 @@ export function createTutor({keys,storage=globalThis.localStorage,openHelp=()=>{
         const status=done.has(step.id)?'complete':idx===nextIndex?'current':'pending';
         const statusLabel=status==='complete'?'Complete':status==='current'?'Current':'Pending';
         const keyBadges=resolveStepKeys(step,listed).map(k=>`<kbd>${esc(k)}</kbd>`).join(' ');
-        return `<li class="tutor-step tutor-${status}" data-tutor-step="${esc(step.id)}" data-status="${status}">`
-          +`<div class="tutor-step-head">`
-          +`<span class="tutor-step-state">${esc(statusLabel)}</span>`
-          +`<span class="tutor-step-title">${esc(step.title)}</span>`
-          +`<span class="tutor-step-keys">${keyBadges}</span>`
+        return `<li data-tutor-step="${esc(step.id)}" data-status="${status}">`
+          +`<div>`
+          +`<span>${esc(statusLabel)}</span> `
+          +`<strong>${esc(step.title)}</strong> `
+          +`<span>${keyBadges}</span>`
           +`</div>`
-          +`<p class="tutor-step-desc">${esc(step.instruction)}</p>`
+          +`<p class="quiet">${esc(step.instruction)}</p>`
           +`</li>`;
       }).join('');
     }
@@ -198,23 +201,24 @@ export function createTutor({keys,storage=globalThis.localStorage,openHelp=()=>{
       panel.className='tutor-panel';
       panel.setAttribute('role','region');
       panel.setAttribute('aria-label','Interactive keyboard tutor');
+      panel.setAttribute('data-slot','card');
       panel.innerHTML=
-        `<header class="tutor-header">`
-        +`<div><strong>Keyboard tutor</strong> <span data-tutor-progress></span></div>`
-        +`<div class="tutor-actions">`
+        `<header class="help-keys-head">`
+        +`<div><strong>Keyboard tutor</strong> <span class="quiet" data-tutor-progress></span></div>`
+        +`<div class="diagram-zoom">`
         +`<button type="button" data-tutor-reset>Reset</button>`
         +`<button type="button" data-tutor-close aria-label="Close keyboard tutor">Close</button>`
         +`</div>`
         +`</header>`
-        +`<p class="tutor-mobile-note">This interactive lesson needs a keyboard. <a href="#" data-tutor-guide>Open the keyboard guide</a> instead.</p>`
-        +`<div class="tutor-sandbox">`
+        +`<p class="quiet sm:hidden">This interactive lesson needs a keyboard. <a href="#" data-tutor-guide>Open the keyboard guide</a> instead.</p>`
+        +`<div class="callout">`
         +`<h2>Practice section</h2>`
-        +`<p>Try each key right here. Progress saves on this device and never writes to your vault.</p>`
+        +`<p class="quiet">Try each key right here. Progress saves on this device and never writes to your vault.</p>`
         +`<h3>Second practice heading</h3>`
-        +`<p>Use heading jumps, leader hints, marks, search, and Escape in any order. You can close this lesson at any step.</p>`
+        +`<p class="quiet">Use heading jumps, leader hints, marks, search, and Escape in any order. You can close this lesson at any step.</p>`
         +`</div>`
-        +`<ol class="tutor-steps" data-tutor-steps></ol>`
-        +`<p class="tutor-live" role="status" aria-live="polite" data-tutor-live></p>`;
+        +`<ol data-tutor-steps></ol>`
+        +`<p class="sr-only" role="status" aria-live="polite" data-tutor-live></p>`;
       document.body.appendChild(panel);
       live=panel.querySelector('[data-tutor-live]');
       panel.querySelector('[data-tutor-reset]')?.addEventListener('click',()=>tracker.reset());
@@ -228,8 +232,6 @@ export function createTutor({keys,storage=globalThis.localStorage,openHelp=()=>{
   function close(){
     if(panel)panel.hidden=true;
   }
-
-  const isOpen=()=>!!panel&&!panel.hidden;
 
   return {open,close,isOpen,reset:()=>tracker.reset(),completed:()=>tracker.completed(),destroy:()=>{tracker.destroy();panel?.remove();panel=null;}};
 }
