@@ -145,3 +145,25 @@ test('tutor mounts as a fixed scrollable panel above two-page reading layer',()=
     globalThis.document=prevDoc;
   }
 });
+
+test('tutor scroll ignores non-scroll j bindings and resolves visual entry + highlight + remapped command line',()=>{
+  const storage=memoryStorage();
+  const keys=createKeys({storage});
+  keys.map(
+    {mode:'normal',keys:'j',hint:'Next spread',run:()=>{}},
+    {mode:'normal',keys:'v',help:'Select from the keyboard',run:()=>{}},
+    {mode:'visual',keys:'h',help:'Highlight selection',run:()=>{}},
+    {mode:'normal',keys:';',help:'Type a command in the status line',run:()=>{}},
+  );
+  const tutor=createTutorState({keys,storage});
+
+  // Turning a spread with j must NOT complete the scroll step.
+  keys.feed('j');
+  assert.equal(tutor.completed().has('scroll'),false);
+
+  const highlightStep=TUTOR_STEPS.find(s=>s.id==='highlight');
+  assert.deepEqual(resolveStepKeys(highlightStep,keys.listed()),['v','h']);
+
+  const commandStep=TUTOR_STEPS.find(s=>s.id==='command');
+  assert.deepEqual(resolveStepKeys(commandStep,keys.listed()),[';']);
+});

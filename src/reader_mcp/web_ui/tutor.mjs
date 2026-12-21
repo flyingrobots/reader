@@ -15,8 +15,8 @@ export const TUTOR_STEPS=[
     title:'Scroll the page',
     instruction:'Scroll down or up through the text.',
     fallbackKeys:['j','k'],
-    findKeys:listed=>listed.filter(e=>e.mode.includes('normal')&&e.runs&&(matchesHint(e,/^scroll (down|up)/i)||hasBinding(e,['j','k']))),
-    matchEvent:e=>e.kind==='accept'&&e.mode==='normal'&&(matchesHint(e,/^scroll (down|up)/i)||['j','k'].includes(e.keys)),
+    findKeys:listed=>listed.filter(e=>e.mode.includes('normal')&&e.runs&&matchesHint(e,/^scroll (down|up)/i)),
+    matchEvent:e=>e.kind==='accept'&&e.mode==='normal'&&matchesHint(e,/^scroll (down|up)/i),
   },
   {
     id:'heading',
@@ -71,15 +71,19 @@ export const TUTOR_STEPS=[
     title:'Use the command line',
     instruction:'Open the command line, press Tab to complete a command, and run it.',
     fallbackKeys:[':'],
-    findKeys:listed=>listed.filter(e=>e.mode.includes('normal')&&e.runs&&e.keys===':'),
-    matchEvent:e=>e.kind==='open-line'||e.kind==='command'||(e.kind==='accept'&&e.keys===':'),
+    findKeys:listed=>listed.filter(e=>e.mode.includes('normal')&&e.runs&&(matchesHint(e,/type a command in the status line/i)||e.keys===':')),
+    matchEvent:e=>e.kind==='open-line'||e.kind==='command'||(e.kind==='accept'&&(matchesHint(e,/type a command in the status line/i)||e.keys===':')),
   },
   {
     id:'highlight',
     title:'Highlight a passage',
     instruction:'Enter VISUAL mode, select text, and highlight it.',
     fallbackKeys:['v','h'],
-    findKeys:listed=>listed.filter(e=>e.mode.includes('visual')&&e.runs&&matchesHint(e,/highlight/i)),
+    findKeys:listed=>{
+      const enter=listed.filter(e=>e.mode.includes('normal')&&e.runs&&matchesHint(e,/select from the keyboard/i));
+      const mark=listed.filter(e=>e.mode.includes('visual')&&e.runs&&matchesHint(e,/highlight/i));
+      return [...enter,...mark];
+    },
     matchEvent:e=>e.kind==='accept'&&e.mode==='visual'&&matchesHint(e,/highlight/i),
   },
   {

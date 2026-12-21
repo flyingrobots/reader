@@ -518,7 +518,7 @@ function wireDocumentLinks(root) {
 }
 
 function closeContext() {
-  quiz?.close();writingPrompts?.close();
+  quiz?.close();writingPrompts?.close();tutor?.close();
   if(visual?.active())visual.exit();panels?.close(false);keys?.closeLine(false);
   closeChat();links?.hide();hideChartTooltip();floatingTip('passage-tooltip').classList.remove('visible');hidePanel('selection-tools');closeThreadPanel();hidePanel('find-bar');versions?.close();
   closeAppDialogs();
