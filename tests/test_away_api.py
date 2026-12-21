@@ -128,3 +128,22 @@ def test_away_handles_deleted_document_with_receipt(tmp_path):
     assert res["totals"]["changed"] == 1
     assert res["changed"][0]["path"] == "library/notes/changed.md"
     assert res["changed"][0]["deleted"] is True
+
+
+def test_away_digest_error_is_not_reported_as_deleted(tmp_path):
+    from unittest.mock import patch
+    _seed_vault(tmp_path)
+    app = WebLibrary(tmp_path)
+    real_digest = app.digest
+
+    def flaky_digest(rel):
+        if rel == "library/notes/changed.md":
+            raise ValueError("Document changed while reading; reopen it")
+        return real_digest(rel)
+
+    with patch.object(app, "digest", side_effect=flaky_digest):
+        res = app.away("You")
+
+    row = next(r for r in res["changed"] if r["path"] == "library/notes/changed.md")
+    assert row["deleted"] is False
+    assert "changed while reading" in row["error"]

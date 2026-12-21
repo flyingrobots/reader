@@ -56,16 +56,27 @@ def build_away(library, participant, *, offset=0, limit=50, expected_snapshot=No
         meta = work_meta.get(rel) or {}
         title = meta.get('title') or PurePosixPath(rel).stem.replace('-', ' ')
         target = library.root / rel
+        error = None
         try:
             current_ver = library.digest(rel)
             deleted = False
             changed_at = _mtime_iso(target)
-        except (ValueError, OSError):
+        except FileNotFoundError:
             current_ver = None
             deleted = True
             changed_at = None
-        if deleted or current_ver != receipt_ver:
-            changed.append({
+        except (ValueError, OSError) as exc:
+            if not target.exists() and not target.is_symlink():
+                current_ver = None
+                deleted = True
+                changed_at = None
+            else:
+                current_ver = None
+                deleted = False
+                changed_at = _mtime_iso(target)
+                error = str(exc)
+        if deleted or error is not None or current_ver != receipt_ver:
+            row = {
                 'path': rel,
                 'title': title,
                 'receipt_at': receipt_at,
@@ -73,7 +84,10 @@ def build_away(library, participant, *, offset=0, limit=50, expected_snapshot=No
                 'receipt_sha256': receipt_ver,
                 'current_sha256': current_ver,
                 'deleted': deleted,
-            })
+            }
+            if error is not None:
+                row['error'] = error
+            changed.append(row)
 
     changed.sort(key=lambda r: (r['changed_at'] or '', r['path']), reverse=True)
 
