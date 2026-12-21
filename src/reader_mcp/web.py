@@ -453,7 +453,7 @@ class WebLibrary:
                     data = None  # A binary companion opens with a download, never a UTF-8 error.
         metadata = parse_metadata(data).metadata if data is not None and kind in ('.md', '.markdown') else {}
         return {'path': path, 'sha256': digest, 'kind': kind, 'text': data.decode('utf-8') if data is not None else None,
-                'readable_text': (data is not None) or kind in ('.pdf', *HTML_FORMATS),
+                'readable_text': kind in (*TEXT_FORMATS, '.pdf', *HTML_FORMATS),
                 'title': metadata.get('title') or file.stem.replace('-', ' '), 'metadata': metadata,
                 'file_url': '/api/file?path=' + quote(path, safe=''),
                 'item': None if preview else {'key': 'document:' + path, 'version': digest},

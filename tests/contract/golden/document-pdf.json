@@ -14,6 +14,7 @@
   },
   "path": "string",
   "preview": "boolean",
+  "readable_text": "boolean",
   "sha256": "string:sha256",
   "text": "null",
   "title": "string"

@@ -604,7 +604,7 @@ async function navigate(path,{thread=null,fragment='',record=true,commit=null,at
       article.append(note,frame);
     } else if(doc.text===null){
       if(/\.(png|jpe?g|gif|webp|svg|avif|bmp|ico)$/i.test(doc.kind))article.innerHTML=`<img class="document-image" src="${esc(doc.file_url)}" alt="${esc(title)}">`;
-      else{const fmt=((doc.kind||'').replace(/^\./,'').toUpperCase()||'file');article.innerHTML=`<div class="document-unsupported" role="note"><p><strong>${esc(fmt)} file</strong> — Reader cannot show or search the text of this format yet.</p><p><a href="${esc(doc.file_url)}&amp;download=1" download data-reader-download>Download original ${esc(fmt)} file</a></p></div>`;}
+      else{const fmt=((doc.kind||'').replace(/^\./,'').toUpperCase()||'file');const msg=doc.readable_text===false?`Reader cannot show or search the text of this format yet.`:`The text of this ${esc(fmt)} file could not be displayed as UTF-8.`;article.innerHTML=`<div class="document-unsupported" role="note"><p><strong>${esc(fmt)} file</strong> — ${msg}</p><p><a href="${esc(doc.file_url)}&amp;download=1" download data-reader-download>Download original ${esc(fmt)} file</a></p></div>`;}
     }
     else {const pre=document.createElement('pre');pre.textContent=doc.text;article.append(pre);}
     const speechSlot=$('#article-speech');if(!historical&&!doc.preview&&(doc.text!==null||doc.kind==='.pdf'))mountArticleSpeech(speechSlot,{path:doc.path,sourceSha:doc.sha256,onRead:()=>speech.send('article')});else speechSlot?.remove();
