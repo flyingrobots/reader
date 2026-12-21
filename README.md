@@ -140,110 +140,25 @@ phone width and can be added to a home screen.
 
 ## Quick start
 
-You need Python 3.11 or newer, [uv](https://docs.astral.sh/uv/) and Git.
-
-### Install the command
-
-To put a `reader` command on your PATH without keeping a clone:
+You need Python 3.11 or newer, [uv](https://docs.astral.sh/uv/), and Git.
 
 ```sh
-uv tool install git+https://github.com/flyingrobots/reader
-reader demo --open
+curl -LsSf https://astral.sh/uv/install.sh | sh                  # install uv (skip if installed)
+uv tool install git+https://github.com/flyingrobots/reader       # install the `reader` command
+reader demo --open                                               # try the demo library on http://127.0.0.1:8780
+reader init ~/my-vault                                           # create a ready vault and set it as default
+reader web                                                       # open your vault on http://127.0.0.1:8766
 ```
 
-uv builds Reader from the repository into its own environment; if it warns that its
-tool folder is not on your PATH, run `uv tool update-shell` once. The package is named
-`reader-library` and the command is `reader`, so later versions and removal go by the
-package name:
+If anything is missing or misconfigured, run `reader doctor` ([details](docs/doctor.md)) — it reports what each gap disables and how to fix it without changing anything.
 
-```sh
-uv tool upgrade reader-library      # move to the newest commit on the main branch
-uv tool uninstall reader-library
-```
+`uv tool install` puts `reader` on your PATH (run `uv tool update-shell` once if uv warns about its tool folder). The package name is `reader-library`, so upgrade with `uv tool upgrade reader-library` and remove with `uv tool uninstall reader-library`.
 
-With the command installed, type `reader` wherever this page writes
-`uv run --locked reader`. The helpers under `scripts/` (the always-on service, the
-agent integrations and the tests) are not part of the installed package; they need
-the clone described next.
+- `reader demo --open` builds a disposable library in `~/Reader Demo` (public-domain essays, highlights, threads, editions, inbox arrivals, and scripted voices that need no AI), binds to `127.0.0.1:8780` (or another free port if taken), and opens your browser. Ctrl-C stops it; see [the demo vault](docs/demo.md) and [First steps](docs/guide/first-steps.md). Use `reader demo --export-static DIR` for a [static web demo](docs/demo.md#static-web-demo).
+- `reader init ~/my-vault` creates `library/` and `inbox/`, initializes Git, copies the read-only starter `voices.json` and `AGENTS.md`, builds the keyword search index, and records it as your default vault. Add `--adopt` to initialize an existing folder without moving or committing existing files (if it already has `.git`, starter files stay untracked and zero Git commands run unless you also pass `--trust-repo`), `--obsidian` to also create `.obsidian/`, and `--no-open` to skip offering to start `reader web`.
+- `reader web` serves your default vault on `http://127.0.0.1:8766` (loopback only). Run `reader index` for semantic search (downloads a small embedding model into `.reader/`) or `reader index --no-semantic` for keyword and fuzzy only. To switch vaults, run `reader config vault ~/other-vault` or pass `--root ~/other-vault` ([details](docs/separate-vault.md#which-vault-a-command-uses)).
 
-### Run from a clone
-
-```sh
-git clone https://github.com/flyingrobots/reader.git
-cd reader
-uv sync --locked
-```
-
-`uv run reader --root "$READER_ROOT" doctor` reports what is installed, what each missing part disables and
-how to repair it ([`reader doctor`](docs/doctor.md)). It changes nothing.
-
-### Try the demo
-
-Try it on a ready-made example library first:
-
-```sh
-uv run --locked reader demo --open
-```
-
-This builds a disposable demo vault in `~/Reader Demo` (public-domain essays and a
-fictional software project, with highlights, threads, editions, a reading queue,
-inbox arrivals and chat with scripted voices that need no AI), indexes it, and
-opens the reader in your browser. Ctrl-C stops it; run it again to refresh the
-dates. It never touches a folder that is not an earlier demo. See
-[the demo vault](docs/demo.md) for options and sources, and start with
-[First steps](docs/guide/first-steps.md) in the guide. `reader demo --export-static DIR`
-writes the same library as a static website that runs entirely in the browser; see
-[static web demo](docs/demo.md#static-web-demo).
-
-When you are ready for your own documents, create a vault in one command (it
-creates `library/` and `inbox/`, initializes Git, copies the read-only starter
-`voices.json` and `AGENTS.md`, builds the keyword search index, and records it
-as your default vault):
-
-```sh
-uv run --locked reader init ~/my-vault
-```
-
-Add `--adopt` to initialize an existing folder without moving or committing
-files that are already there (for a folder that already has `.git`, starter
-files are left untracked and zero Git commands are run unless you also pass
-`--trust-repo`), `--obsidian` to also create `.obsidian/`, and `--no-open` to
-skip offering to start `reader web`. To do the steps manually instead:
-
-```sh
-mkdir -p ~/my-vault/library ~/my-vault/inbox
-cd ~/my-vault && git init
-```
-
-Run the web reader and open <http://127.0.0.1:8766>:
-
-```sh
-uv run --locked reader --root ~/my-vault web
-```
-
-The server binds to loopback only. To build the search index (the first run
-downloads a small embedding model into the vault's `.reader/`):
-
-```sh
-uv run --locked reader --root ~/my-vault index
-uv run --locked reader --root ~/my-vault index --no-semantic   # keyword and fuzzy only, no download
-```
-
-To stop typing `--root`, make the vault your default; `reader config vault`
-then shows which vault a command uses and why
-([details](docs/separate-vault.md#which-vault-a-command-uses)):
-
-```sh
-uv run --locked reader config vault ~/my-vault
-uv run --locked reader web
-```
-
-To install the MCP server and agent skills for Codex and record the vault for
-`scripts/start_web.py`, run `python3 scripts/install.py --vault ~/my-vault`. It
-requires `codex` on your PATH; other MCP clients can be pointed at the stdio
-server by hand. The Obsidian sidebar plugin is optional. Both are covered in
-[separate-vault setup](docs/separate-vault.md), [delivery](docs/delivery.md) and
-[the Obsidian plugin](docs/obsidian-plugin.md).
+Clone-based setup, `scripts/`, and tests live under [Development](#development).
 
 ### Companion projects
 
@@ -362,6 +277,26 @@ unless you choose `--scope library` for search and reading too. See
   [roadmap](ROADMAP.md), [contributing and releases](CONTRIBUTING.md)
 
 ## Development
+
+### Run from a clone
+
+The helpers under `scripts/` (the always-on service, agent integrations, and tests) live in the repository clone rather than the installed package:
+
+```sh
+git clone https://github.com/flyingrobots/reader.git
+cd reader
+uv sync --locked
+uv run --locked reader --root "$READER_ROOT" doctor
+```
+
+To install the MCP server and agent skills for Codex and record the vault for
+`scripts/start_web.py`, run `python3 scripts/install.py --vault ~/my-vault`. It
+requires `codex` on your PATH; other MCP clients can be pointed at the stdio
+server by hand. The Obsidian sidebar plugin is optional. Both are covered in
+[separate-vault setup](docs/separate-vault.md), [delivery](docs/delivery.md) and
+[the Obsidian plugin](docs/obsidian-plugin.md).
+
+### Running tests
 
 Tests use synthetic fixtures and never open your vault or run a real model CLI;
 stand-ins such as `tests/fake_voice.py` and `tests/fake_lmstudio.py` take their
