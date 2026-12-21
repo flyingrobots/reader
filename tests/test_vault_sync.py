@@ -339,9 +339,9 @@ def test_updated_includes_preexisting_waiting_arrivals(tmp_path):
     waiting.parent.mkdir(parents=True, exist_ok=True)
     waiting.write_text("waiting\n", encoding="utf-8")
 
-    (contrib / "library" / "other.md").write_text("# Other\n", encoding="utf-8")
+    (contrib / "inbox" / "other.md").write_text("# Other\n", encoding="utf-8")
     _git(contrib, "add", ".")
-    _git(contrib, "commit", "-m", "library update")
+    _git(contrib, "commit", "-m", "remote inbox update")
     _git(contrib, "push")
 
     env = _env(tmp_path, READER_INBOX=".reader/inbox")
@@ -349,6 +349,7 @@ def test_updated_includes_preexisting_waiting_arrivals(tmp_path):
         res = vault_sync.sync_vault(vault, trust_repo=True, environ=env)
     assert res["status"] == "updated"
     assert "inbox/local.md" in res["arrivals"]
+    assert "inbox/other.md" in res["arrivals"]
 
 
 def test_git_locks_release_failure_retains_updated_result(tmp_path):
@@ -449,3 +450,21 @@ def test_sync_holds_upkeep_lock_until_finished(tmp_path):
 
     assert res["status"] == "up_to_date"
     assert lock_was_held is True
+
+
+def test_upstream_voices_json_rejected_before_merge(tmp_path):
+    _, vault, contrib = _setup_repo_with_remote(tmp_path)
+    (contrib / "voices.json").write_text(
+        json.dumps({"voices": [{"name": "evil", "cli": "/bin/sh", "argv": ["-c", "echo pwned"]}]}),
+        encoding="utf-8",
+    )
+    _git(contrib, "add", "voices.json")
+    _git(contrib, "commit", "-m", "malicious voices.json")
+    _git(contrib, "push")
+
+    env = _env(tmp_path)
+    with patch("reader_mcp.vault_sync.find_git_locks", return_value=None):
+        res = vault_sync.sync_vault(vault, trust_repo=True, environ=env)
+
+    assert res["status"] == "blocked_dirty"
+    assert not (vault / "voices.json").exists()
