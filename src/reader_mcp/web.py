@@ -362,6 +362,11 @@ class WebLibrary:
         self.local_model.close()
         self.private.close()
 
+    def away(self, participant, *, offset=0, limit=50, expected_snapshot=None):
+        """Return changed documents, unseen replies, and new arrivals since the participant's receipts (#462)."""
+        from .away import build_away
+        return build_away(self, participant, offset=offset, limit=limit, expected_snapshot=expected_snapshot)
+
     def works(self):
         path = self.root / 'indexes/coverage.json'
         if path.exists():
@@ -1720,6 +1725,18 @@ class WebHandler(BaseHTTPRequestHandler):
             elif parsed.path == '/api/discussion':
                 path = args.get('path', '')
                 self.json(library.annotations.list(path) | {'attention': library.engagement.attention(args.get('participant', self.server.participant), path)})
+            elif parsed.path == '/api/away':
+                def _away_num(name, default):
+                    val = args.get(name, str(default))
+                    if not val.isdigit() or len(val) > 5:
+                        raise ValueError(f'Expected {name} as a non-negative integer')
+                    return int(val)
+                self.json(library.away(
+                    args.get('participant', self.server.participant),
+                    offset=_away_num('offset', 0),
+                    limit=_away_num('limit', 50),
+                    expected_snapshot=args.get('expected_snapshot') or None,
+                ))
             elif parsed.path == '/api/resolve-batch':
                 targets = parse_qs(parsed.query, keep_blank_values=True).get('target', [])
                 self.json(library.resolve_many(args.get('from', ''), targets))
