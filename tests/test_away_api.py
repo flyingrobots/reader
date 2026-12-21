@@ -1,7 +1,7 @@
 """Tests for read-only 'While you were away' API (/api/away, #462)."""
+from datetime import datetime, timezone
 import json
 import os
-import time
 from reader_mcp.annotations import Annotations
 from reader_mcp.engagement import Engagement
 from reader_mcp.web import WebLibrary
@@ -41,10 +41,10 @@ def _seed_vault(tmp_path):
     reread.write_text("# Reread\n\nUpdated and read again.\n", encoding="utf-8")
     reread_item = eng.document("library/notes/reread.md")
 
-    # Write arrival.md with a timestamp strictly after old_ts/new_ts
+    # Write arrival.md with a fixed timestamp strictly after old_ts/new_ts
     arrival.write_text("# Arrival\n\nBrand new document.\n", encoding="utf-8")
-    future = time.time() + 3600
-    os.utime(arrival, (future, future))
+    after_cutoff = datetime(2026, 12, 11, 10, 0, tzinfo=timezone.utc).timestamp()
+    os.utime(arrival, (after_cutoff, after_cutoff))
 
     # Create a thread with an unseen reply from Alice
     ann = Annotations(tmp_path)
@@ -147,3 +147,59 @@ def test_away_digest_error_is_not_reported_as_deleted(tmp_path):
     row = next(r for r in res["changed"] if r["path"] == "library/notes/changed.md")
     assert row["deleted"] is False
     assert "changed while reading" in row["error"]
+
+
+def test_away_excludes_quiz_receipt_from_cutoff_and_redacts_errors(tmp_path):
+    from unittest.mock import patch
+    eng = _seed_vault(tmp_path)
+    # Add a quiz receipt far after arrival.md's pinned mtime.
+    receipt_file = next(eng.folder.glob("*.json"))
+    data = json.loads(receipt_file.read_text(encoding="utf-8"))
+    data["items"]["quiz:notes"] = {"version": "v1", "at": "2026-12-30T00:00:00+00:00"}
+    receipt_file.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+    app = WebLibrary(tmp_path)
+    res = app.away("You")
+    assert res["totals"]["arrivals"] == 1
+    assert res["arrivals"][0]["path"] == "library/notes/arrival.md"
+
+    real_digest = app.digest
+
+    def leaky_digest(rel):
+        if rel == "library/notes/changed.md":
+            raise PermissionError(f"Permission denied: {tmp_path / rel}")
+        return real_digest(rel)
+
+    with patch.object(app, "digest", side_effect=leaky_digest):
+        err_res = app.away("You")
+    row = next(r for r in err_res["changed"] if r["path"] == "library/notes/changed.md")
+    assert row["deleted"] is False
+    assert str(tmp_path) not in row["error"]
+    assert "<vault>" in row["error"]
+
+
+def test_away_handles_moved_documents(tmp_path):
+    _seed_vault(tmp_path)
+    old_path = tmp_path / "library" / "notes" / "changed.md"
+    # Rename preserving pre-cutoff mtime: old path is deleted, new path is NOT a fresh arrival.
+    preserved = tmp_path / "library" / "notes" / "moved-old-mtime.md"
+    pre_cutoff = datetime(2026, 12, 5, 10, 0, tzinfo=timezone.utc).timestamp()
+    old_path.rename(preserved)
+    os.utime(preserved, (pre_cutoff, pre_cutoff))
+
+    app = WebLibrary(tmp_path)
+    res = app.away("You")
+    changed_row = next(r for r in res["changed"] if r["path"] == "library/notes/changed.md")
+    assert changed_row["deleted"] is True
+    assert "library/notes/moved-old-mtime.md" not in {r["path"] for r in res["arrivals"]}
+
+    # Now give the moved file a fresh mtime after the cutoff: eligible as arrival.
+    fresh_path = tmp_path / "library" / "notes" / "moved-new-mtime.md"
+    preserved.rename(fresh_path)
+    after_cutoff = datetime(2026, 12, 12, 10, 0, tzinfo=timezone.utc).timestamp()
+    os.utime(fresh_path, (after_cutoff, after_cutoff))
+
+    res2 = app.away("You")
+    changed_row2 = next(r for r in res2["changed"] if r["path"] == "library/notes/changed.md")
+    assert changed_row2["deleted"] is True
+    assert "library/notes/moved-new-mtime.md" in {r["path"] for r in res2["arrivals"]}

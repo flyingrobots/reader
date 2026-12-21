@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path, PurePosixPath
+from .display import shown
 
 
 def _mtime_iso(file: Path):
@@ -36,10 +37,12 @@ def build_away(library, participant, *, offset=0, limit=50, expected_snapshot=No
     works, _ = library.works()
     work_meta = {w['primary']: w for w in works}
 
-    # Latest receipt instant across all receipts for this participant.
+    # Latest document/discussion receipt instant (exclude quiz: receipts).
     latest_receipt_dt = None
     latest_receipt_at = None
-    for entry in record.values():
+    for key, entry in record.items():
+        if key.startswith('quiz:'):
+            continue
         at = entry.get('at')
         dt = _parse_ts(at)
         if dt is not None and (latest_receipt_dt is None or dt > latest_receipt_dt):
@@ -66,15 +69,10 @@ def build_away(library, participant, *, offset=0, limit=50, expected_snapshot=No
             deleted = True
             changed_at = None
         except (ValueError, OSError) as exc:
-            if not target.exists() and not target.is_symlink():
-                current_ver = None
-                deleted = True
-                changed_at = None
-            else:
-                current_ver = None
-                deleted = False
-                changed_at = _mtime_iso(target)
-                error = str(exc)
+            current_ver = None
+            deleted = False
+            changed_at = _mtime_iso(target)
+            error = shown(str(exc), library.root)
         if deleted or error is not None or current_ver != receipt_ver:
             row = {
                 'path': rel,
