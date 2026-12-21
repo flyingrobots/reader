@@ -362,6 +362,125 @@ class WebLibrary:
         self.local_model.close()
         self.private.close()
 
+    def highlights(self, participant, *, include_others=False, path=None, project=None, kind=None,
+                   since=None, until=None, order='newest', offset=0, limit=50, expected_snapshot=None):
+        """Read-only collection of highlights, warnings, and comments across the library (#466)."""
+        participant = self.engagement.participant(participant)
+        if kind is not None and kind not in ('highlight', 'warning'):
+            raise ValueError('Expected kind to be highlight or warning')
+        if order not in ('newest', 'oldest', 'document'):
+            raise ValueError('Expected order to be newest, oldest, or document')
+        if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 100:
+            raise ValueError('Expected offset >= 0 and 1 <= limit <= 100')
+
+        def _date_prefix(value):
+            if value is None:
+                return None
+            return str(value)[:10] if len(str(value)) == 10 else str(value)
+
+        since_cmp = _date_prefix(since)
+        until_cmp = _date_prefix(until)
+
+        works, _ = self.works()
+        work_meta = {w['primary']: w for w in works}
+        doc_cache = {}
+
+        def _doc(rel):
+            if rel not in doc_cache:
+                try:
+                    data, text, _ = self.annotations.document(rel)
+                    doc_cache[rel] = (data, text)
+                except (ValueError, OSError, UnicodeDecodeError):
+                    doc_cache[rel] = None
+            return doc_cache[rel]
+
+        def _heading_before(text, offset_pos):
+            heading = None
+            for match in re.finditer(r'(?m)^#{1,6}\s+(.+?)\s*$', text[:offset_pos]):
+                heading = match.group(1).strip()
+            return heading
+
+        items = []
+        for thread in self.engagement.inventory(path=path):
+            owner = thread.get('owner', '')
+            if not include_others and owner != participant:
+                continue
+            t_kind = thread.get('kind', 'highlight')
+            if kind is not None and t_kind != kind:
+                continue
+            doc_path = thread['document_path']
+            meta = work_meta.get(doc_path) or {}
+            projects = list(meta.get('projects') or [])
+            if project is not None and project not in projects:
+                continue
+            created = thread.get('created_at') or ''
+            if since_cmp is not None:
+                lhs = created[:10] if len(since_cmp) == 10 else created
+                if lhs < since_cmp:
+                    continue
+            if until_cmp is not None:
+                lhs = created[:10] if len(until_cmp) == 10 else created
+                if lhs > until_cmp:
+                    continue
+            cached = _doc(doc_path)
+            if cached is None:
+                anchor_status = 'missing'
+                heading = None
+            else:
+                data, text = cached
+                anchor = self.annotations.anchor(thread, data, text)
+                anchor_status = anchor['status']
+                heading = _heading_before(text, anchor['start']) if 'start' in anchor else None
+            all_comments = list(thread.get('comments') or [])
+            comments = all_comments if include_others else [c for c in all_comments if c.get('author') == participant]
+            items.append({
+                'id': thread['id'],
+                'document_path': doc_path,
+                'title': meta.get('title') or PurePosixPath(doc_path).stem.replace('-', ' '),
+                'projects': projects,
+                'kind': t_kind,
+                'owner': owner,
+                'quote': thread['anchor']['quote'],
+                'comments': comments,
+                'heading': heading,
+                'anchor_status': anchor_status,
+                'created_at': created,
+                'updated_at': thread.get('updated_at') or created,
+                'resolved': bool(thread.get('resolved')),
+                'revision': thread.get('revision', 1),
+            })
+
+        if order == 'newest':
+            items.sort(key=lambda r: (r['created_at'], r['id']), reverse=True)
+        elif order == 'oldest':
+            items.sort(key=lambda r: (r['created_at'], r['id']))
+        else:
+            items.sort(key=lambda r: (r['document_path'], r['created_at'], r['id']))
+
+        snapshot_payload = [[r['id'], r['revision']] for r in items]
+        snapshot = hashlib.sha256(json.dumps(snapshot_payload, separators=(',', ':')).encode()).hexdigest()
+        if expected_snapshot is not None and expected_snapshot != snapshot:
+            raise ValueError('Highlights snapshot changed; reload before paging')
+
+        page = items[offset:offset + limit]
+        return {
+            'participant': participant,
+            'include_others': bool(include_others),
+            'total': len(items),
+            'offset': offset,
+            'limit': limit,
+            'order': order,
+            'snapshot': snapshot,
+            'filters': {
+                'path': path,
+                'project': project,
+                'kind': kind,
+                'since': since,
+                'until': until,
+            },
+            'items': page,
+        }
+
     def works(self):
         path = self.root / 'indexes/coverage.json'
         if path.exists():
@@ -1718,6 +1837,26 @@ class WebHandler(BaseHTTPRequestHandler):
             elif parsed.path == '/api/discussion':
                 path = args.get('path', '')
                 self.json(library.annotations.list(path) | {'attention': library.engagement.attention(args.get('participant', self.server.participant), path)})
+            elif parsed.path == '/api/highlights':
+                def _num(name, default):
+                    val = args.get(name, str(default))
+                    if not val.isdigit() or len(val) > 5:
+                        raise ValueError(f'Expected {name} as a non-negative integer')
+                    return int(val)
+                include_others = args.get('include_others', '').lower() in ('1', 'true', 'yes')
+                self.json(library.highlights(
+                    args.get('participant', self.server.participant),
+                    include_others=include_others,
+                    path=args.get('path') or args.get('document') or None,
+                    project=args.get('project') or None,
+                    kind=args.get('kind') or None,
+                    since=args.get('since') or None,
+                    until=args.get('until') or None,
+                    order=args.get('order', 'newest'),
+                    offset=_num('offset', 0),
+                    limit=_num('limit', 50),
+                    expected_snapshot=args.get('expected_snapshot') or None,
+                ))
             elif parsed.path == '/api/resolve-batch':
                 targets = parse_qs(parsed.query, keep_blank_values=True).get('target', [])
                 self.json(library.resolve_many(args.get('from', ''), targets))
