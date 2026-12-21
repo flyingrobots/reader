@@ -161,3 +161,14 @@ def test_highlights_instant_filter_fenced_heading_updated_at_and_lazy_load(tmp_p
     assert page["total"] == 4
     assert len(page["items"]) == 1
     assert len(read_paths) == 1
+
+
+def test_highlights_rejects_invalid_date_filters(tmp_path):
+    import pytest
+    _seed_vault(tmp_path)
+    app = WebLibrary(tmp_path)
+    for bad in ("2026-12-01T25:00:00Z", "2026-02-30", "not-a-date", ""):
+        with pytest.raises(ValueError, match="since"):
+            app.highlights("You", since=bad)
+        with pytest.raises(ValueError, match="until"):
+            app.highlights("You", until=bad)

@@ -365,7 +365,7 @@ class WebLibrary:
     def highlights(self, participant, *, include_others=False, path=None, project=None, kind=None,
                    since=None, until=None, order='newest', offset=0, limit=50, expected_snapshot=None):
         """Read-only collection of highlights, warnings, and comments across the library (#466)."""
-        from datetime import datetime as _dt, timezone as _tz
+        from datetime import date as _date, datetime as _dt, timezone as _tz
         participant = self.engagement.participant(participant)
         if kind is not None and kind not in ('highlight', 'warning'):
             raise ValueError('Expected kind to be highlight or warning')
@@ -383,10 +383,24 @@ class WebLibrary:
                 return None
             return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=_tz.utc)
 
-        since_date = since if (isinstance(since, str) and len(since) == 10) else None
-        until_date = until if (isinstance(until, str) and len(until) == 10) else None
-        since_dt = None if since_date else (_parse_instant(since) if since is not None else None)
-        until_dt = None if until_date else (_parse_instant(until) if until is not None else None)
+        def _parse_bound(name, value):
+            if value is None:
+                return None, None
+            if not isinstance(value, str) or not value:
+                raise ValueError(f'Invalid {name} filter: expected YYYY-MM-DD or ISO timestamp')
+            if len(value) == 10:
+                try:
+                    _date.fromisoformat(value)
+                except ValueError as exc:
+                    raise ValueError(f'Invalid {name} filter: {value!r}') from exc
+                return value, None
+            parsed = _parse_instant(value)
+            if parsed is None:
+                raise ValueError(f'Invalid {name} filter: {value!r}')
+            return None, parsed
+
+        since_date, since_dt = _parse_bound('since', since)
+        until_date, until_dt = _parse_bound('until', until)
 
         works, _ = self.works()
         work_index = WorkIndex(works)
