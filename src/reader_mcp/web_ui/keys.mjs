@@ -49,7 +49,9 @@ export const LIMITS={history:100,count:9999};
  *  - notify(message, type): toasts for the command line.
  */
 export function createKeys({drawHelp=()=>{},guard=()=>false,escape=()=>{},changed=()=>{},notify=()=>{},storage=globalThis.localStorage,suggestions=null,showPending=null,showLine=null}={}){
-  const table=[],commands=[],modes=new Map(),before=[],groups=new Map(),prefixes=new Map();
+  const table=[],commands=[],modes=new Map(),before=[],groups=new Map(),prefixes=new Map(),listeners=new Set();
+  const emitEvent=event=>{for(const fn of listeners){try{fn(event);}catch{}}};
+  const onEvent=fn=>{listeners.add(fn);return ()=>listeners.delete(fn);};
   const stack=['normal'];let sectionOrder=[];let pending=[],count='',register=null,pendingEvent=null;
   let keyboardHistory=[],historyId=0,choice=0,activity=0;
   const sequence=typed=>[...(count?[count]:[]),...(register!==null?['"'+register]:[]),...typed].map(keyLabel);
@@ -85,11 +87,12 @@ export function createKeys({drawHelp=()=>{},guard=()=>false,escape=()=>{},change
   const live=(entry,event)=>entry.run&&(!entry.when||entry.when(event));
   function clearPending(){pending=[];count='';register=null;choice=0;}
   function call(entry,args,event,tokens=sequence(entry.tokens)){
+    const dispatchMode=mode();
     const context={count:count?Math.min(LIMITS.count,+count):0,register,args,event,keys:api};
     clearPending();
     const result=entry.run(context);
     if(result&&typeof result.catch==='function')result.catch(error=>{console.error(error);notify(error.message||String(error),'error');});
-    if(result!==false)record(tokens,entry.hint||entry.help||entry.keys,'accepted');
+    if(result!==false){record(tokens,entry.hint||entry.help||entry.keys,'accepted');emitEvent({kind:'accept',mode:dispatchMode,keys:entry.keys,hint:entry.hint||'',help:entry.help||'',group:entry.group||''});}
     return result!==false;
   }
   /** Run the first live exact binding that does not decline; true when one ran. */
@@ -133,6 +136,7 @@ export function createKeys({drawHelp=()=>{},guard=()=>false,escape=()=>{},change
     }
     if(exact.length&&!longer.length){const tokens=sequence(typed),ran=runExact(exact,event,typed);if(!ran)record(tokens,'Unavailable','invalid');emit();if(!ran&&typed.length===1)return false;return true;}
     pending=typed;pendingEvent=event;choice=0;
+    emitEvent({kind:'pending',keys:[...pending],mode:mode()});
     emit();return true;
   }
   // An unfinished sequence waits until a key completes, replaces or cancels it; nothing here keeps time.
@@ -145,6 +149,7 @@ export function createKeys({drawHelp=()=>{},guard=()=>false,escape=()=>{},change
     const global=table.find(entry=>entry.global&&live(entry,event)&&entry.keys===token&&!event.metaKey&&!event.altKey);
     if(global){activity++;cancel();event.preventDefault();call(global,[],event,[keyLabel(token)]);emit();return;}
     if(token==='<Esc>'){
+      emitEvent({kind:'escape',mode:mode()});
       // One step toward NORMAL: pending keys first, then the current mode, then the page's own Escape.
       if(pending.length||count||register!==null){activity++;cancel();emit();if(!guard(event)){event.preventDefault();return;}}
       const spec=modes.get(mode());
@@ -243,6 +248,7 @@ export function createKeys({drawHelp=()=>{},guard=()=>false,escape=()=>{},change
   /** Open the command line in the status bar, optionally with text already typed. */
   function openLine(text=''){
     if(!setupLine())return;
+    emitEvent({kind:'open-line'});
     line.opener=document.activeElement;enter('command');
     byId('statusline')?.classList.add('commanding');
     line.input.value=text;line.choices=null;line.browse=-1;showChoices();line.input.focus();refreshSuggestions();emit();
@@ -327,6 +333,7 @@ export function createKeys({drawHelp=()=>{},guard=()=>false,escape=()=>{},change
     const opener=line.opener;(opener?.isConnected&&opener!==document.body?opener:byId('main'))?.focus({preventScroll:true});
     if(!spec){const near=closest(name,visibleCommands().map(c=>c.name));notify(`Not a command: :${name}.`+(near?` Did you mean :${near}?`:''),'error');return;}
     // A command may use the selection (:speak selection); afterwards VISUAL ends, as in Vim.
+    emitEvent({kind:'command',name:spec.name,args});
     try{await spec.run(args,{bang});}catch(error){console.error(error);notify(error.message||String(error),'error');}
     finally{for(let guard=0;stack.length>1&&guard<8;guard++){const top=stack.at(-1),exit=modes.get(top)?.escape;if(exit)exit();if(stack.at(-1)===top)stack.pop();}}
     emit();
@@ -347,11 +354,11 @@ export function createKeys({drawHelp=()=>{},guard=()=>false,escape=()=>{},change
     drawHelp(root,model);
   }
   /** Every key sequence a binding maps, for tests and the help. */
-  const listed=()=>table.map(entry=>({mode:entry.modes,keys:entry.keys,help:entry.help||'',group:entry.group||'Reading',runs:!!entry.run,...(entry.display?{display:entry.display}:{})}));
+  const listed=()=>table.map(entry=>({mode:entry.modes,keys:entry.keys,hint:entry.hint||'',help:entry.help||'',group:entry.group||'Reading',runs:!!entry.run,...(entry.display?{display:entry.display}:{})}));
 
   defineMode('command',{label:()=>'COMMAND',hints:()=>'',escape:()=>closeLine()});
   /** The help's section order; sections not named follow in the order their first key was mapped. */
   function order(names){sectionOrder=[...names];scheduleHelp();}
-  const api={map,group,prefix,order,defineMode,enter,leave,mode,handle,intercept,status,feedback,acceptCompletion,command,openLine,closeLine,execute,renderHelp,listed,feed,clear(){cancel();emit();},pending:()=>({keys:[...pending],count,register}),commands:()=>visibleCommands().map(c=>c.name)};
+  const api={map,group,prefix,order,defineMode,enter,leave,mode,handle,intercept,onEvent,status,feedback,acceptCompletion,command,openLine,closeLine,execute,renderHelp,listed,feed,clear(){cancel();emit();},pending:()=>({keys:[...pending],count,register}),commands:()=>visibleCommands().map(c=>c.name)};
   return api;
 }
