@@ -67,15 +67,26 @@ def _parse_claude_command(output: str) -> list[str] | None:
                 return [cmd, *[str(a) for a in args]]
         except ValueError:
             pass
+    cmd_tokens: list[str] = []
+    args_tokens: list[str] = []
     for line in output.splitlines():
-        if line.strip().lower().startswith('command:'):
-            raw = line.split(':', 1)[1].strip()
+        s = line.strip()
+        low = s.lower()
+        if low.startswith('command:'):
+            raw = s.split(':', 1)[1].strip()
             if raw:
                 try:
-                    return shlex.split(raw)
+                    cmd_tokens = shlex.split(raw)
                 except ValueError:
-                    return raw.split()
-    return None
+                    cmd_tokens = raw.split()
+        elif low.startswith('args:'):
+            raw = s.split(':', 1)[1].strip()
+            if raw:
+                try:
+                    args_tokens = shlex.split(raw)
+                except ValueError:
+                    args_tokens = raw.split()
+    return (cmd_tokens + args_tokens) if cmd_tokens else None
 
 
 def _root_arg(argv: list[str] | None) -> str | None:
@@ -104,15 +115,16 @@ def _check_existing_claude(claude: str, command: list[str], vault: Path, *, repl
     return True, False, None
 
 
-def _apply_mcp(cli: str, command: list[str], *, needs_add: bool, replace: bool, old: list[str] | None):
+def _apply_mcp(cli: str, command: list[str], *, needs_add: bool, replace: bool, old: list[str] | None, scope: str | None = None):
+    scope_args = ['--scope', scope] if scope else []
     if replace:
-        subprocess.run([cli, 'mcp', 'remove', 'reader'], check=True)
+        subprocess.run([cli, 'mcp', 'remove', *scope_args, 'reader'], check=True)
     if needs_add:
         try:
-            subprocess.run([cli, 'mcp', 'add', 'reader', '--', *command], check=True)
+            subprocess.run([cli, 'mcp', 'add', *scope_args, 'reader', '--', *command], check=True)
         except subprocess.CalledProcessError:
             if replace and old:
-                subprocess.run([cli, 'mcp', 'add', 'reader', '--', *old], check=True)
+                subprocess.run([cli, 'mcp', 'add', *scope_args, 'reader', '--', *old], check=True)
             raise
 
 
@@ -199,7 +211,8 @@ def main():
 
     for target in install_targets:
         links, needs_add, replace, old = plans[target]
-        _apply_mcp(bins[target], command, needs_add=needs_add, replace=replace, old=old)
+        _apply_mcp(bins[target], command, needs_add=needs_add, replace=replace, old=old,
+                   scope='user' if target == 'claude' else None)
         _apply_skills(links)
 
     if print_mode:

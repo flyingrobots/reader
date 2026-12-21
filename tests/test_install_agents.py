@@ -2,11 +2,35 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import stat
 import subprocess
 import sys
 
-SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "install.py"
+REPO = Path(__file__).resolve().parents[1]
+
+
+def _make_temp_code(tmp_path: Path) -> Path:
+    code = tmp_path / "code"
+    (code / "scripts").mkdir(parents=True)
+    shutil.copy2(REPO / "scripts" / "install.py", code / "scripts" / "install.py")
+    (code / "scripts" / "reader_paths.py").write_text(
+        "from pathlib import Path\n", encoding="utf-8"
+    )
+    py_dir = code / ".venv" / "bin"
+    py_dir.mkdir(parents=True)
+    py = py_dir / "python"
+    py.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    py.chmod(py.stat().st_mode | stat.S_IXUSR)
+    for skill in ("reader", "upkeep", "reflective-reading", "you-got-mail"):
+        d = code / "skills" / skill
+        d.mkdir(parents=True)
+        (d / "SKILL.md").write_text(f"# {skill}\n", encoding="utf-8")
+    remote_dir = code / "skills" / "reader" / "scripts"
+    remote_dir.mkdir(parents=True)
+    shutil.copy2(REPO / "skills" / "reader" / "scripts" / "remote.py", remote_dir / "remote.py")
+    (remote_dir / "reader.py").write_text("#!/usr/bin/env python3\n", encoding="utf-8")
+    return code / "scripts" / "install.py"
 
 
 def _make_fake_cli(bin_dir: Path, name: str, log_path: Path):
@@ -37,12 +61,13 @@ def _vault(tmp_path: Path) -> Path:
 
 
 def test_agent_print_outputs_config_without_mutating_home(tmp_path):
+    script = _make_temp_code(tmp_path)
     vault = _vault(tmp_path)
     fake_home = tmp_path / "home"
     fake_home.mkdir()
     env = {**os.environ, "HOME": str(fake_home), "PATH": "/usr/bin:/bin"}
     res = subprocess.run(
-        [sys.executable, str(SCRIPT), "--vault", str(vault), "--agent", "print"],
+        [sys.executable, str(script), "--vault", str(vault), "--agent", "print"],
         capture_output=True, text=True, env=env,
     )
     assert res.returncode == 0, res.stderr
@@ -54,6 +79,7 @@ def test_agent_print_outputs_config_without_mutating_home(tmp_path):
 
 
 def test_non_tty_without_yes_refuses_before_modifying_agent(tmp_path):
+    script = _make_temp_code(tmp_path)
     vault = _vault(tmp_path)
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
@@ -68,7 +94,7 @@ def test_non_tty_without_yes_refuses_before_modifying_agent(tmp_path):
         "CLAUDE_CONFIG_DIR": str(fake_home / ".claude"),
     }
     res = subprocess.run(
-        [sys.executable, str(SCRIPT), "--vault", str(vault), "--agent", "claude"],
+        [sys.executable, str(script), "--vault", str(vault), "--agent", "claude"],
         input="", capture_output=True, text=True, env=env,
     )
     assert res.returncode != 0
@@ -77,6 +103,7 @@ def test_non_tty_without_yes_refuses_before_modifying_agent(tmp_path):
 
 
 def test_claude_only_installs_mcp_and_skills_with_yes(tmp_path):
+    script = _make_temp_code(tmp_path)
     vault = _vault(tmp_path)
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
@@ -92,17 +119,18 @@ def test_claude_only_installs_mcp_and_skills_with_yes(tmp_path):
         "CLAUDE_CONFIG_DIR": str(claude_dir),
     }
     res = subprocess.run(
-        [sys.executable, str(SCRIPT), "--vault", str(vault), "--agent", "claude", "--yes"],
+        [sys.executable, str(script), "--vault", str(vault), "--agent", "claude", "--yes"],
         capture_output=True, text=True, env=env,
     )
     assert res.returncode == 0, res.stderr
     calls = json.loads(log.read_text())
-    assert any(name == "claude" and args[:3] == ["mcp", "add", "reader"] for name, args in calls)
+    assert any(name == "claude" and args[:5] == ["mcp", "add", "--scope", "user", "reader"] for name, args in calls)
     for skill in ("reader", "upkeep", "reflective-reading", "you-got-mail"):
         assert (claude_dir / "skills" / skill).is_symlink()
 
 
 def test_combined_print_and_claude_keeps_stdout_valid_json(tmp_path):
+    script = _make_temp_code(tmp_path)
     vault = _vault(tmp_path)
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
@@ -117,7 +145,7 @@ def test_combined_print_and_claude_keeps_stdout_valid_json(tmp_path):
         "CLAUDE_CONFIG_DIR": str(fake_home / ".claude"),
     }
     res = subprocess.run(
-        [sys.executable, str(SCRIPT), "--vault", str(vault), "--agent", "claude", "--agent", "print", "--yes"],
+        [sys.executable, str(script), "--vault", str(vault), "--agent", "claude", "--agent", "print", "--yes"],
         capture_output=True, text=True, env=env,
     )
     assert res.returncode == 0, res.stderr
@@ -127,6 +155,7 @@ def test_combined_print_and_claude_keeps_stdout_valid_json(tmp_path):
 
 
 def test_claude_prefix_collision_vault_is_refused(tmp_path):
+    script = _make_temp_code(tmp_path)
     vault = _vault(tmp_path)
     other_vault = tmp_path / "vault-other"
     (other_vault / "library").mkdir(parents=True)
@@ -154,8 +183,20 @@ sys.exit(0)
         "CLAUDE_CONFIG_DIR": str(fake_home / ".claude"),
     }
     res = subprocess.run(
-        [sys.executable, str(SCRIPT), "--vault", str(vault), "--agent", "claude", "--yes"],
+        [sys.executable, str(script), "--vault", str(vault), "--agent", "claude", "--yes"],
         capture_output=True, text=True, env=env,
     )
     assert res.returncode != 0
     assert "different Claude Code MCP server" in res.stderr
+
+
+def test_claude_command_and_args_text_parsed(tmp_path):
+    import importlib.util
+    script = _make_temp_code(tmp_path)
+    spec = importlib.util.spec_from_file_location("install_mod", script)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    out = "reader:\n  Command: /some/python\n  Args: -m reader_mcp.cli --root /v/mine serve\n"
+    parsed = mod._parse_claude_command(out)
+    assert parsed == ["/some/python", "-m", "reader_mcp.cli", "--root", "/v/mine", "serve"]
+    assert mod._root_arg(parsed) == "/v/mine"
