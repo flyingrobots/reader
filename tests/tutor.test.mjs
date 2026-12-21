@@ -2,7 +2,7 @@ import './jail_guard.cjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createKeys} from '../src/reader_mcp/web_ui/keys.mjs';
-import {TUTOR_STEPS, createTutorState, resolveStepKeys} from '../src/reader_mcp/web_ui/tutor.mjs';
+import {TUTOR_STEPS, createTutor, createTutorState, resolveStepKeys} from '../src/reader_mcp/web_ui/tutor.mjs';
 
 function memoryStorage(){
   const map=new Map();
@@ -110,4 +110,38 @@ test('tutor captures dispatch mode when handler exits visual and ignores events 
   keys.feed('h');
   assert.equal(keys.mode(),'normal');
   assert.equal(tutor.completed().has('highlight'),true);
+});
+
+test('tutor mounts as a fixed scrollable panel above two-page reading layer',()=>{
+  const storage=memoryStorage();
+  const keys=createKeys({storage});
+  let prepended=null,focused=false,scrolled=false;
+  const makeEl=()=>({
+    id:'',className:'',tabIndex:0,hidden:false,innerHTML:'',textContent:'',
+    attrs:{},listeners:{},
+    setAttribute(k,v){this.attrs[k]=v;},
+    addEventListener(k,fn){this.listeners[k]=fn;},
+    querySelector(){return makeEl();},
+    scrollIntoView(){scrolled=true;},
+    focus(){focused=true;},
+    remove(){},
+  });
+  const prevDoc=globalThis.document;
+  globalThis.document={
+    createElement:()=>makeEl(),
+    body:{prepend(el){prepended=el;}},
+  };
+  try{
+    const tutor=createTutor({keys,storage});
+    tutor.open();
+    assert.ok(prepended,'panel should be prepended to document.body');
+    const classes=prepended.className.split(/\s+/);
+    assert.ok(classes.includes('queue-panel'),`expected fixed overlay class queue-panel, got ${prepended.className}`);
+    assert.ok(classes.includes('thread-panel'),`expected scrollable padded class thread-panel, got ${prepended.className}`);
+    assert.equal(scrolled,true);
+    assert.equal(focused,true);
+    tutor.destroy();
+  }finally{
+    globalThis.document=prevDoc;
+  }
 });

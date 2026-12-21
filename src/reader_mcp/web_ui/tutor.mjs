@@ -200,7 +200,7 @@ export function createTutor({keys,storage=globalThis.localStorage,openHelp=()=>{
     if(!panel){
       panel=document.createElement('section');
       panel.id='tutor-panel';
-      panel.className='tutor-panel';
+      panel.className='queue-panel thread-panel tutor-panel';
       panel.setAttribute('role','region');
       panel.setAttribute('aria-label','Interactive keyboard tutor');
       panel.setAttribute('data-slot','card');
