@@ -12,7 +12,7 @@ import webbrowser
 
 from .browse import Browse
 from .search_guard import run_index
-from .vault_config import read_default, record_default, resolve
+from .vault_config import git_env, read_default, record_default, record_trusted_repo, resolve
 from .voices import Registry
 
 DEFAULT_VAULT_NAME = "Reader Vault"
@@ -42,27 +42,11 @@ def _template_text(name: str) -> str:
     raise ValueError(f"Missing packaged template: {name}")
 
 
-_GIT_OVERRIDE_VARS = (
-    "GIT_DIR",
-    "GIT_WORK_TREE",
-    "GIT_INDEX_FILE",
-    "GIT_OBJECT_DIRECTORY",
-    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-    "GIT_COMMON_DIR",
-)
-
-
-def _git_env() -> dict[str, str]:
-    env = {k: v for k, v in os.environ.items() if k not in _GIT_OVERRIDE_VARS}
-    env.setdefault("GIT_TERMINAL_PROMPT", "0")
-    return env
-
-
 def _git(cwd: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["git", *args],
         cwd=cwd,
-        env=_git_env(),
+        env=git_env(),
         capture_output=True,
         text=True,
         check=check,
@@ -282,6 +266,9 @@ def init_vault(
         if _is_existing_vault(target):
             if current_default is None:
                 record_default(target)
+            git_marker = target / ".git"
+            if trust_repo and (git_marker.exists() or git_marker.is_symlink()):
+                record_trusted_repo(target)
             return {
                 "status": "already_initialized",
                 "vault": str(target),
@@ -344,6 +331,8 @@ def init_vault(
             raise
 
     config_path = record_default(target)
+    if not git_skipped:
+        record_trusted_repo(target)
     return {
         "status": "initialized",
         "vault": str(target),

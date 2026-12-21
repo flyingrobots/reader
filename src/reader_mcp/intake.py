@@ -496,10 +496,37 @@ def append_once(journal, relative, line, title):
 
 
 def run_git(root, *args, input=None):
-    result = subprocess.run(['git', '--literal-pathspecs', *args], cwd=root, capture_output=True, text=True, timeout=120, input=input)
+    from .vault_config import git_env
+    result = subprocess.run(['git', '--literal-pathspecs', *args], cwd=root, env=git_env(),
+                            capture_output=True, text=True, timeout=120, input=input)
     if result.returncode:
         raise ValueError((result.stderr or result.stdout)[-2000:])
     return result.stdout.strip()
+
+
+def restore_deferred_tracked_arrivals(root, sources):
+    """Move deferred Git-tracked arrivals back from inbox_dir(root) to inbox/ to prevent dangling deletions."""
+    root = Path(root)
+    git_marker = root / '.git'
+    if not (git_marker.exists() or git_marker.is_symlink()):
+        return []
+    restored = []
+    for source in sources:
+        if not isinstance(source, str) or not source.startswith('inbox/') or source == 'inbox/README.md':
+            continue
+        staged = physical(root, source)
+        tracked_path = root / source
+        if staged == tracked_path or tracked_path.exists() or tracked_path.is_symlink():
+            continue
+        if staged.is_symlink() or not staged.exists():
+            continue
+        tracked = run_git(root, 'ls-files', '-z', '--', source)
+        if not tracked:
+            continue
+        tracked_path.parent.mkdir(parents=True, exist_ok=True)
+        os.rename(staged, tracked_path)
+        restored.append(source)
+    return restored
 
 
 def git_path_outputs(root, args, paths):
@@ -1037,6 +1064,8 @@ def worker(root, codex, run_id):
                  'filed': [e['destination'] for e in plan['entries'] if e.get('filed')],
                  'deferred': [{'source': e['source'], 'reason': e['decision']['reason']} for e in plan['entries'] if e['decision']['disposition'] == 'defer'],
                  'warnings': plan.get('warnings', []), 'swept': [plan['swept']] if plan.get('swept') else []}
+        if batch['deferred']:
+            restore_deferred_tracked_arrivals(root, [item['source'] for item in batch['deferred']])
         queue['results'].append(batch)
         queue['entries'] = queue['entries'][len(plan['entries']):]
         atomic(queue_path, queue, limit=MAX_PLAN)
