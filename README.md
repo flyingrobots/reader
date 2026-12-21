@@ -143,7 +143,7 @@ phone width and can be added to a home screen.
 You need Python 3.11 or newer, [uv](https://docs.astral.sh/uv/), and Git.
 
 ```sh
-curl -LsSf https://astral.sh/uv/install.sh | sh                  # install uv (skip if installed)
+curl -LsSf https://astral.sh/uv/install.sh | sh                  # install uv (skip if installed; open a new shell or run `source "$HOME/.local/bin/env"` afterward)
 uv tool install git+https://github.com/flyingrobots/reader       # install the `reader` command
 reader demo --open                                               # try the demo library on http://127.0.0.1:8780
 reader init ~/my-vault                                           # create a ready vault and set it as default
