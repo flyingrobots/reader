@@ -457,3 +457,26 @@ body:not(.two-page) #article{max-width:var(--article-width,65ch)}
 @media(max-width:700px){.document-shell{padding-bottom:calc(172px + env(safe-area-inset-bottom,0px))}.summon{bottom:152px}}
 
 @media(max-width:240px){.statusline{padding-inline:2px}.statusline #mobile-dock{gap:1px}}
+
+/* Interactive :tutor keyboard lesson */
+.tutor-panel{position:fixed;z-index:45;right:1rem;bottom:3.25rem;width:min(420px,calc(100vw - 2rem));max-height:min(76vh,680px);overflow:auto;padding:1rem;border:1px solid var(--border);border-radius:8px;background:var(--background);color:var(--foreground);box-shadow:0 12px 32px rgba(0,0,0,.22)}
+.tutor-panel[hidden]{display:none}
+.tutor-header{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin-bottom:.75rem}
+.tutor-actions{display:flex;gap:.4rem}
+.tutor-actions button{padding:.25rem .6rem;border:1px solid var(--border);border-radius:6px;background:var(--secondary);color:var(--foreground);font-size:12px;cursor:pointer}
+.tutor-mobile-note{display:none;margin:0 0 .75rem;padding:.6rem .75rem;border:1px solid var(--border);border-radius:6px;background:var(--secondary);font-size:13px}
+.tutor-sandbox{margin-bottom:.75rem;padding:.6rem .75rem;border:1px dashed var(--border);border-radius:6px;font-size:13px}
+.tutor-sandbox h2,.tutor-sandbox h3{margin:.35rem 0 .2rem;font-size:13px}
+.tutor-sandbox p{margin:0 0 .35rem;color:var(--muted-foreground)}
+.tutor-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.45rem}
+.tutor-step{padding:.5rem .65rem;border:1px solid var(--border);border-radius:6px;transition:border-color 140ms ease,background-color 140ms ease}
+.tutor-step.tutor-current{border-color:var(--foreground);background:var(--secondary)}
+.tutor-step.tutor-complete{opacity:.8}
+.tutor-step-head{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}
+.tutor-step-state{font-size:11px;font-weight:600;padding:.1rem .35rem;border:1px solid var(--border);border-radius:4px}
+.tutor-step-title{font-weight:600;font-size:13px}
+.tutor-step-keys{margin-left:auto;display:flex;gap:.25rem;flex-wrap:wrap}
+.tutor-step-desc{margin:.25rem 0 0;font-size:12px;color:var(--muted-foreground)}
+.tutor-live{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(prefers-reduced-motion:reduce){.tutor-step{transition:none}}
+@media(max-width:760px) and (pointer:coarse),(max-width:520px){.tutor-mobile-note{display:block}}

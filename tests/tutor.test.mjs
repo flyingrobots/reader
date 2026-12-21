@@ -1,0 +1,89 @@
+import './jail_guard.cjs';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createKeys} from '../src/reader_mcp/web_ui/keys.mjs';
+import {TUTOR_STEPS, createTutorState, resolveStepKeys} from '../src/reader_mcp/web_ui/tutor.mjs';
+
+function memoryStorage(){
+  const map=new Map();
+  return {
+    getItem:k=>map.has(k)?map.get(k):null,
+    setItem:(k,v)=>map.set(k,String(v)),
+    removeItem:k=>map.delete(k),
+  };
+}
+
+test('tutor key labels are derived from the keymap table',()=>{
+  const keys=createKeys({storage:memoryStorage()});
+  keys.map({keys:'x',hint:'Scroll down',run:()=>{}});
+  const step=TUTOR_STEPS.find(s=>s.id==='scroll');
+  const labels=resolveStepKeys(step,keys.listed());
+  assert.deepEqual(labels,['x']);
+});
+
+test('tutor completes steps only on parser-accepted events and supports out-of-order',()=>{
+  const storage=memoryStorage();
+  const keys=createKeys({storage});
+  keys.map(
+    {keys:'j',hint:'Scroll down',run:()=>{}},
+    {keys:'k',hint:'Scroll up',run:()=>false},
+    {keys:']]',hint:'Next heading',run:()=>{}},
+  );
+  const tutor=createTutorState({keys,storage});
+  assert.equal(tutor.completed().size,0);
+
+  // Declined binding must NOT complete the step.
+  keys.feed('k');
+  assert.equal(tutor.completed().has('scroll'),false);
+
+  // Out-of-order heading jump completes heading step.
+  keys.feed(']');
+  keys.feed(']');
+  assert.equal(tutor.completed().has('heading'),true);
+  assert.equal(tutor.completed().has('scroll'),false);
+
+  // Accepted scroll completes scroll step and persists.
+  keys.feed('j');
+  assert.equal(tutor.completed().has('scroll'),true);
+  assert.deepEqual(JSON.parse(storage.getItem('reader.tutor.v1')),['heading','scroll']);
+
+  // Reset clears progress.
+  tutor.reset();
+  assert.equal(tutor.completed().size,0);
+  assert.equal(storage.getItem('reader.tutor.v1'),'[]');
+});
+
+test('tutor detects leader pending state and escape',()=>{
+  const storage=memoryStorage();
+  const keys=createKeys({storage});
+  keys.map({keys:'<Space>o',hint:'outline',run:()=>{}});
+  const tutor=createTutorState({keys,storage});
+
+  keys.feed('<Space>');
+  assert.equal(tutor.completed().has('leader'),true);
+
+  keys.handle({key:'Escape',isComposing:false,defaultPrevented:false,preventDefault(){}});
+  assert.equal(tutor.completed().has('escape'),true);
+});
+
+test('tutor detects command-line and visual highlight acceptance',()=>{
+  const storage=memoryStorage();
+  const keys=createKeys({storage});
+  keys.defineMode('visual',{label:()=>'VISUAL',escape:()=>keys.leave('visual')});
+  keys.map(
+    {mode:'normal',keys:'v',run:()=>keys.enter('visual')},
+    {mode:'visual',keys:'h',help:'Highlight selection',run:()=>{}},
+  );
+  keys.command({name:'outline',help:'Toggle outline',run:()=>{}});
+  const tutor=createTutorState({keys,storage});
+
+  keys.feed('v');
+  keys.feed('h');
+  assert.equal(tutor.completed().has('highlight'),true);
+
+  // Verify command acceptance completes outline and command steps.
+  return keys.execute('outline').then(()=>{
+    assert.equal(tutor.completed().has('outline'),true);
+    assert.equal(tutor.completed().has('command'),true);
+  });
+});

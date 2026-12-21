@@ -31,6 +31,7 @@ import {installScratch} from './scratch.mjs';
 import {installQuiz} from './quiz.mjs';
 import {installWritingPrompts} from './writing-prompt.mjs';
 import {createKeys,closest as keysClosest} from './keys.mjs';
+import {createTutor} from './tutor.mjs';
 import {installVisual} from './visual.mjs';
 import {installPlace,shownTop} from './place.mjs';
 import {installLists} from './lists.mjs';
@@ -1747,6 +1748,8 @@ keys.command({name:'cclear',help:'Empty the location list',run:()=>quickfix.clea
 keys.command({name:'marks',help:'Your marks, in this document first',run:()=>panels.open('marks')});
 keys.command({name:'registers',aliases:['reg','display','di'],help:'What you have yanked, with citations',run:()=>panels.open('registers')});
 keys.command({name:'help',aliases:['h'],args:'[command]',help:'This map; `:help grep` jumps to a command',complete:typed=>prefixed(keys.commands(),typed),run:topic=>openHelp(topic)});
+const tutor=createTutor({keys,openHelp});
+keys.command({name:'tutor',help:'Open the interactive keyboard lesson',run:()=>tutor.open()});
 // The key map's surroundings; keys.renderHelp() writes the generated lists into #help-keys.
 const HELP_INTRO='Space is your leader. Comma works too. <kbd>v</kbd> selects from the keyboard and <kbd>:</kbd> takes a command. No commands run while you’re writing.';
 const HELP_NOTE='Hover over or Tab to a library link to preview it; Escape closes the preview. Each article ends with the documents that link to it. Select a passage to highlight, comment, or leave a warning. Click a passage’s margin mark or a pip on the progress rail to open its thread. The footer switches between continuous and two-page reading. On narrow screens, pages appear one at a time. Your place is saved automatically for this participant and edition. PDF text can be selected and searched; passage annotations currently support Markdown.';

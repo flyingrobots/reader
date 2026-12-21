@@ -1,0 +1,235 @@
+/** Built-in interactive `:tutor` keyboard lesson.
+ *  Zero network requests and zero vault writes: progress lives in device storage (`reader.tutor.v1`),
+ *  key labels come from `keys.listed()`, and completion fires only from parser-accepted events. */
+import {escapeHTML as esc} from './logic.mjs';
+import {keyLabel,parseKeys} from './keys.mjs';
+
+export const TUTOR_STORAGE_KEY='reader.tutor.v1';
+
+const hasBinding=(entry,keys)=>keys.includes(entry.keys);
+const matchesHint=(entry,pattern)=>pattern.test(entry.hint||'')||pattern.test(entry.help||'');
+
+export const TUTOR_STEPS=[
+  {
+    id:'scroll',
+    title:'Scroll the page',
+    instruction:'Scroll down or up through the text.',
+    fallbackKeys:['j','k'],
+    findKeys:listed=>listed.filter(e=>e.mode.includes('normal')&&e.runs&&(matchesHint(e,/^scroll (down|up)/i)||hasBinding(e,['j','k']))),
+    matchEvent:e=>e.kind==='accept'&&e.mode==='normal'&&(matchesHint(e,/^scroll (down|up)/i)||['j','k'].includes(e.keys)),
+  },
+  {
+    id:'heading',
+    title:'Jump between headings',
+    instruction:'Move directly to the next or previous section heading.',
+    fallbackKeys:[']]','[['],
+    findKeys:listed=>listed.filter(e=>e.mode.includes('normal')&&e.runs&&(matchesHint(e,/(next|previous) heading/i)||hasBinding(e,[']]','[[']))),
+    matchEvent:e=>e.kind==='accept'&&e.mode==='normal'&&(matchesHint(e,/(next|previous) heading/i)||[']]','[['].includes(e.keys)),
+  },
+  {
+    id:'leader',
+    title:'Open the leader menu',
+    instruction:'Press the leader key and read the hints in the status line.',
+    fallbackKeys:['<Space>'],
+    findKeys:()=>[{keys:'<Space>'}],
+    matchEvent:e=>e.kind==='pending'&&e.keys[0]==='<Space>',
+  },
+  {
+    id:'outline',
+    title:'Toggle the outline',
+    instruction:'Open or close the document outline.',
+    fallbackKeys:['<Space>o'],
+    findKeys:listed=>listed.filter(e=>e.mode.includes('normal')&&e.runs&&(matchesHint(e,/\boutline\b/i)||e.keys==='<Space>o')),
+    matchEvent:e=>(e.kind==='accept'&&e.mode==='normal'&&(matchesHint(e,/\boutline\b/i)||e.keys==='<Space>o'))||(e.kind==='command'&&e.name==='outline'),
+  },
+  {
+    id:'search',
+    title:'Search passages',
+    instruction:'Open library search or in-document find.',
+    fallbackKeys:['/','<Space>/'],
+    findKeys:listed=>listed.filter(e=>e.mode.includes('normal')&&e.runs&&(matchesHint(e,/^(search|find)\b/i)||hasBinding(e,['/','<Space>/']))),
+    matchEvent:e=>(e.kind==='accept'&&e.mode==='normal'&&(matchesHint(e,/^(search|find)\b/i)||['/','<Space>/'].includes(e.keys)))||(e.kind==='command'&&(e.name==='search'||e.name==='find')),
+  },
+  {
+    id:'mark',
+    title:'Set a mark',
+    instruction:'Mark your current place with a letter a–z.',
+    fallbackKeys:['m{a-z}'],
+    findKeys:listed=>listed.filter(e=>e.mode.includes('normal')&&e.runs&&(matchesHint(e,/mark your place/i)||e.keys==='m{a-z}')),
+    matchEvent:e=>e.kind==='accept'&&e.mode==='normal'&&(matchesHint(e,/mark your place/i)||e.keys==='m{a-z}'),
+  },
+  {
+    id:'jump',
+    title:'Jump to a mark',
+    instruction:'Return to a saved mark (or press the key twice to jump back).',
+    fallbackKeys:["'{mark}"],
+    findKeys:listed=>listed.filter(e=>e.mode.includes('normal')&&e.runs&&(matchesHint(e,/return to a mark/i)||e.keys==="'{mark}")),
+    matchEvent:e=>e.kind==='accept'&&e.mode==='normal'&&(matchesHint(e,/return to a mark/i)||e.keys==="'{mark}"),
+  },
+  {
+    id:'command',
+    title:'Use the command line',
+    instruction:'Open the command line, press Tab to complete a command, and run it.',
+    fallbackKeys:[':'],
+    findKeys:listed=>listed.filter(e=>e.mode.includes('normal')&&e.runs&&e.keys===':'),
+    matchEvent:e=>e.kind==='open-line'||e.kind==='command'||(e.kind==='accept'&&e.keys===':'),
+  },
+  {
+    id:'highlight',
+    title:'Highlight a passage',
+    instruction:'Enter VISUAL mode, select text, and highlight it.',
+    fallbackKeys:['v','h'],
+    findKeys:listed=>listed.filter(e=>e.mode.includes('visual')&&e.runs&&matchesHint(e,/highlight/i)),
+    matchEvent:e=>e.kind==='accept'&&e.mode==='visual'&&matchesHint(e,/highlight/i),
+  },
+  {
+    id:'escape',
+    title:'Return with Escape',
+    instruction:'Cancel a pending sequence or leave a mode with Escape.',
+    fallbackKeys:['<Esc>'],
+    findKeys:()=>[{keys:'<Esc>'}],
+    matchEvent:e=>e.kind==='escape',
+  },
+];
+
+function formatBinding(raw){
+  return parseKeys(raw).map(keyLabel).join(' ');
+}
+
+/** Resolve human-readable key labels for a step directly from the live keymap table. */
+export function resolveStepKeys(step,listed=[]){
+  const matches=step.findKeys?step.findKeys(listed):[];
+  const out=[],seen=new Set();
+  for(const entry of matches){
+    if(!entry.keys)continue;
+    const label=formatBinding(entry.keys);
+    if(label&&!seen.has(label)){seen.add(label);out.push(label);}
+  }
+  if(!out.length)return (step.fallbackKeys||[]).map(formatBinding);
+  return out;
+}
+
+/** Stateful step tracker backed by device storage. Does not touch the DOM. */
+export function createTutorState({keys,storage=globalThis.localStorage,onChange=()=>{}}={}){
+  let done=new Set();
+  try{
+    const saved=JSON.parse(storage?.getItem(TUTOR_STORAGE_KEY)||'[]');
+    if(Array.isArray(saved))done=new Set(saved.filter(id=>typeof id==='string'&&TUTOR_STEPS.some(s=>s.id===id)));
+  }catch{}
+
+  function persist(){
+    try{storage?.setItem(TUTOR_STORAGE_KEY,JSON.stringify([...done]));}catch{}
+  }
+
+  function handleEvent(event){
+    for(const step of TUTOR_STEPS){
+      if(done.has(step.id))continue;
+      if(step.matchEvent(event)){
+        done.add(step.id);
+        persist();
+        onChange({type:'complete',step,completed:new Set(done)});
+      }
+    }
+  }
+
+  const unsub=keys?.onEvent?keys.onEvent(handleEvent):()=>{};
+
+  return {
+    completed:()=>new Set(done),
+    steps:()=>TUTOR_STEPS,
+    reset(){
+      done=new Set();
+      persist();
+      onChange({type:'reset',completed:new Set(done)});
+    },
+    destroy:unsub,
+  };
+}
+
+/** Mount the `:tutor` panel UI in the browser. */
+export function createTutor({keys,storage=globalThis.localStorage,openHelp=()=>{}}={}){
+  let panel=null,live=null;
+  const tracker=createTutorState({
+    keys,
+    storage,
+    onChange(change){
+      if(!panel)return;
+      render();
+      if(change.type==='complete'&&live){
+        live.textContent=`Completed: ${change.step.title}`;
+      }else if(change.type==='reset'&&live){
+        live.textContent='Tutor progress reset.';
+      }
+    },
+  });
+
+  function render(){
+    if(!panel)return;
+    const done=tracker.completed();
+    const listed=keys.listed();
+    const nextIndex=TUTOR_STEPS.findIndex(s=>!done.has(s.id));
+    const count=done.size,total=TUTOR_STEPS.length;
+
+    const list=panel.querySelector('[data-tutor-steps]');
+    if(list){
+      list.innerHTML=TUTOR_STEPS.map((step,idx)=>{
+        const status=done.has(step.id)?'complete':idx===nextIndex?'current':'pending';
+        const statusLabel=status==='complete'?'Complete':status==='current'?'Current':'Pending';
+        const keyBadges=resolveStepKeys(step,listed).map(k=>`<kbd>${esc(k)}</kbd>`).join(' ');
+        return `<li class="tutor-step tutor-${status}" data-tutor-step="${esc(step.id)}" data-status="${status}">`
+          +`<div class="tutor-step-head">`
+          +`<span class="tutor-step-state">${esc(statusLabel)}</span>`
+          +`<span class="tutor-step-title">${esc(step.title)}</span>`
+          +`<span class="tutor-step-keys">${keyBadges}</span>`
+          +`</div>`
+          +`<p class="tutor-step-desc">${esc(step.instruction)}</p>`
+          +`</li>`;
+      }).join('');
+    }
+    const progress=panel.querySelector('[data-tutor-progress]');
+    if(progress)progress.textContent=`${count} of ${total} complete`;
+  }
+
+  function open(){
+    if(!globalThis.document)return;
+    if(!panel){
+      panel=document.createElement('section');
+      panel.id='tutor-panel';
+      panel.className='tutor-panel';
+      panel.setAttribute('role','region');
+      panel.setAttribute('aria-label','Interactive keyboard tutor');
+      panel.innerHTML=
+        `<header class="tutor-header">`
+        +`<div><strong>Keyboard tutor</strong> <span data-tutor-progress></span></div>`
+        +`<div class="tutor-actions">`
+        +`<button type="button" data-tutor-reset>Reset</button>`
+        +`<button type="button" data-tutor-close aria-label="Close keyboard tutor">Close</button>`
+        +`</div>`
+        +`</header>`
+        +`<p class="tutor-mobile-note">This interactive lesson needs a keyboard. <a href="#" data-tutor-guide>Open the keyboard guide</a> instead.</p>`
+        +`<div class="tutor-sandbox">`
+        +`<h2>Practice section</h2>`
+        +`<p>Try each key right here. Progress saves on this device and never writes to your vault.</p>`
+        +`<h3>Second practice heading</h3>`
+        +`<p>Use heading jumps, leader hints, marks, search, and Escape in any order. You can close this lesson at any step.</p>`
+        +`</div>`
+        +`<ol class="tutor-steps" data-tutor-steps></ol>`
+        +`<p class="tutor-live" role="status" aria-live="polite" data-tutor-live></p>`;
+      document.body.appendChild(panel);
+      live=panel.querySelector('[data-tutor-live]');
+      panel.querySelector('[data-tutor-reset]')?.addEventListener('click',()=>tracker.reset());
+      panel.querySelector('[data-tutor-close]')?.addEventListener('click',()=>close());
+      panel.querySelector('[data-tutor-guide]')?.addEventListener('click',event=>{event.preventDefault();close();openHelp();});
+    }
+    panel.hidden=false;
+    render();
+  }
+
+  function close(){
+    if(panel)panel.hidden=true;
+  }
+
+  const isOpen=()=>!!panel&&!panel.hidden;
+
+  return {open,close,isOpen,reset:()=>tracker.reset(),completed:()=>tracker.completed(),destroy:()=>{tracker.destroy();panel?.remove();panel=null;}};
+}
