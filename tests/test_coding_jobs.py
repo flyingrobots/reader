@@ -321,6 +321,25 @@ def test_live_events_hide_host_folders_as_archived_events_do(world):
     assert str(w.vault) not in json.dumps(page) and str(w.vault.parent) not in json.dumps(page['events'])
 
 
+def test_finished_publication_already_has_released_live_events(world, monkeypatch) -> None:
+    w = world()
+    monkeypatch.setattr(w.jobs, 'work', lambda: None)
+    run_id = w.jobs.submit(w.request())['id']
+    store = w.jobs.store
+    save = store.save
+    observations = []
+
+    def observe_save(record):
+        save(record)
+        # Read at the first opportunity after publication, before finish() can do any more cleanup.
+        observations.append((store.load(run_id)['status'], run_id in w.jobs.live.events))
+
+    monkeypatch.setattr(store, 'save', observe_save)
+    assert run_id in w.jobs.live.events
+    w.jobs.finish(store.load(run_id), 'failed', 'synthetic failure')
+    assert observations == [('finished', False)]
+
+
 def test_a_finished_run_releases_its_live_event_buffer(world):
     w = world()
     run, _ = w.run()
