@@ -228,11 +228,11 @@ class Catalog:
         if not isinstance(title, str) or not title.strip():
             heading = re.search(rb'^#\s+(.+?)\r?$', body, re.M) if markdown else None
             title = heading[1].decode('utf-8') if heading else Path(path).name
-        if 'schema_version' in metadata:
-            metadata.setdefault('original_frontmatter', dict(original))
-            metadata.pop('schema_version')
-        if not direct and 'frontmatter_schema_version' in original:
-            metadata.setdefault('original_frontmatter', dict(original))
+        if not direct and ('schema_version' in original or 'frontmatter_schema_version' in original):
+            metadata['original_frontmatter'] = deepcopy(original)
+        if direct and 'schema_version' in metadata:
+            metadata.setdefault('original_frontmatter', deepcopy(original))
+        metadata.pop('schema_version', None)
         metadata.update(frontmatter_schema_version=VERSION,
                         document_revision=original.get('document_revision', 1) if direct else 1,
                         document_id=str(uuid4()), document_path=path,

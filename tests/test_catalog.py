@@ -456,7 +456,8 @@ def test_protected_kind_and_tags_share_original_evidence(vault):
 
 def test_versioned_note_with_inline_style_gets_sidecar_without_losing_comments(vault):
     source = vault / 'library/index.md'
-    data = (b'---\nfrontmatter_schema_version: 1\ndocument_revision: 1\ntitle: Note\n'
+    data = (b'---\nfrontmatter_schema_version: 1\ndocument_revision: 7\ntitle: Note\n'
+            b'original_frontmatter: {prior: true}\n'
             b'type: note\ntags: [evidence] # retain this comment\n---\nBody')
     source.write_bytes(data)
     catalog = Catalog(vault)
@@ -464,6 +465,9 @@ def test_versioned_note_with_inline_style_gets_sidecar_without_losing_comments(v
     assert source.read_bytes() == data
     meta, _ = frontmatter((vault / 'catalog/metadata/index.md.md').read_bytes())
     assert meta['tags'] == ['evidence']
+    assert meta['document_revision'] == 1
+    assert meta['original_frontmatter']['document_revision'] == 7
+    assert meta['original_frontmatter']['original_frontmatter'] == {'prior': True}
     assert catalog.run('check')['status'] == 'valid'
 
 
