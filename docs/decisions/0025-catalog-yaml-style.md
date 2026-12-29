@@ -19,9 +19,16 @@ field validation errors with the metadata file, field and error type.
 Omit rejected values.
 
 Keep the style check enabled by default for authoring and for newly emitted
-headers. Keep strict diagnostics on protected originals. An independent
+headers. Empty collections use `[]` and `{}` because YAML has no empty
+block collection syntax. Keep strict diagnostics on protected originals. An independent
 sidecar can describe those bytes without changing the source or treating
 its header as a second catalog owner.
+
+Reject competing direct and sidecar identities. Some preserved editions
+share an author-supplied ID. Recognize an existing reconciliation only
+when the sidecar carries a different ID, an explanation and a matching
+copy of the source metadata. Keep incompatible protected-source fields
+such as a numeric `kind` in the source evidence.
 
 ## Consequences
 
