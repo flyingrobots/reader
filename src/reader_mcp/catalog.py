@@ -27,7 +27,7 @@ MAX_GENERATED_BYTES = 256 * 1024 * 1024
 MAX_SQL_PAGES = 131072  # 512 MiB at the standard page size.
 BLOCK = 1024 * 1024
 from .metadata import (CatalogEnvelope as Metadata,
-                       FrontmatterError, catalog_header_error, frontmatter,
+                       FrontmatterError, catalog_header_error, catalog_record, frontmatter,
                        source_frontmatter, validate_record, version_error)
 from .junk import os_junk
 from .source_dates import project_dates, date_notices
@@ -303,7 +303,14 @@ class Catalog:
                     pass
             if path in sidecars:
                 owner, data, meta = sidecars[path]
-                if original.get('document_id') == meta['document_id']:
+                direct_owner = (path not in protected and catalog_record(original)
+                                and original['document_path'] == path
+                                and ('schema_version' in original or 'frontmatter_schema_version' in original))
+                # An explicitly reconciled edition retains the complete author header as evidence.
+                reconciled = (isinstance(meta.get('catalog_identity_reason'), str)
+                              and meta['catalog_identity_reason'].strip()
+                              and meta.get('original_frontmatter') == original)
+                if (direct_owner and not reconciled) or original.get('document_id') == meta['document_id']:
                     raise ValueError(f'Direct metadata and sidecar both claim {path}')
             elif path not in protected and 'document_id' in original and ('schema_version' in original or 'frontmatter_schema_version' in original):
                 meta = validated(original, owner=path)
@@ -316,6 +323,10 @@ class Catalog:
                 direct = markdown and path not in protected and self.editable_source(path, original)
                 if markdown and not direct and path not in protected:
                     original, body = source_frontmatter(source, preserve_date_scalars=True, owner=path)
+                # A protected document may define a custom kind outside the envelope schema.
+                if path in protected and original.get('kind') is not None and not isinstance(original['kind'], str):
+                    original = {**original, 'original_frontmatter': dict(original)}
+                    del original['kind']
                 owner, data, meta = recovered_record or self.new_record(
                     path, original, body, markdown=markdown, direct=direct)
                 writes[owner] = data

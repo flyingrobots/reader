@@ -187,6 +187,15 @@ class MetadataResult:
 class UniqueLoader(yaml.SafeLoader):
     """Reject duplicate keys instead of silently accepting the last value."""
 
+    def construct_object(self, node, deep=False):
+        try:
+            return super().construct_object(node, deep=deep)
+        except (ValueError, OverflowError) as exc:
+            if node.tag != 'tag:yaml.org,2002:timestamp':
+                raise
+            raise yaml.constructor.ConstructorError(
+                None, None, 'Invalid timestamp', node.start_mark) from exc
+
     def compose_node(self, parent, index):
         if self.check_event(yaml.AliasEvent):
             raise ValueError('YAML aliases are not supported')

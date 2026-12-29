@@ -1,3 +1,4 @@
+from copy import deepcopy
 import hashlib
 import json
 import sqlite3
@@ -362,3 +363,60 @@ def test_empty_mapping_round_trip(vault):
     catalog.run('sync')
     assert owner.read_bytes() == b'---\nextra: {}\n---\nBody'
     assert sidecar.read_bytes() == data
+
+
+def test_conflicting_inline_direct_and_sidecar_owners(vault):
+    from uuid import uuid4
+
+    catalog = Catalog(vault)
+    catalog.run('migrate')
+    path = 'library/note.md'
+    record, body = frontmatter((vault / path).read_bytes())
+    direct = emit(dict(record, tags=[]), body).replace(b'tags: []', b'tags: [evidence]')
+    (vault / path).write_bytes(direct)
+    sidecar = vault / 'catalog/metadata/note.md.md'
+    sidecar.write_bytes(emit(dict(record, document_id=str(uuid4())), f'![[{path}]]'.encode()))
+    with pytest.raises(ValueError, match='both claim'):
+        catalog.prepare(migrate=True)
+    assert (vault / path).read_bytes() == direct
+    (vault / 'library/SHA256SUMS').write_text(hashlib.sha256(direct).hexdigest() + '  note.md\n')
+    catalog.prepare(migrate=True)
+
+
+def test_impossible_yaml_date_reports_position(vault):
+    (vault / 'library/note.md').write_bytes(b'---\nadded: 2026-02-30\n---\nBody')
+    with pytest.raises(ValueError, match='library/note.md: invalid_yaml.*line 2'):
+        Catalog(vault).prepare(migrate=True)
+
+
+def test_preserved_edition_sidecar_records_exact_source_metadata(vault):
+    from uuid import uuid4
+
+    catalog = Catalog(vault)
+    catalog.run('migrate')
+    path = 'library/note.md'
+    record, _ = frontmatter((vault / path).read_bytes())
+    sidecar = vault / 'catalog/metadata/note.md.md'
+    metadata = dict(record, document_id=str(uuid4()), original_frontmatter=deepcopy(record),
+                    catalog_identity_reason='Distinct editions share an author-supplied ID')
+    sidecar.write_bytes(emit(metadata, f'![[{path}]]'.encode()))
+    catalog.prepare(migrate=True)
+    metadata['original_frontmatter']['title'] = 'Different edition'
+    sidecar.write_bytes(emit(metadata, f'![[{path}]]'.encode()))
+    with pytest.raises(ValueError, match='both claim'):
+        catalog.prepare(migrate=True)
+
+
+def test_protected_custom_kind_is_source_evidence(vault):
+    folder = vault / 'library/originals'
+    folder.mkdir()
+    data = (b'---\nfrontmatter_schema_version: 1\ndocument_revision: 1\ntitle: Source\n'
+            b'type: report\nextra: {}\nkind: 42\n---\nBody')
+    (folder / 'note.md').write_bytes(data)
+    catalog = Catalog(vault)
+    catalog.run('migrate')
+    meta, _ = frontmatter((vault / 'catalog/metadata/originals/note.md.md').read_bytes())
+    assert meta['original_frontmatter']['kind'] == 42
+    assert meta['original_frontmatter']['extra'] == {}
+    assert (folder / 'note.md').read_bytes() == data
+    assert catalog.run('check')['status'] == 'valid'
