@@ -56,6 +56,8 @@ class FakeClient:
 
 
 class FakeCLI:
+    path = "fake-lms"
+
     def __init__(self, client):
         self.client, self.calls = client, []
 
@@ -339,6 +341,62 @@ def test_http_only_jit_reports_server_rejection(setup, tmp_path: Path, monkeypat
     saved = json.loads(gzip.decompress(response.read_bytes()))
     assert saved['status'] == 400
     assert 'No models loaded' in saved['error'] and 'hidden-key' not in saved['error']
+
+
+@pytest.mark.parametrize('reachable', [True, False])
+def test_remote_provider_never_runs_workstation_cli(setup, reachable: bool) -> None:
+    root, runtime, _, make = setup
+    write_config(root, {'order': ['local'], 'local': {'model': 'small-model'}})
+    client = FakeClient(up=reachable)
+    client.loopback = False
+    fake = FakeCLI(client)
+    chain = make(client=client, cli=fake)
+    if reachable:
+        assert decide(chain, runtime) == (ANSWER, 'local')
+        assert client.asked[0][0] == 'small-model'
+    else:
+        with pytest.raises(model_chain.NoModelAnswered):
+            decide(chain, runtime)
+        assert not client.asked
+    assert not fake.calls
+
+
+def test_discovery_refusal_reports_http_status_without_starting_or_disabling(setup) -> None:
+    from reader_mcp.local_model import Client
+
+    class RefusingClient(FakeClient):
+        def models(self, timeout: float = 1.5) -> list[str]:
+            raise Client(api_key='hidden-key').failure(401, b'private detail hidden-key')
+
+    root, runtime, _, make = setup
+    write_config(root, {'order': ['local'], 'local': {'model': 'small-model'}})
+    client = RefusingClient()
+    fake = FakeCLI(client)
+    chain = make(client=client, cli=fake)
+    with pytest.raises(model_chain.NoModelAnswered, match='HTTP 401') as error:
+        decide(chain, runtime)
+    assert 'private detail' not in str(error.value)
+    assert not fake.calls and not client.asked and 'local' not in chain.unusable
+    response = next((root / 'logs/llm/inbox').rglob('local-response.json.gz'))
+    saved = json.loads(gzip.decompress(response.read_bytes()))
+    assert saved['status'] == 401 and 'hidden-key' not in saved['error']
+
+
+def test_long_server_error_keeps_the_recovery_hint_and_bounds_details(setup) -> None:
+    from reader_mcp.local_model import Client
+
+    class RefusingClient(FakeClient):
+        def chat(self, model, messages, **options):
+            raise Client().failure(400, b'private detail ' * 40 + b'No models loaded')
+
+    root, runtime, _, make = setup
+    write_config(root, {'order': ['local'], 'local': {'model': 'small-model'}})
+    client = RefusingClient(loaded=['small-model'])
+    with pytest.raises(model_chain.NoModelAnswered, match='400.*No models loaded') as error:
+        decide(make(client=client), runtime)
+    assert 'private detail' not in str(error.value)
+    response = next((root / 'logs/llm/inbox').rglob('local-response.json.gz'))
+    assert len(json.loads(gzip.decompress(response.read_bytes()))['error']) <= 351
 
 
 def test_http_only_jit_cannot_start_an_unlisted_model(setup, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

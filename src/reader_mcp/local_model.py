@@ -161,7 +161,8 @@ class ServerRejection(ValueError):
 
     def __init__(self, status: int, message: str) -> None:
         self.status = status
-        super().__init__(message)
+        self.no_models_loaded = 'no models loaded' in message.lower()
+        super().__init__(short(message, 350))
 
 
 class Cancelled(Exception):
@@ -232,7 +233,7 @@ class Client:
             pass
         hint = ' (check the API key)' if status in (401, 403) else ''
         message = self.scrub(f'{self.name} answered {status}{hint}: {text}')
-        return ServerRejection(status, short(' '.join(message.split()), 350))
+        return ServerRejection(status, ' '.join(message.split()))
 
     def request(self, method, path, body=None, timeout=5.0, limit=8 * 1024 ** 2, absolute=False):
         connection = self.connection(timeout)
