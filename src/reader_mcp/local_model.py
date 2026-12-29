@@ -240,7 +240,8 @@ class Client:
         # A clipped body can end in a partial credential that exact-match scrubbing cannot recognize.
         payload = response.read(ERROR_BODY_LIMIT + 1)
         if len(payload) > ERROR_BODY_LIMIT:
-            payload = b'Error body omitted because it exceeded the size limit.'
+            hint = b'No models loaded. ' if b'no models loaded' in payload[:ERROR_BODY_LIMIT].lower() else b''
+            payload = hint + b'Error body omitted because it exceeded the size limit.'
         return self.failure(response.status, payload)
 
     def request(self, method, path, body=None, timeout=5.0, limit=8 * 1024 ** 2, absolute=False):

@@ -792,3 +792,27 @@ def test_a_local_null_for_a_string_field_becomes_empty_but_other_shapes_stay_wro
     assert make(client=client).decide('Classify.', schema, lambda value: value, work)[0] == {'title': 'T', 'reason': ''}
     assert 'never null' in client.asked[0][1][0]['content']
     assert make(client=FakeClient(json.dumps({'title': 7, 'reason': None}))).decide('Classify.', schema, lambda value: value, work)[0]['title'] == 7
+
+
+def test_optional_native_timeout_still_tries_chat(setup) -> None:
+    class Timeout(FakeClient):
+        def native_models(self, timeout=1.5):
+            raise TimeoutError('optional endpoint')
+
+    root, runtime, _, make = setup
+    write_config(root, {'order': ['local'], 'local': {'model': 'small-model'}})
+    client = Timeout()
+    assert decide(make(client=client), runtime) == (ANSWER, 'local')
+    assert client.asked[0][0] == 'small-model'
+
+
+def test_oversize_hint_without_server_text() -> None:
+    from io import BytesIO
+    from types import SimpleNamespace
+    from reader_mcp.local_model import Client
+
+    for prefix, expected in [(b'No models loaded', True), (b'Unknown', False)]:
+        response = SimpleNamespace(status=400, read=BytesIO(prefix + b' discarded' * 600).read)
+        error = Client().http_failure(response)
+        assert error.no_models_loaded is expected
+        assert 'discarded' not in str(error) and 'omitted' in str(error)
