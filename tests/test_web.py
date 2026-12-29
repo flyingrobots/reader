@@ -1050,6 +1050,7 @@ def test_named_bookmarks_follow_quotes_and_keep_originals(web):
         return data['items']
 
     block = dict(start=text.index(quote), end=len(text)-1)
+    assert request(endpoint, {**base, 'action': 'add', 'whole': True, **block})[0] == 400
     first, = change('add', label='First', **block)
     assert first['anchor']['quote'] == quote
     assert first['location']['status'] == 'exact'
@@ -1076,5 +1077,7 @@ def test_named_bookmarks_follow_quotes_and_keep_originals(web):
     assert not (root / 'bookmarks').exists()
     pdf = 'library/test.pdf'
     (root / pdf).write_bytes(b'%PDF-1.5')
-    page, = change('add', path=pdf, source_sha256=request('/api/document?path='+pdf)[1]['sha256'], pdf_page=7)
+    pdf_base = dict(path=pdf, source_sha256=request('/api/document?path='+pdf)[1]['sha256'], pdf_page=7)
+    assert request(endpoint, {**base, **pdf_base, 'action': 'add', 'whole': True})[0] == 400
+    page, = change('add', **pdf_base)
     assert page['location']['page'] == 7

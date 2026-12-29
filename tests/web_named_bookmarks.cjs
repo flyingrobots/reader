@@ -28,10 +28,70 @@ const essay='library/essays/tidal/';
     await ready(page);await opened;
     return {page,requests};
   };
+  const recovery={};
+  const settle=page=>page.evaluate(async()=>{
+    for(let frame=0;frame<4;frame++)await new Promise(requestAnimationFrame);
+  });
+  {
+    const path='library/recovery.md';
+    writeFileSync(join(root,path),'# Start\n\n'+'A paragraph.\n\n'.repeat(100));
+    const {page,requests}=await openEdge('scroll',false,path);
+    await page.evaluate(()=>{
+      const el=document.querySelectorAll('#article p[data-source-start]')[50];
+      const middle=(el.previousElementSibling.getBoundingClientRect().bottom+el.getBoundingClientRect().top)/2;
+      scrollTo(0,scrollY+middle-innerHeight*.22);
+    });
+    await settle(page);
+    assert.ok(await page.evaluate(()=>{
+      const el=document.querySelectorAll('#article p[data-source-start]')[50],line=innerHeight*.22;
+      return el.previousElementSibling.getBoundingClientRect().bottom<line&&line<el.getBoundingClientRect().top;
+    }));
+    await page.keyboard.press('B');
+    await page.getByText('No source block here.',{exact:false}).first().waitFor();
+    recovery.margin=requests.every(r=>r.action!=='add');
+    const command=async text=>{
+      await page.keyboard.press(':');await page.keyboard.type(text);await page.keyboard.press('Enter');
+    };
+    const saved=page.waitForResponse(r=>r.url().endsWith('/api/named-bookmarks')&&r.request().postDataJSON().whole);
+    await command('bookmarkdoc Home');await saved;
+    for(const [name,bookmark] of [['missing',null],['stale',{source_sha256:'old',progress:.9}]]){
+      await page.evaluate(()=>scrollTo(0,1500));
+      await command('bookmarks');
+      const row=page.locator('#list-body .list-item').filter({hasText:'Home'});
+      await row.waitFor();
+      assert.ok(await page.evaluate(()=>scrollY>500));
+      await page.route('**/api/document?*',async route=>{
+        const response=await route.fetch();
+        await route.fulfill({response,json:{...await response.json(),bookmark}});
+      },{times:1});
+      const resumed=page.waitForResponse(r=>r.url().includes('/api/document?'));
+      await row.press('Enter');await (await resumed).finished();await settle(page);
+      recovery[name]=await page.evaluate(()=>scrollY===0);
+    }
+    recovery.cancelled=await page.evaluate(async()=>{
+      const {installReading}=await import('./assets/reading.mjs');
+      const effects=[];
+      const state={prefs:{participant:'One'},doc:{path:'old',sha256:'current'}};
+      const reader=installReading({state,controls:{update(){}},scrollToPosition:()=>effects.push('seek'),api:()=>effects.push('write')});
+      for(const change of ['participant','document']){
+        const pending=reader.restore({...state.doc,bookmark:{source_sha256:'current',source_offset:null,progress:.75}});
+        if(change==='participant')state.prefs.participant='Two';
+        else state.doc={path:'new',sha256:'other'};
+        await pending;await reader.save();
+      }
+      return effects.length===0;
+    });
+    await page.close();
+  }
   {
     const pdf='library/pages.pdf';
     const {page}=await openEdge('scroll',false,pdf);
     await page.locator('#article [data-pdf-page]').first().waitFor();
+    await page.locator('#article').evaluate(el=>el.style.paddingTop='400px');
+    const firstPage=page.waitForResponse(r=>r.url().endsWith('/api/named-bookmarks')&&r.request().postDataJSON().action==='add');
+    await page.keyboard.press('B');
+    recovery.pdf=(await (await firstPage).json()).items[0].pdf_page===1;
+    assert.deepEqual(recovery,{margin:true,missing:true,stale:true,cancelled:true,pdf:true});
     await page.locator("#article [data-pdf-page]").nth(1).evaluate(el=>el.scrollIntoView());
     const saved=page.waitForResponse(r=>r.url().endsWith('/api/named-bookmarks')&&r.request().postDataJSON().action==='add');
     await page.keyboard.press('B');
@@ -40,7 +100,7 @@ const essay='library/essays/tidal/';
     const loaded=page.waitForResponse(r=>r.url().endsWith('/api/history'));
     await page.reload();await ready(page);await loaded;
     await page.keyboard.press(':');await page.keyboard.type('bookmarks');await page.keyboard.press('Enter');
-    const row=page.locator('#list-body .list-item');
+    const row=page.locator('#list-body .list-item').first();
     const lookups=[];
     page.on('request',req=>{if(req.url().includes('/api/versions?'))lookups.push(req.url());});
     assert.match(await row.innerText(),/Not found.*older PDFs/i);
@@ -159,11 +219,20 @@ const essay='library/essays/tidal/';
     await page.keyboard.press('Delete');
     await marker.waitFor({state:'detached'});
     await page.keyboard.press('Escape');
+    await settle(page);
+    if(layout==='scroll'){
+      // Closing the dock can put the reading line in a margin. Choose a real source block.
+      await page.locator('#article p[data-source-start]').nth(10).evaluate(el=>{
+        scrollTo(0,scrollY+el.getBoundingClientRect().top-innerHeight*.22+8);
+      });
+    }
     await page.keyboard.press('B');
     await marker.waitFor({state:'attached'});
     const wholeSaved=page.waitForResponse(response=>response.url().endsWith('/api/named-bookmarks')&&response.request().postDataJSON().whole);
     await command('bookmarkdoc Reference');
-    await wholeSaved;
+    const savedDocument=await wholeSaved;
+    assert.ok(savedDocument.ok());
+    assert.ok((await savedDocument.json()).items.some(item=>item.label==='Reference'&&item.location.status==='document'));
     await command('bookmarks');
     const documentRow=page.locator('#list-body .list-item').filter({hasText:'Reference'});
     await documentRow.waitFor();

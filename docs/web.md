@@ -368,8 +368,10 @@ a location in the current document is revealed in place. The status line shows
 `localStorage` (`reader.quickfix.v1`). Register locations open at their source
 offsets, or at the start of the document with a toast if the edition changed.
 
-**Named bookmarks.** This feature requires a running Reader server. Press `B` to save the block at the reading line, or
-type `:bookmark Chapter three` to give it a label. Use `:bookmarkdoc My reference`
+**Named bookmarks.** This feature requires a running Reader server. Press `B` to save a place or
+type `:bookmark Chapter three` to give it a label. Scroll saves the block at
+the reading line. Pages saves the first visible block in the first visible
+column that contains a source block. Use `:bookmarkdoc My reference`
 to save the whole document. Both commands accept an optional label of up to
 200 characters. A flag in the margin shows a saved place.
 
@@ -382,10 +384,14 @@ latest automatic position. Your named bookmarks travel with the vault in
 `named-bookmarks/` and are separate for each participant. Saving and opening
 them leaves read receipts, the queue, letter marks and highlights alone.
 
-Reader keeps the original edition and quote. After an edit it uses the
+A bookmark records the source hash. A text bookmark also stores the quote
+and its context. Saving a bookmark does not archive the document. If the
+automatic position is missing or belongs to another edition, opening a
+whole-document bookmark returns to the start. After an edit Reader uses the
 [annotation matching rules](annotations.md#anchors-and-changes). If the passage
 is missing or ambiguous, the panel says **Not found**. For text, press Enter to look for
-the original edition in vault history. Reader keeps the bookmark even if the
+the original edition in vault history. Only a previously committed version
+with the same hash can open. Reader keeps the bookmark even if the
 edition is unavailable. PDF bookmarks use the page number in the saved edition
 only. Reader cannot open older PDFs from history.
 
