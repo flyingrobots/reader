@@ -374,7 +374,9 @@ to save the whole document. Both commands accept an optional label of up to
 200 characters. A flag in the margin shows a saved place.
 
 In that document, type `:bookmarks`. Use the arrow keys or `j` and `k` to select
-a bookmark. Press Enter to return in Scroll or Pages, `r` to change its label,
+a bookmark. If there is no source block at the reading line, move to a block
+or use `:bookmarkdoc`. At the very start, Reader can use the first block.
+Press Enter to return in Scroll or Pages, `r` to change its label,
 or Delete to remove it after confirmation. A whole-document bookmark uses your
 latest automatic position. Your named bookmarks travel with the vault in
 `named-bookmarks/` and are separate for each participant. Saving and opening
@@ -382,7 +384,7 @@ them leaves read receipts, the queue, letter marks and highlights alone.
 
 Reader keeps the original edition and quote. After an edit it uses the
 [annotation matching rules](annotations.md#anchors-and-changes). If the passage
-is missing or ambiguous, the panel says **Not found**. Press Enter to look for
+is missing or ambiguous, the panel says **Not found**. For text, press Enter to look for
 the original edition in vault history. Reader keeps the bookmark even if the
 edition is unavailable. PDF bookmarks use the page number in the saved edition
 only. Reader cannot open older PDFs from history.

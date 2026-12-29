@@ -1,4 +1,6 @@
 /** Named bookmarks belong to the participant and the current document. */
+import {shownTop} from './place.mjs';
+
 export function installNamedBookmarks({unavailable,state,api,reading,panels,restorePlace,navigate,toast,report}){
   let revision=0,items=[],owner=null;
   const valid=()=>state.doc?.path.startsWith('library/')&&!state.doc.historical&&!state.doc.preview;
@@ -26,7 +28,10 @@ export function installNamedBookmarks({unavailable,state,api,reading,panels,rest
   function position(){
     const place=reading()?.capture(),blocks=targets();
     if(place?.pdf_page)return {pdf_page:place.pdf_page};
-    const block=place?.source_offset==null?blocks[0]:
+    // A title can leave the reading line empty at the start. A gap later has no safe anchor.
+    const viewport=reading()?.geometry()?.viewport;
+    const atStart=viewport?viewport.scrollLeft===0:shownTop(state.smoother)===0;
+    const block=place?.source_offset==null?(place&&atStart?blocks[0]:null):
       blocks.filter(el=>start(el)===place.source_offset).sort((a,b)=>end(a)-end(b))[0];
     if(!block||!Number.isInteger(end(block)))throw Error('No source block here. Try :bookmarkdoc instead.');
     return {start:start(block),end:end(block)};
@@ -61,10 +66,12 @@ export function installNamedBookmarks({unavailable,state,api,reading,panels,rest
     const blocks=targets();
     return items.map((item,index)=>{
       const {location,anchor,label,id}=item,whole=location.status==='document',block=target(location,blocks);
-      const status=whole?'Document':!block?'Not found · Enter for original edition':location.page?'Page '+location.page:'Passage';
+      const missingPdf=item.pdf_page&&!block;
+      const status=whole?'Document':missingPdf?'Not found · Older PDFs unavailable':!block?'Not found · Enter for original edition':location.page?'Page '+location.page:'Passage';
       return {key:String(index+1),small:(label||'Untitled')+' · '+status,quote:anchor?.quote.slice(0,160),
         async open(){
           if(!current())return;
+          if(missingPdf)return toast('Reader cannot open older PDFs from history.');
           panels().close();
           // Closing the dock changes column widths. Finish the pending resize before the jump.
           await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));

@@ -11,10 +11,10 @@ const essay='library/essays/tidal/';
   browser=await chromium.launch({headless:true,executablePath:process.env.READER_CHROME||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',args:['--no-sandbox','--disable-gpu']});
   const errors=[];
   const ready=page=>page.waitForFunction(()=>document.querySelector('#article')&&!document.querySelector('.resume-pending'));
-  const {writeFileSync}=require('node:fs');
+  const {writeFileSync,appendFileSync}=require('node:fs');
   const {join}=require('node:path');
   const path='library/bookmark-edge.md';
-  const openEdge=async (layout,demo=false)=>{
+  const openEdge=async (layout,demo=false,documentPath=path)=>{
     const page=await browser.newPage({viewport:{width:1300,height:800},reducedMotion:'reduce'});
     page.setDefaultTimeout(5000);
     const requests=[];
@@ -24,10 +24,57 @@ const essay='library/essays/tidal/';
       if(demo)window.readerStaticDemo={serves:{}};
     },{layout,demo});
     const opened=page.waitForResponse(response=>response.url().endsWith('/api/history'));
-    await page.goto(url+'#read='+encodeURIComponent(path));
+    await page.goto(url+'#read='+encodeURIComponent(documentPath));
     await ready(page);await opened;
     return {page,requests};
   };
+  {
+    const pdf='library/pages.pdf';
+    const {page}=await openEdge('scroll',false,pdf);
+    await page.locator('#article [data-pdf-page]').first().waitFor();
+    await page.locator("#article [data-pdf-page]").nth(1).evaluate(el=>el.scrollIntoView());
+    const saved=page.waitForResponse(r=>r.url().endsWith('/api/named-bookmarks')&&r.request().postDataJSON().action==='add');
+    await page.keyboard.press('B');
+    assert.ok((await (await saved).json()).items[0].pdf_page);
+    appendFileSync(join(root,pdf),'\n% changed fixture edition\n');
+    const loaded=page.waitForResponse(r=>r.url().endsWith('/api/history'));
+    await page.reload();await ready(page);await loaded;
+    await page.keyboard.press(':');await page.keyboard.type('bookmarks');await page.keyboard.press('Enter');
+    const row=page.locator('#list-body .list-item');
+    const lookups=[];
+    page.on('request',req=>{if(req.url().includes('/api/versions?'))lookups.push(req.url());});
+    assert.match(await row.innerText(),/Not found.*older PDFs/i);
+    await row.press('Enter');
+    await page.getByText('Reader cannot open older PDFs from history.',{exact:false}).last().waitFor();
+    assert.deepEqual(lookups,[]);
+    await page.close();
+  }
+  {
+    const path='library/bookmark-gap.md';
+    writeFileSync(join(root,path),'# Start\n\n'+'Some text.\n\n'.repeat(100));
+    const {page,requests}=await openEdge('scroll',false,path);
+    const gap=page.locator('#article p[data-source-start]').nth(50);
+    await gap.evaluate(el=>{
+      el.removeAttribute('data-source-start');el.removeAttribute('data-source-end');
+      el.style.height='500px';
+      scrollTo(0,scrollY+el.getBoundingClientRect().top-80);
+    });
+    await page.waitForFunction(()=>scrollY>500);
+    await page.keyboard.press('B');
+    await page.getByText('No source block here.',{exact:false}).first().waitFor();
+    assert.equal(requests.filter(req=>req.action==='add').length,0);
+    const first=await page.evaluate(()=>{
+      const article=document.querySelector('#article');
+      article.style.paddingTop='350px';
+      scrollTo(0,0);
+      return +article.querySelector('[data-source-start]').dataset.sourceStart;
+    });
+    await page.waitForFunction(()=>scrollY===0);
+    const saved=page.waitForResponse(r=>r.url().endsWith('/api/named-bookmarks')&&r.request().postDataJSON().action==='add');
+    await page.keyboard.press('B');
+    assert.equal((await saved).request().postDataJSON().start,first);
+    await page.close();
+  }
   const results={};
   {
     const table=i=>'| Table '+i+' | Value |\n|---|---|\n'+Array.from({length:12},(_,j)=>'| row '+j+' | data |').join('\n');
