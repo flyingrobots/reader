@@ -573,6 +573,13 @@ async function debateFor(doc){
 }
 function maskEditionText(root,mask){
   // Match across inline markup while keeping independent blocks separate.
+  // KaTeX can decompose a name into separate glyphs. Keep the masked
+  // source visible in that case and preserve data-tex for source copying.
+  for(const formula of [root,...root.querySelectorAll('.reader-math[data-tex]')]){
+    if(!formula.matches('.reader-math[data-tex]'))continue;
+    const tex=formula.dataset.tex,visible=mask(tex);
+    if(visible!==tex&&formula.textContent!==visible)formula.textContent=visible;
+  }
   for(const el of [root,...root.querySelectorAll('[aria-label],[title],[alt]')]){
     for(const key of ['aria-label','title','alt']){
       const value=el.getAttribute(key);
@@ -635,13 +642,19 @@ function drawDebate(model,article){
   }
   if(hidden){
     maskEditionText(article,mask);
-    // Embeds and diagrams finish asynchronously. Mask their rendered labels
-    // before paint without changing Mermaid input or rescanning the article.
+    // Apply the same spoiler policy to late article content before paint.
     const observer=new MutationObserver(records=>{
-      const changed=new Set(records.map(record=>record.target.closest('.document-embed,.reader-diagram')));
-      for(const root of changed)if(root&&article.contains(root))maskEditionText(root,mask);
+      const changed=new Set();
+      for(const record of records){
+        const target=record.target.nodeType===Node.TEXT_NODE?record.target.parentElement:record.target;
+        if(!target||!article.contains(target))continue;
+        if(target===article){
+          for(const child of record.addedNodes)if(child.nodeType===Node.ELEMENT_NODE)changed.add(child);
+        }else changed.add(target.closest('.reader-math,.reader-diagram,.document-embed,p,li,pre')||target);
+      }
+      for(const root of changed)if(article.contains(root))maskEditionText(root,mask);
     });
-    observer.observe(article,{subtree:true,childList:true,attributeFilter:['aria-label','title','alt']});
+    observer.observe(article,{subtree:true,childList:true,characterData:true,attributeFilter:['aria-label','title','alt']});
     for(const el of article.querySelectorAll('.by'))el.textContent=mask(el.textContent);
   }
 }
