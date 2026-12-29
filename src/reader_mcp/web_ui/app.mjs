@@ -565,7 +565,10 @@ async function debateFor(doc){
   if(!route||doc.historical||doc.preview)return null;
   const file=await api('api/document?path='+param('library/debates/'+route.slug+'.json'));
   const model=parseEdition(file.text,route,doc);
-  if(model.range)doc.debateRange=model.range;
+  if(model.range){
+    doc.debateRange=model.range;
+    doc.debateOffsets=model.range.map(codePointIndex(doc.text));
+  }
   return {...model,...route};
 }
 function drawDebate(model,article){
@@ -603,10 +606,25 @@ function drawDebate(model,article){
     }
   }
   if(hidden){
-    const walker=document.createTreeWalker(article,NodeFilter.SHOW_TEXT);
+    // Match across inline markup while keeping independent blocks separate.
+    const blocks=new Map(),walker=document.createTreeWalker(article,NodeFilter.SHOW_TEXT);
     while(walker.nextNode()){
-      const node=walker.currentNode;
-      if(!node.parentElement.closest('button,script,style')){const masked=mask(node.data);if(masked!==node.data){maskedNodes.set(node,{visible:masked,original:node.data});node.data=masked;}}
+      const node=walker.currentNode,parent=node.parentElement;
+      if(parent.closest('button,script,style'))continue;
+      const block=parent.closest('p,h1,h2,h3,h4,h5,h6,li,pre,td,th,div,header,blockquote,figcaption,dt,dd')||article;
+      if(!blocks.has(block))blocks.set(block,[]);
+      blocks.get(block).push(node);
+    }
+    for(const nodes of blocks.values()){
+      const masked=mask(nodes.map(node=>node.data).join(''));
+      let offset=0;
+      for(const node of nodes){
+        const visible=masked.slice(offset,offset+node.length);
+        offset+=node.length;
+        if(visible===node.data)continue;
+        maskedNodes.set(node,{visible,original:node.data});
+        node.data=visible;
+      }
     }
     for(const el of article.querySelectorAll('.by'))el.textContent=mask(el.textContent);
   }
@@ -1179,7 +1197,9 @@ function paintAnnotations(){
   article.querySelectorAll('.annotation-pin').forEach(el=>el.remove());state.ranges=[];
   const groups={'reader-own':[],'reader-other':[],'reader-warning':[]};
   // The open document's threads, then each embedded fragment's threads that fall inside it (a thread is pinned once).
-  const targets=state.threads.map(thread=>({thread,scope:null,doc:state.doc})),pinned=new Set();
+  const bounds=state.doc?.debateOffsets;
+  const visibleThreads=bounds?state.threads.filter(({location})=>location?.start>=bounds[0]&&location.end<=bounds[1]):state.threads;
+  const targets=visibleThreads.map(thread=>({thread,scope:null,doc:state.doc})),pinned=new Set();
   for(const scope of embeds.scopes(article)){
     const path=scope.dataset.sourcePath,doc=path===state.doc?.path?state.doc:embeds.doc(path),from=+scope.dataset.embedStart,to=+scope.dataset.embedEnd;
     const threads=path===state.doc?.path?state.threads:state.embedThreads?.get(path)?.threads||[];
