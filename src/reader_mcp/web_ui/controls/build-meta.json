@@ -67,7 +67,7 @@
     "src/admin/overview.tsx": "9d374ccf81b59c979459f03a0a6eefe54475d7395ca1933bb3c474922bcf435d",
     "src/admin/pages/delivery-tokens.tsx": "d2a480e55addfe63b73687ce7dd418cb8b9491f12212257ad31d7ae5aef0be49",
     "src/admin/pages/gallery-model.ts": "9682e5a75aeaa7fb3400a5f6489b28775560f10136580488e246c9ecddd5fbd7",
-    "src/admin/pages/inbox.tsx": "7aa8a8b85bd0d5978a3d49b13cc959d6e12db2319b1f5a14a3291cc2b6c8a80b",
+    "src/admin/pages/inbox.tsx": "5c79766a3d54f25ee45c15cae3292b03910ac7c7452646051b54f44cf3f7a1cc",
     "src/admin/pages/index-charts.tsx": "25190b694c17d07200e8f54e2e6d10a844df21e6f01e4b030c64f20197cd1623",
     "src/admin/pages/indexes.tsx": "6856fc10bd826196f8bde5909fe105f1bbb3813e16d99d08dfef24920352f5b9",
     "src/admin/pages/jobs.tsx": "507a227c5f192f7b10b45456d043b7e7c504568ca95a302155e41eeebc565248",
@@ -1117,8 +1117,8 @@
       "sha256": "1f0036599344d447911cd59c5f0140cb18bbff2cc69f5c9a8c91f77d9d7a56f8"
     },
     "reader-controls.js": {
-      "bytes": 1522089,
-      "sha256": "eda565a2c2d8ee1e2c11c465b7b456f8e1f70a72af1754d845f2d75715166789"
+      "bytes": 1522103,
+      "sha256": "66480ddb015f901e04e9e2f8fece858729b0394b9507016ff9c1ff3205026318"
     },
     "reader-controls.js.LEGAL.txt": {
       "bytes": 7070,
