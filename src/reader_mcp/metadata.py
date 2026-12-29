@@ -115,14 +115,18 @@ def catalog_record(raw):
     return all(key in raw for key in ('document_id', 'document_path', 'metadata_created'))
 
 
+def version_error(owner, field, message):
+    return ValueError(f'{owner}: $.{field}: {message}' if owner is not None else message)
+
+
 def validate_record(raw, profile='document', *, allow_legacy=False, owner=None):
     """One field validator for document, curated note, and catalog envelope data."""
     clean = _json_value(raw)
     legacy = not any(key in clean for key in ('frontmatter_schema_version', 'document_revision'))
     if legacy and profile == 'envelope' and (type(clean.get('schema_version')) is not int or clean.get('schema_version') != 1):
-        raise ValueError('Missing or unsupported legacy schema_version')
+        raise version_error(owner, 'schema_version', 'Missing or unsupported legacy schema_version')
     if legacy and not allow_legacy:
-        raise ValueError('Missing frontmatter_schema_version and document_revision')
+        raise version_error(owner, 'frontmatter_schema_version', 'Missing frontmatter_schema_version and document_revision')
     if legacy:
         clean.update(frontmatter_schema_version=SCHEMA_VERSION, document_revision=1)
     model = {'document': DocumentMetadata, 'catalog': CatalogMetadata,

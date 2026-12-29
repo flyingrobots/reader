@@ -289,3 +289,30 @@ def test_catalog_envelope_errors_hide_input_and_name_owner(vault, path, field):
     assert 'Sensitive title' not in str(error.value)
     assert 'input_value' not in str(error.value)
     assert owner.read_bytes() == emit(record, body)
+
+
+@pytest.mark.parametrize(('field', 'value'), [('author', '{secret: private}'), ('source', '42')])
+def test_new_record_redacts_invalid_fields(vault, field, value):
+    path = 'library/note.md'
+    data = f'---\n{field}: {value}\n---\nBody\n'.encode()
+    (vault / path).write_bytes(data)
+    with pytest.raises(ValueError) as error:
+        Catalog(vault).prepare(migrate=True)
+    assert str(error.value).startswith(f'{path}: $.{field}')
+    assert 'private' not in str(error.value) and '42' not in str(error.value)
+    assert (vault / path).read_bytes() == data
+
+
+@pytest.mark.parametrize('version', [None, 2])
+def test_version_errors_name_the_existing_sidecar(vault, version):
+    catalog = Catalog(vault)
+    catalog.run('migrate')
+    path = 'catalog/metadata/book.pdf.md'
+    record, body = frontmatter((vault / path).read_bytes())
+    del record['frontmatter_schema_version'], record['document_revision']
+    if version is not None:
+        record['schema_version'] = version
+    (vault / path).write_bytes(emit(record, body))
+    with pytest.raises(ValueError) as error:
+        catalog.prepare(migrate=True)
+    assert str(error.value).startswith(f'{path}: $.')

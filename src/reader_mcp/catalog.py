@@ -27,7 +27,7 @@ MAX_GENERATED_BYTES = 256 * 1024 * 1024
 MAX_SQL_PAGES = 131072  # 512 MiB at the standard page size.
 BLOCK = 1024 * 1024
 from .metadata import (CatalogEnvelope as Metadata,
-                       FrontmatterError, frontmatter, source_frontmatter, validate_record)
+                       FrontmatterError, frontmatter, source_frontmatter, validate_record, version_error)
 from .junk import os_junk
 from .source_dates import project_dates, date_notices
 
@@ -76,7 +76,8 @@ def canonical(value):
 def validated(data, *, owner=None):
     # Old catalog aliases are explicit compatibility records, never invented revisions.
     if 'schema_version' not in data and 'frontmatter_schema_version' not in data:
-        raise ValueError('Missing frontmatter_schema_version; use catalog migrate for legacy records')
+        raise version_error(owner, 'frontmatter_schema_version',
+                            'Missing frontmatter_schema_version; use catalog migrate for legacy records')
     result = validate_record(data, 'envelope', allow_legacy=True, owner=owner)
     canonical(result)
     return result
@@ -223,10 +224,7 @@ class Catalog:
                         document_id=str(uuid4()), document_path=path,
                         title=title, type=original.get('type') or ('document' if markdown else 'attachment'),
                         added=metadata.get('added'), metadata_created=clock.now().astimezone().date().isoformat())
-        try:
-            meta = validated(metadata)
-        except ValueError as exc:
-            raise ValueError(f'{path}: {exc}') from exc
+        meta = validated(metadata, owner=path)
         if direct:
             owner, data = path, emit(meta, body)
         else:
