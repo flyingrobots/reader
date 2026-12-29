@@ -406,9 +406,9 @@ class Chain:
             raise ModelFailure('unavailable', 'lists no text model. Load a text model or set local.model to an installed model ID')
         return names[0]
 
-    def loaded(self, client):
+    def loaded(self, client, **options):
         try:
-            rows = client.native_models()
+            rows = client.native_models(**options)
         except OSError:
             return None  # The standard endpoint answered. Native load state is optional.
         return None if rows is None else [m['id'] for m in rows if m.get('state') == 'loaded']
@@ -416,8 +416,21 @@ class Chain:
     def start_local(self, client, local, *, deadline=None):
         """Reach the server, starting it the configured way. Never a shell: the command is the saved argv."""
         from .local_model import CLI, ServerRejection
+
+        def bounded(seconds):
+            if deadline is None:
+                return seconds
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError('Local model startup timed out')
+            return min(seconds, remaining)
+
+        def discovery():
+            return {} if deadline is None else {'timeout': bounded(1.5)}
+
+        options = discovery()
         try:
-            listed = client.models()
+            listed = client.models(**options)
             reachable = True
         except ServerRejection:
             raise
@@ -430,7 +443,7 @@ class Chain:
             return  # Only the remote server can load its models.
         # A reachable LM Studio can report zero loaded models. Only None means
         # the server cannot tell us its load state.
-        loaded = self.loaded(client) if reachable and local['model'] else None
+        loaded = self.loaded(client, **discovery()) if reachable and local['model'] else None
         missing = loaded is not None and local['model'] not in loaded
         if reachable and not missing:
             return
@@ -470,17 +483,16 @@ class Chain:
                     self.say(output[-16384:], state='output')
         wait_until = time.monotonic() + SERVER_WAIT
         while True:
-            if deadline is not None and time.monotonic() >= deadline:
-                raise TimeoutError('Local model startup timed out')
+            options = discovery()
             try:
-                client.models()
+                client.models(**options)
                 return
             except ServerRejection:
                 raise
             except (OSError, ValueError):
                 if time.monotonic() > wait_until:
                     raise ModelFailure('unavailable', 'did not come up after starting') from None
-                time.sleep(1)
+                time.sleep(bounded(1))
 
     def call_local(self, schema, prompt, validate, log, *, local_only=False):
         request = (prompt + '\n\nAnswer with one JSON object and nothing else, matching this JSON Schema. '

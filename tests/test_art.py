@@ -314,7 +314,7 @@ class FakeClient:
     def __init__(self, scene):
         self.scene, self.calls = scene, []
 
-    def models(self) -> list[str]:
+    def models(self, timeout=1.5) -> list[str]:
         return ['writer', 'builder']
 
     def native_models(self) -> None:
@@ -758,7 +758,7 @@ def test_art_builtin_startup_shares_stage_budget(tmp_path: Path, monkeypatch: py
         library.local_model = FakeLocal('unused')
         client = library.local_model.client
         client.lmstudio = True
-        client.native_models = lambda: []
+        client.native_models = lambda timeout=1.5: []
         (root / '.reader/task-models.json').write_text(json.dumps({'art_brief': {'local': 'writer'}}))
         monkeypatch.setattr(model_chain, 'read_config', lambda root: {'local': {'start': 'lmstudio'}})
         monkeypatch.setattr(local_model, 'find_lms', lambda: '/synthetic/lms')

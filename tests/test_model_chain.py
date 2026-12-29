@@ -817,3 +817,29 @@ def test_oversize_hint_without_server_text() -> None:
         error = Client().http_failure(response)
         assert error.no_models_loaded is expected
         assert 'discarded' not in str(error) and 'omitted' in str(error)
+
+
+def test_startup_limits_discovery_and_retry_to_remaining_budget(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from reader_mcp import model_chain
+    elapsed = [0.0]
+    timeouts = []
+
+    def models(timeout=1.5):
+        timeouts.append(timeout)
+        if len(timeouts) == 1:
+            return []
+        raise ConnectionError('still starting')
+
+    def sleep(seconds):
+        elapsed[0] += seconds
+
+    monkeypatch.setattr(model_chain, 'time', SimpleNamespace(monotonic=lambda: elapsed[0], sleep=sleep))
+    client = SimpleNamespace(loopback=True, lmstudio=True, models=models,
+                             native_models=lambda timeout=1.5: timeouts.append(timeout) or [])
+    cli = SimpleNamespace(path='fake', load=lambda name: None)
+    chain = model_chain.Chain(tmp_path, tmp_path, 'art', cli=cli, reporter=lambda _: None)
+    with pytest.raises(TimeoutError):
+        chain.start_local(client, {'start': 'lmstudio', 'model': 'writer'}, deadline=0.25)
+    assert timeouts == [0.25, 0.25, 0.25]
+    assert elapsed == [0.25]
