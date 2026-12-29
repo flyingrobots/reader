@@ -230,3 +230,15 @@ def test_same_size_and_mtime_edit_between_plan_and_publish_is_detected(vault, mo
     monkeypatch.setattr(Catalog, 'prepare', edit_after_planning)
     with pytest.raises(ValueError, match='changed'):
         c.run('sync')
+
+
+@pytest.mark.parametrize('path', ['library/note.md', 'catalog/metadata/book.pdf.md'])
+def test_invalid_block_list_identifies_owner_and_field_before_migration(vault, path):
+    owner = vault / path
+    owner.parent.mkdir(parents=True, exist_ok=True)
+    data = b'---\nfrontmatter_schema_version: 1\ntags: [evidence]\n---\nPrivate body.\n'
+    owner.write_bytes(data)
+    with pytest.raises(ValueError) as error:
+        Catalog(vault).prepare(migrate=True)
+    assert str(error.value) == f'{path}: $.tags: Use block lists; empty lists may use [].'
+    assert owner.read_bytes() == data

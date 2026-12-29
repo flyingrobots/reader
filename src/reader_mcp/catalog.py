@@ -172,7 +172,7 @@ class Catalog:
     def sidecars(self):
         records = {}
         for path, data in self.sidecar_sources().items():
-            original, body = frontmatter(data)
+            original, body = frontmatter(data, owner=path)
             meta = validated(original)
             target = meta['document_path']
             if f'![[{target}]]' not in body.decode('utf-8'):
@@ -243,7 +243,7 @@ class Catalog:
         if len(data) > MAX_METADATA_BYTES and owner != path:
             raise ValueError(f'Metadata too large: {owner}')
         # Validate the exact emitted header before any migration writes.
-        frontmatter(data)
+        frontmatter(data, owner=owner)
         return owner, data, meta
 
     def editable_source(self, path, original):
@@ -271,7 +271,7 @@ class Catalog:
                                and not any(key in original for key in (
                                    'schema_version', 'frontmatter_schema_version', 'document_revision', 'document_id')))
                 if markdown and not source_only:
-                    strict_original, body = frontmatter(source)
+                    strict_original, body = frontmatter(source, owner=path)
                     if path not in protected:
                         original = strict_original
             except ValueError:

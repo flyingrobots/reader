@@ -279,7 +279,7 @@ def source_frontmatter(data, *, preserve_date_scalars=False):
     return ({}, body) if raw is None else (_json_value(raw), body)
 
 
-def frontmatter(data):
+def frontmatter(data, *, owner=None):
     """Shared strict codec for callers that require a complete valid header."""
     raw, body, header = decode_frontmatter(data)
     if raw is None:
@@ -289,7 +289,11 @@ def frontmatter(data):
     if explicit:
         issues = _style_diagnostics(header)
         if issues:
-            raise ValueError(issues[0]['message'])
+            issue = issues[0]
+            if owner is not None:
+                field = ascii(issue['field'])[1:-1][:240]
+                raise ValueError(f"{owner}: {field}: {issue['message']}")
+            raise ValueError(issue['message'])
     if explicit:
         validate_record(clean, 'envelope' if catalog_record(clean) else 'document')
     return clean, body

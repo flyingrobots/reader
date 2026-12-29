@@ -22,6 +22,8 @@ The required document fields are those four fields. Title and type are nonblank 
 
 Custom metadata stays as bounded JSON-compatible mappings, lists, strings, numbers, booleans, and nulls. Empty lists remain `[]`. Explicit canonical versioning requires block mappings, block nonempty lists, and unquoted property names. Flow mappings, including `{}`, are not an authoring form. YAML aliases and merge keys, duplicate/non-string keys, unsupported values, nonfinite numbers, and malformed UTF-8 headers produce diagnostics. Headers are limited to 16 KiB, normalized values to 10,000, and nesting to 20 levels. The header is decoded separately from the body.
 
+Catalog preparation checks existing records before intake moves a batch. A YAML style error such as `library/note.md: $.tags: Use block lists; empty lists may use [].` identifies the metadata file and field. Check the named record first, even when it predates the current arrivals. Preserve archived originals and correct their catalog records. Resume intake with its checkpoint intact.
+
 `reader metadata-schema` exports the document JSON Schema. Calendar patterns and `date` formats are included; external JSON Schema validators must enable format checking. Python always checks real calendar dates. YAML style, syntax, and resource constraints are additional codec rules.
 
 ## Catalog identity and sidecars
