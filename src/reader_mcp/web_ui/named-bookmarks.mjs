@@ -2,7 +2,7 @@
 import {shownTop} from './place.mjs';
 
 export function installNamedBookmarks({unavailable,state,api,reading,panels,restorePlace,navigate,toast,report}){
-  let revision=0,selection=0,items=[],owner=null;
+  let revision=0,selection=null,items=[],owner=null;
   const valid=()=>state.doc?.path.startsWith('library/')&&!state.doc.historical&&!state.doc.preview;
   const targets=()=>[...document.querySelectorAll('#article [data-source-start],#article [data-place-end],#article [data-pdf-page]')]
     .filter(el=>!el.closest('.document-embed'));
@@ -41,24 +41,27 @@ export function installNamedBookmarks({unavailable,state,api,reading,panels,rest
     if(unavailable())return panel?toast(unavailable()):undefined;
     if(!valid())return toast('Open a current library document first.');
     const doc=state.doc,participant=state.prefs.participant,route=state.routeId,id=++revision;
-    selection++;
     try{
       const result=await api('api/named-bookmarks',{participant,path:doc.path,source_sha256:doc.sha256,action,...fields});
       if(state.routeId!==route||state.doc!==doc||participant!==state.prefs.participant||revision!==id)return;
       if(result.source_sha256!==doc.sha256)return toast('Source changed. Reopen the document.');
-      owner={doc,participant,route};items=result.items;paint();
+      owner={doc,participant,route};items=result.items;
+      // A refreshed row can replace its label without invalidating a jump already in flight.
+      if(selection&&!items.some(item=>item.id===selection.id))selection=null;
+      paint();
       if(panel&&action==='list')panels().open('bookmarks');
       else panels().refresh('bookmarks');
       if(action==='add')toast('Bookmark saved. Use :bookmarks to return.');
     }catch(error){report(error);}
   }
-  const current=()=>owner!==null&&owner.doc===state.doc&&owner.participant===state.prefs.participant&&owner.route===state.routeId;
+  const current=(snapshot=owner)=>snapshot!==null&&snapshot.doc===state.doc&&
+    snapshot.participant===state.prefs.participant&&snapshot.route===state.routeId;
   async function original(item,snapshot,selected){
     const {doc,participant,route}=snapshot;
-    const active=()=>snapshot===owner&&selection===selected&&state.prefs.participant===participant;
+    const active=()=>selection===selected&&state.prefs.participant===participant;
     try{
       const versions=await api('api/versions?path='+encodeURIComponent(doc.path)+'&participant='+encodeURIComponent(participant)+'&hashes=1');
-      if(!active()||!current())return;
+      if(!active()||!current(snapshot))return;
       const found=versions.history?.[doc.path]?.find(entry=>entry.sha256===item.source_sha256);
       if(!found)return toast('Original edition unavailable in vault history.');
       await navigate(doc.path,{commit:found.commit,jump:false});
@@ -79,8 +82,9 @@ export function installNamedBookmarks({unavailable,state,api,reading,panels,rest
       return {id,key:String(index+1),small:(label||'Untitled')+' · '+status,quote:anchor?.quote.slice(0,160),
         async open(){
           if(snapshot!==owner||!current())return;
-          const selected=++selection;
-          const stillSelected=()=>selected===selection&&snapshot===owner&&current();
+          const selected={id};
+          selection=selected;
+          const stillSelected=()=>selected===selection&&current(snapshot);
           if(missingPdf)return toast('Reader cannot open older PDFs from history.');
           panels().close();
           // Closing the dock changes column widths. Finish the pending resize before the jump.
@@ -88,7 +92,7 @@ export function installNamedBookmarks({unavailable,state,api,reading,panels,rest
           if(!stillSelected())return;
           reading().finishReflow();
           if(whole){
-            const {doc,participant}=owner;
+            const {doc,participant}=snapshot;
             try{
               const fresh=await api('api/document?path='+encodeURIComponent(doc.path)+'&participant='+encodeURIComponent(participant));
               if(!stillSelected())return;
