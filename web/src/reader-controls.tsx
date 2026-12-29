@@ -560,3 +560,5 @@ export function renderCommandSuggestions(container:HTMLElement,model:CommandChoi
   container.dataset.ui='shadcn';const root=islands.get(container),view=<CommandSuggestions model={model}/>;
   if(root)flushSync(()=>root.render(view));else mount(container,view);
 }
+
+export {guideDocument,guideHome,guideRead,guideLink} from './guide';

@@ -7,7 +7,20 @@ import {createHash} from 'node:crypto';
 const out='../src/reader_mcp/web_ui/controls';
 const hash=path=>createHash('sha256').update(readFileSync(path)).digest('hex');
 mkdirSync(out,{recursive:true});
-const result=await build({entryPoints:{'reader-controls':'src/reader-controls.tsx'},bundle:true,loader:{'.md':'text'},format:'esm',target:'es2022',minify:true,jsx:'automatic',outdir:out,entryNames:'[name]',define:{'process.env.NODE_ENV':'"production"'},metafile:true,legalComments:'linked'});
+// Keep the contents and chapters in the initial bundle. Screenshots load only with their chapter.
+const guideInputs=[];
+function guideFiles(dir,suffix){
+  return readdirSync(dir).filter(name=>name.endsWith(suffix)).sort().map(name=>{
+    const path=join(dir,name);
+    guideInputs.push(path);
+    return [name,path];
+  });
+}
+const guide=Object.fromEntries(guideFiles('../docs/guide','.md').map(([name,path])=>[name,{text:readFileSync(path,'utf8'),sha256:hash(path)}]));
+rmSync(out+'/guide',{recursive:true,force:true});
+mkdirSync(out+'/guide',{recursive:true});
+for(const [name,path] of guideFiles('../docs/images/guide','.png'))writeFileSync(join(out,'guide',name),readFileSync(path));
+const result=await build({entryPoints:{'reader-controls':'src/reader-controls.tsx'},bundle:true,loader:{'.md':'text'},format:'esm',target:'es2022',minify:true,jsx:'automatic',outdir:out,entryNames:'[name]',define:{READER_GUIDE:JSON.stringify(guide),'process.env.NODE_ENV':'"production"'},metafile:true,legalComments:'linked'});
 // Three.js entries: the page turn, article art and the article-shape data view load on demand and share one Three.js chunk
 // under controls/three/. Stale chunks are removed.
 rmSync(out+'/three',{recursive:true,force:true});for(const name of ['page-turn','shape','art'])rmSync(out+'/'+name+'.js.LEGAL.txt',{force:true});
@@ -28,7 +41,7 @@ rmSync(out+'/highlight',{recursive:true,force:true});
 const highlight=await build({entryPoints:{highlight:'src/code-highlight.ts'},bundle:true,splitting:true,format:'esm',target:'es2022',minify:true,outdir:out,entryNames:'[name]',chunkNames:'highlight/[name]-[hash]',metafile:true,legalComments:'linked'});
 // Editor: the CodeMirror 6 Markdown editor with Vim keys, loaded only when a scratch buffer opens.
 const editor=await build({entryPoints:{editor:'src/markdown-editor.ts'},bundle:true,format:'esm',target:'es2022',minify:true,outdir:out,entryNames:'[name]',metafile:true,legalComments:'linked'});
-const inputs=[...Object.keys(result.metafile.inputs),...Object.keys(three.metafile.inputs),...Object.keys(diagrams.metafile.inputs),...Object.keys(math.metafile.inputs),...Object.keys(highlight.metafile.inputs),...Object.keys(editor.metafile.inputs)];
+const inputs=[...guideInputs,...Object.keys(result.metafile.inputs),...Object.keys(three.metafile.inputs),...Object.keys(diagrams.metafile.inputs),...Object.keys(math.metafile.inputs),...Object.keys(highlight.metafile.inputs),...Object.keys(editor.metafile.inputs)];
 // Famous themes: resolve palettes to tokens with the same code the editor uses.
 mkdirSync('node_modules/.cache',{recursive:true});
 await build({entryPoints:['src/theme/famous-build.ts'],bundle:true,format:'esm',platform:'node',target:'es2022',outfile:'node_modules/.cache/famous-build.mjs',logLevel:'error'});
@@ -40,7 +53,7 @@ execFileSync('node_modules/.bin/tailwindcss',['-i','src/styles.css','-o',out+'/r
 const metafiles=[result,three,diagrams,math,highlight,editor].map(build=>build.metafile);
 const shipped=shippedInputs(metafiles).filter(p=>p.includes('node_modules/')).map(packageRoot);
 const dependencies=writeLicenses(out+'/licenses',[...shipped,...['tailwindcss','tw-animate-css','shadcn','katex'].map(name=>'node_modules/'+name)],{'shadcn-ui-LICENSE':'LICENSE.shadcn-ui'});
-const sources=Object.fromEntries([...new Set(inputs.filter(p=>!p.includes('node_modules/'))),'src/styles.css','src/theme/famous-build.ts','src/theme/famous.ts','../src/reader_mcp/web_ui/famous-themes.json','package-lock.json','components.json','build.mjs','licenses.mjs'].sort().map(path=>[path,hash(path)]));
+const sources=Object.fromEntries([...new Set(inputs.filter(p=>p!=='<define:READER_GUIDE>'&&!p.includes('node_modules/'))),'src/styles.css','src/theme/famous-build.ts','src/theme/famous.ts','../src/reader_mcp/web_ui/famous-themes.json','package-lock.json','components.json','build.mjs','licenses.mjs'].sort().map(path=>[path,hash(path)]));
 const outputs={};
 function collect(folder){for(const file of readdirSync(folder,{withFileTypes:true})){const path=join(folder,file.name);if(file.isDirectory())collect(path);else if(file.name!=='build-meta.json')outputs[path.slice(out.length+1)]={bytes:readFileSync(path).length,sha256:hash(path)};}}
 collect(out);
