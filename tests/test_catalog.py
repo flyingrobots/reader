@@ -401,6 +401,10 @@ def test_preserved_edition_sidecar_records_exact_source_metadata(vault):
                     catalog_identity_reason='Distinct editions share an author-supplied ID')
     sidecar.write_bytes(emit(metadata, f'![[{path}]]'.encode()))
     catalog.prepare(migrate=True)
+    same_id = dict(metadata, document_id=record['document_id'].replace('-', ''))
+    sidecar.write_bytes(emit(same_id, f'![[{path}]]'.encode()))
+    with pytest.raises(ValueError, match='both claim'):
+        catalog.prepare(migrate=True)
     metadata['original_frontmatter']['document_revision'] = True
     sidecar.write_bytes(emit(metadata, f'![[{path}]]'.encode()))
     with pytest.raises(ValueError, match='both claim'):
@@ -411,11 +415,12 @@ def test_preserved_edition_sidecar_records_exact_source_metadata(vault):
         catalog.prepare(migrate=True)
 
 
-def test_protected_custom_kind_is_source_evidence(vault):
+@pytest.mark.parametrize('extra', [b'', b'tags: [evidence]\n', b'tags: [evidence]\ncreated: 2026-04-15T23:30:00-07:00\n'])
+def test_protected_custom_kind_is_source_evidence(vault, extra):
     folder = vault / 'library/originals'
     folder.mkdir()
     data = (b'---\nfrontmatter_schema_version: 1\ndocument_revision: 1\ntitle: Source\n'
-            b'type: report\nextra: {}\nkind: 42\n---\nBody')
+            b'type: report\nextra: {}\nkind: 42\n' + extra + b'---\nBody')
     (folder / 'note.md').write_bytes(data)
     catalog = Catalog(vault)
     catalog.run('migrate')

@@ -13,7 +13,7 @@ from .resources import has_capacity, minimum_free_bytes
 import sqlite3
 import tempfile
 from typing import NamedTuple
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import yaml
 
@@ -72,6 +72,16 @@ class Entry(NamedTuple):
 
 def canonical(value):
     return json.dumps(value, sort_keys=True, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
+
+
+def _source_id(metadata):
+    value = metadata.get('document_id')
+    if isinstance(value, str):
+        try:
+            return UUID(value)
+        except ValueError:
+            pass
+    return None
 
 
 def validated(data, *, owner=None):
@@ -296,7 +306,12 @@ class Catalog:
                 body = source
                 try:
                     candidate, candidate_body = source_frontmatter(source, preserve_date_scalars=True, owner=path)
-                    if project_dates(candidate) != candidate:
+                    if candidate.get('kind') is not None and not isinstance(candidate['kind'], str):
+                        # Preserve decoded evidence alongside diagnostics when it fits.
+                        evidence = dict(original, original_frontmatter=candidate)
+                        recovered_record = self.new_record(
+                            path, evidence, source, markdown=True, direct=False)
+                    elif project_dates(candidate) != candidate:
                         # Use the same builder as migration, including emitted
                         # header limits. Retain the diagnostic fallback on failure.
                         recovered_record = self.new_record(
@@ -313,7 +328,7 @@ class Catalog:
                 reconciled = (isinstance(meta.get('catalog_identity_reason'), str)
                               and meta['catalog_identity_reason'].strip()
                               and canonical(meta.get('original_frontmatter')) == canonical(original))
-                if (direct_owner and not reconciled) or original.get('document_id') == meta['document_id']:
+                if (direct_owner and not reconciled) or _source_id(original) == UUID(meta['document_id']):
                     raise ValueError(f'Direct metadata and sidecar both claim {path}')
             elif path not in protected and 'document_id' in original and ('schema_version' in original or 'frontmatter_schema_version' in original):
                 meta = validated(original, owner=path)
@@ -331,9 +346,9 @@ class Catalog:
                 writes[owner] = data
             if meta['document_path'] != path:
                 raise ValueError(f'Metadata path mismatch: {path}; update document_path after moving')
-            if meta['document_id'] in ids:
+            if UUID(meta['document_id']) in ids:
                 raise ValueError(f'Duplicate document_id: {meta["document_id"]}')
-            ids.add(meta['document_id'])
+            ids.add(UUID(meta['document_id']))
             source_sha = digest(writes[path]) if path in writes else entry.sha256
             values = [canonical(meta.get(k, [] if k == 'tags' else None)) if k in ('author', 'tags') and meta.get(k, [] if k == 'tags' else None) is not None else meta.get(k)
                       for k in COLUMNS]
