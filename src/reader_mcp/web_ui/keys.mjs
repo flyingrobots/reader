@@ -149,11 +149,13 @@ export function createKeys({drawHelp=()=>{},guard=()=>false,escape=()=>{},change
     const global=table.find(entry=>entry.global&&live(entry,event)&&entry.keys===token&&!event.metaKey&&!event.altKey);
     if(global){activity++;cancel();event.preventDefault();call(global,[],event,[keyLabel(token)]);emit();return;}
     if(token==='<Esc>'){
-      emitEvent({kind:'escape',mode:mode()});
       // One step toward NORMAL: pending keys first, then the current mode, then the page's own Escape.
-      if(pending.length||count||register!==null){activity++;cancel();emit();if(!guard(event)){event.preventDefault();return;}}
+      if(pending.length||count||register!==null){
+        activity++;cancel();emit();
+        if(!guard(event)){event.preventDefault();emitEvent({kind:'escape'});return;}
+      }
       const spec=modes.get(mode());
-      if(mode()!=='normal'&&spec?.escape&&!guard(event)){event.preventDefault();spec.escape();emit();return;}
+      if(mode()!=='normal'&&spec?.escape&&!guard(event)){event.preventDefault();spec.escape();emitEvent({kind:'escape'});emit();return;}
       escape(event);return;
     }
     if(guard(event)||event.metaKey||event.altKey)return;
@@ -262,7 +264,11 @@ export function createKeys({drawHelp=()=>{},guard=()=>false,escape=()=>{},change
   }
   function lineKey(event){
     const key=event.key;
-    if(key==='Escape'||key==='Backspace'&&!line.input.value||event.ctrlKey&&key==='c'){event.preventDefault();event.stopPropagation();closeLine();return;}
+    if(key==='Escape'||key==='Backspace'&&!line.input.value||event.ctrlKey&&key==='c'){
+      event.preventDefault();event.stopPropagation();closeLine();
+      if(key==='Escape')emitEvent({kind:'escape'});
+      return;
+    }
     if(key==='Tab'){event.preventDefault();complete(event.shiftKey?-1:1);return;}
     if(key==='Enter'&&line.choice>=0&&line.choices?.length){event.preventDefault();const value=line.choices[line.choice].value;if(!value.includes(' ')&&findCommand(value)?.args)acceptChoice(line.choice);else execute(value);return;}
     if(event.ctrlKey&&(key==='p'||key==='n')){event.preventDefault();recall(key==='p'?-1:1);return;}

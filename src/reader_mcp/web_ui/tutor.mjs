@@ -6,7 +6,6 @@ import {keyLabel,parseKeys} from './keys.mjs';
 
 export const TUTOR_STORAGE_KEY='reader.tutor.v1';
 
-const hasBinding=(entry,keys)=>keys.includes(entry.keys);
 const matchesHint=(entry,pattern)=>pattern.test(entry.hint||'')||pattern.test(entry.help||'');
 
 export const TUTOR_STEPS=[
@@ -14,7 +13,6 @@ export const TUTOR_STEPS=[
     id:'scroll',
     title:'Scroll the page',
     instruction:'Scroll down or up through the text.',
-    fallbackKeys:['j','k'],
     findKeys:listed=>listed.filter(e=>e.mode.includes('normal')&&e.runs&&matchesHint(e,/^scroll (down|up)/i)),
     matchEvent:e=>e.kind==='accept'&&e.mode==='normal'&&matchesHint(e,/^scroll (down|up)/i),
   },
@@ -22,15 +20,13 @@ export const TUTOR_STEPS=[
     id:'heading',
     title:'Jump between headings',
     instruction:'Move directly to the next or previous section heading.',
-    fallbackKeys:[']]','[['],
-    findKeys:listed=>listed.filter(e=>e.mode.includes('normal')&&e.runs&&(matchesHint(e,/(next|previous) heading/i)||hasBinding(e,[']]','[[']))),
-    matchEvent:e=>e.kind==='accept'&&e.mode==='normal'&&(matchesHint(e,/(next|previous) heading/i)||[']]','[['].includes(e.keys)),
+    findKeys:listed=>listed.filter(e=>e.mode.includes('normal')&&e.runs&&matchesHint(e,/(next|previous) heading/i)),
+    matchEvent:e=>e.kind==='accept'&&e.mode==='normal'&&matchesHint(e,/(next|previous) heading/i),
   },
   {
     id:'leader',
     title:'Open the leader menu',
     instruction:'Press the leader key and read the hints in the status line.',
-    fallbackKeys:['<Space>'],
     findKeys:()=>[{keys:'<Space>'}],
     matchEvent:e=>e.kind==='pending'&&e.keys[0]==='<Space>',
   },
@@ -38,47 +34,41 @@ export const TUTOR_STEPS=[
     id:'outline',
     title:'Toggle the outline',
     instruction:'Open or close the document outline.',
-    fallbackKeys:['<Space>o'],
-    findKeys:listed=>listed.filter(e=>e.mode.includes('normal')&&e.runs&&(matchesHint(e,/\boutline\b/i)||e.keys==='<Space>o')),
-    matchEvent:e=>(e.kind==='accept'&&e.mode==='normal'&&(matchesHint(e,/\boutline\b/i)||e.keys==='<Space>o'))||(e.kind==='command'&&e.name==='outline'),
+    findKeys:listed=>listed.filter(e=>e.mode.includes('normal')&&e.runs&&matchesHint(e,/\boutline\b/i)),
+    matchEvent:e=>(e.kind==='accept'&&e.mode==='normal'&&matchesHint(e,/\boutline\b/i))||(e.kind==='command'&&e.name==='outline'),
   },
   {
     id:'search',
     title:'Search passages',
     instruction:'Open library search or in-document find.',
-    fallbackKeys:['/','<Space>/'],
-    findKeys:listed=>listed.filter(e=>e.mode.includes('normal')&&e.runs&&(matchesHint(e,/^(search|find)\b/i)||hasBinding(e,['/','<Space>/']))),
-    matchEvent:e=>(e.kind==='accept'&&e.mode==='normal'&&(matchesHint(e,/^(search|find)\b/i)||['/','<Space>/'].includes(e.keys)))||(e.kind==='command'&&(e.name==='search'||e.name==='find')),
+    findKeys:listed=>listed.filter(e=>e.mode.includes('normal')&&e.runs&&matchesHint(e,/^(search|find)\b/i)),
+    matchEvent:e=>(e.kind==='accept'&&e.mode==='normal'&&matchesHint(e,/^(search|find)\b/i))||(e.kind==='command'&&(e.name==='search'||e.name==='find')),
   },
   {
     id:'mark',
     title:'Set a mark',
     instruction:'Mark your current place with a letter a–z.',
-    fallbackKeys:['m{a-z}'],
-    findKeys:listed=>listed.filter(e=>e.mode.includes('normal')&&e.runs&&(matchesHint(e,/mark your place/i)||e.keys==='m{a-z}')),
-    matchEvent:e=>e.kind==='accept'&&e.mode==='normal'&&(matchesHint(e,/mark your place/i)||e.keys==='m{a-z}'),
+    findKeys:listed=>listed.filter(e=>e.mode.includes('normal')&&e.runs&&matchesHint(e,/mark your place/i)),
+    matchEvent:e=>e.kind==='accept'&&e.mode==='normal'&&matchesHint(e,/mark your place/i),
   },
   {
     id:'jump',
     title:'Jump to a mark',
     instruction:'Return to a saved mark (or press the key twice to jump back).',
-    fallbackKeys:["'{mark}"],
-    findKeys:listed=>listed.filter(e=>e.mode.includes('normal')&&e.runs&&(matchesHint(e,/return to a mark/i)||e.keys==="'{mark}")),
-    matchEvent:e=>e.kind==='accept'&&e.mode==='normal'&&(matchesHint(e,/return to a mark/i)||e.keys==="'{mark}"),
+    findKeys:listed=>listed.filter(e=>e.mode.includes('normal')&&e.runs&&matchesHint(e,/return to a mark/i)),
+    matchEvent:e=>e.kind==='accept'&&e.mode==='normal'&&matchesHint(e,/return to a mark/i),
   },
   {
     id:'command',
     title:'Use the command line',
-    instruction:'Open the command line, press Tab to complete a command, and run it.',
-    fallbackKeys:[':'],
-    findKeys:listed=>listed.filter(e=>e.mode.includes('normal')&&e.runs&&(matchesHint(e,/type a command in the status line/i)||e.keys===':')),
-    matchEvent:e=>e.kind==='open-line'||e.kind==='command'||(e.kind==='accept'&&(matchesHint(e,/type a command in the status line/i)||e.keys===':')),
+    instruction:'Run a command. Try typing outl, then press Tab and Enter to toggle the outline.',
+    findKeys:listed=>listed.filter(e=>e.mode.includes('normal')&&e.runs&&matchesHint(e,/type a command in the status line/i)),
+    matchEvent:e=>e.kind==='command',
   },
   {
     id:'highlight',
     title:'Highlight a passage',
     instruction:'Enter VISUAL mode, select text, and highlight it.',
-    fallbackKeys:['v','h'],
     findKeys:listed=>{
       const enter=listed.filter(e=>e.mode.includes('normal')&&e.runs&&matchesHint(e,/select from the keyboard/i));
       const mark=listed.filter(e=>e.mode.includes('visual')&&e.runs&&matchesHint(e,/highlight/i));
@@ -90,7 +80,6 @@ export const TUTOR_STEPS=[
     id:'escape',
     title:'Return with Escape',
     instruction:'Cancel a pending sequence or leave a mode with Escape.',
-    fallbackKeys:['<Esc>'],
     findKeys:()=>[{keys:'<Esc>'}],
     matchEvent:e=>e.kind==='escape',
   },
@@ -109,7 +98,6 @@ export function resolveStepKeys(step,listed=[]){
     const label=formatBinding(entry.keys);
     if(label&&!seen.has(label)){seen.add(label);out.push(label);}
   }
-  if(!out.length)return (step.fallbackKeys||[]).map(formatBinding);
   return out;
 }
 

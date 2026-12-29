@@ -167,3 +167,43 @@ test('tutor scroll ignores non-scroll j bindings and resolves visual entry + hig
   const commandStep=TUTOR_STEPS.find(s=>s.id==='command');
   assert.deepEqual(resolveStepKeys(commandStep,keys.listed()),[';']);
 });
+
+test('tutor ignores Escape without a pending sequence or active mode',()=>{
+  const storage=memoryStorage();
+  const keys=createKeys({storage});
+  const tutor=createTutorState({keys,storage});
+  keys.handle({key:'Escape',preventDefault(){}});
+  assert.equal(tutor.completed().has('escape'),false);
+});
+
+test('tutor does not credit opening a command line without running a command',()=>{
+  const storage=memoryStorage();
+  const keys=createKeys({storage});
+  keys.map({keys:':',help:'Type a command in the status line',run:()=>{}});
+  const tutor=createTutorState({keys,storage});
+  keys.feed(':');
+  assert.equal(tutor.completed().has('command'),false);
+});
+
+test('tutor ignores retired keys reused for unrelated bindings',()=>{
+  const storage=memoryStorage();
+  const keys=createKeys({storage});
+  keys.map(
+    {keys:':',hint:'Toggle sidebar',run:()=>{}},
+    {keys:';',help:'Type a command in the status line',run:()=>{}},
+    {keys:'/',help:'Toggle sidebar',run:()=>{}},
+    {keys:'s',help:'Search every passage',run:()=>{}},
+  );
+  const tutor=createTutorState({keys,storage});
+  keys.feed('/');
+  assert.equal(tutor.completed().has('search'),false);
+  const labels=id=>resolveStepKeys(TUTOR_STEPS.find(step=>step.id===id),keys.listed());
+  assert.deepEqual(labels('search'),['s']);
+  assert.deepEqual(labels('command'),[';']);
+});
+
+test('tutor never displays a fallback binding after it was unregistered',()=>{
+  const keys=createKeys({storage:memoryStorage()});
+  keys.map({keys:'/',help:'Toggle sidebar',run:()=>{}});
+  assert.deepEqual(resolveStepKeys(TUTOR_STEPS.find(s=>s.id==='search'),keys.listed()),[]);
+});
