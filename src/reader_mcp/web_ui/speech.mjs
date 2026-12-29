@@ -33,6 +33,7 @@ export function installSpeech({state, api, reading, notify, track, openMenu: sho
     return base;
   }
   async function send(scope, voice) {
+    if (state.doc?.guide) { notify('Read aloud requires a library document.', 'info'); return; }
     if (state.doc?.preview) { notify('Inbox previews can be spoken once they are filed into the library.', 'info'); return; }
     if (state.doc?.historical) { notify('Send to AI-TTS reads the current file; open the current version to listen.', 'info'); return; }
     menu?.close();

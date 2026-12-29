@@ -87,19 +87,21 @@ def main():
         # Only selected software paths. No host mount and no vault files enter the worker.
         stream = io.BytesIO()
         omitted_doc_images = []
-        with tarfile.open(fileobj=stream, mode='w') as archive:
+        # Compress only shipped scripts, with a separate cap before compression.
+        web_files = io.BytesIO()
+        web_bytes = 0
+        identical = []
+        with tarfile.open(fileobj=stream, mode='w') as archive, tarfile.open(fileobj=web_files, mode='w:gz') as scripts:
             tops = ['src','tests','templates','scripts','skills','schemas','plugins','server','web','docs','planning/devcontainers','activity','README.md','CHANGELOG.md','AGENTS.md','.github/pull_request_template.md','package.json','package-lock.json','pyproject.toml','uv.lock','LICENSE','.reader/tooling/bin/wide-md','.reader/tooling/installed.json']
             if kind == 'web':
-                tops = ['src','tests','web','docs/topics','package.json','package-lock.json','LICENSE']
+                tops = ['src','tests','web','docs/topics','docs/guide','docs/images/guide','package.json','package-lock.json','LICENSE']
             for top in tops:
                 if not (ROOT/top).exists():
                     continue
                 for path in ([ROOT/top] if (ROOT/top).is_file() else sorted((ROOT/top).rglob('*'))):
                     rel = path.relative_to(ROOT)
-                    # Published screenshots and review case files are not executable test
-                    # input. Keep the existing archive cap for source, fixtures and the
-                    # Linux formatter.
-                    if rel.parts[:2] == ('docs', 'images'):
+                    # The guide's screenshots ship with Reader. Other doc images are not test inputs.
+                    if rel.parts[:2] == ('docs', 'images') and rel.parts[:3] != ('docs', 'images', 'guide'):
                         if kind == 'python' and path.is_file() and not path.is_symlink():
                             omitted_doc_images.append(rel.as_posix())
                         continue
@@ -108,7 +110,21 @@ def main():
                     if path.is_file() and not path.is_symlink() and not any(p in ('node_modules','dist','__pycache__') for p in rel.parts):
                         if rel.parts[:2] == ('.reader', 'tooling') and kind != 'python':
                             continue
-                        if rel.as_posix() == '.reader/tooling/bin/wide-md':
+                        if rel.parent == Path('docs/images/guide') and rel.suffix == '.png':
+                            # Recreate identical source images as independent copies in the worker.
+                            output = ROOT / 'src/reader_mcp/web_ui/controls/guide' / path.name
+                            if (output.is_file() and not output.is_symlink()
+                                    and path.stat().st_size <= 4 * 1024**2 and path.stat().st_size == output.stat().st_size
+                                    and path.read_bytes() == output.read_bytes()):
+                                identical.append(output.relative_to(ROOT).as_posix())
+                                continue
+                        if (rel.parts[:3] == ('src', 'reader_mcp', 'web_ui')
+                                and rel.parts[3] in ('vendor', 'controls') and rel.suffix in ('.js', '.mjs')):
+                            web_bytes += max(1, path.stat().st_size)
+                            if web_bytes > 8 * 1024**2:
+                                raise RuntimeError('Web asset limit reached')
+                            scripts.add(path, arcname=rel.as_posix(), recursive=False)
+                        elif rel.as_posix() == '.reader/tooling/bin/wide-md':
                             # The separately bounded compiled artifact need not consume source transport
                             # space as raw ELF bytes. Keep both existing limits and preserve its hash.
                             with path.open('rb') as formatter:
@@ -122,6 +138,12 @@ def main():
                             archive.addfile(member, io.BytesIO(packed))
                         else:
                             archive.add(path, arcname=str(rel), recursive=False)
+            scripts.close()
+            if web_bytes:
+                member = tarfile.TarInfo('.reader/web-assets.tar.gz')
+                member.size = web_files.tell()
+                web_files.seek(0)
+                archive.addfile(member, web_files)
             if omitted_doc_images:
                 payload = json.dumps(omitted_doc_images).encode()
                 manifest = tarfile.TarInfo('.reader/review/omitted-doc-images.json')
@@ -147,6 +169,12 @@ def main():
                 raise RuntimeError('Docker VM free space below 50 GiB')
             (RUNTIME/(kind+'-contract.json')).write_text(json.dumps(contract, indent=2))
             docker('exec','-i',name,'tar','xf','-','-C','/work',input=stream.getvalue())
+            if web_bytes:
+                docker('exec', name, 'tar', 'xzf', '.reader/web-assets.tar.gz')
+                docker('exec', name, 'rm', '.reader/web-assets.tar.gz')
+            if identical:
+                docker('exec', name, 'mkdir', '-p', 'docs/images/guide')
+                docker('exec', name, 'cp', '--', *identical, 'docs/images/guide/')
             if kind in ('python', 'contract'):
                 docker('exec','-i',name,'sh','-c','mkdir -p /work/node/bin && cat > /work/node/bin/node && chmod 755 /work/node/bin/node',input=node)
             if kind == 'contract':

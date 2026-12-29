@@ -15,7 +15,7 @@ export function installLinks({threadPanel,closeThreadPanel,state,api,reading,nav
   // Only links written in the document: not Read next, Linked from, margin pins or embedded copies' chrome.
   const previewable=a=>!!a?.closest('#article')&&!a.closest('[data-reader-decoration],.annotation-pin,.embed-note')&&!!a.getAttribute('href')&&!a.getAttribute('href').startsWith('#');
   const sourceOf=a=>a.closest('[data-source-path]')?.dataset.sourcePath||state.doc?.path;
-  const blocked=()=>{const selection=getSelection();return !state.doc||(selection&&!selection.isCollapsed)||reading.isTurning();};
+  const blocked=()=>{const selection=getSelection();return !state.doc||state.doc.guide||(selection&&!selection.isCollapsed)||reading.isTurning();};
   function load(a){
     const href=a.getAttribute('href'),from=sourceOf(a),key=from+'\n'+href;
     if(!cache.has(key)){
