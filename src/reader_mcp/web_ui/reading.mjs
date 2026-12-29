@@ -136,7 +136,7 @@ export function installReading({scratchStatus, statusOverride, onStatus, mayCurl
     if(!reveal(range,false)){const rect=(target instanceof Range?range:target).getBoundingClientRect();scrollToPosition(shownTop(state.smoother)+rect.top-innerHeight*.3,false,target);}
     update();return range;
   }
-  function capture(){
+  function capture({allowNext=true}={}){
     // Inbox previews and historical versions are read-only: no reading position is saved for them.
     if(!state.doc||state.doc.preview||state.doc.historical)return null;
     const selector='#article [data-source-start], #article [data-pdf-page]';
@@ -157,7 +157,7 @@ export function installReading({scratchStatus, statusOverride, onStatus, mayCurl
         if(covering)target=covering.matches('[data-place-start]')?covering:null;
         // In the margin between two blocks: keep the next one, or its first positioned block. Until a block other
         // than the title has gone by, the reader is at the top and no place is kept.
-        else if(children.some(el=>!el.matches('.document-title,[data-reader-decoration]')&&box(el).bottom<=line)){
+        else if(allowNext&&children.some(el=>!el.matches('.document-title,[data-reader-decoration]')&&box(el).bottom<=line)){
           const next=children.find(el=>box(el).top>line);
           target=next?.matches('[data-source-start],[data-place-start]')?next:next?.querySelector('[data-source-start]')||null;
         }
@@ -210,9 +210,12 @@ export function installReading({scratchStatus, statusOverride, onStatus, mayCurl
     }
     notify('prepare');updateStatus();
   }
-  async function restore(doc){
+  async function restore(doc,{resumeHere=false}={}){
+    const owner=state.doc,participant=state.prefs.participant,route=state.routeId;
     await Promise.race([document.fonts.ready,new Promise(resolve=>setTimeout(resolve,700))]);
     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    // Navigation can replace the article while fonts and the next layout frames settle.
+    if(state.doc!==owner||state.prefs.participant!==participant||state.routeId!==route)return;
     measureBook();const mark=doc.bookmark;
     if(mark?.source_sha256===doc.sha256){
       const targets=mark.pdf_page?[...document.querySelectorAll('#article [data-pdf-page]')].filter(el=>+el.dataset.pdfPage===mark.pdf_page):mark.source_offset!==null?[...document.querySelectorAll('#article [data-source-start], #article [data-place-start]')].filter(el=>+(el.dataset.sourceStart??el.dataset.placeStart)===mark.source_offset&&!(el.dataset.placeStart!==undefined&&el.parentElement.closest('.document-embed'))):[];
@@ -223,7 +226,10 @@ export function installReading({scratchStatus, statusOverride, onStatus, mayCurl
         const range=document.createRange();range.selectNode(target);
         if(!reveal(range,false)){const r=target.getBoundingClientRect();scrollToPosition(shownTop(state.smoother)+r.top+r.height*(mark.block_fraction || 0)-innerHeight*.22,false,target,mark.block_fraction || 0);}
       }else seek(mark.progress,false);
-    }else if(mark)toast('This edition has changed. Starting at the beginning.');
+    }else{
+      if(resumeHere)seek(0,false);
+      if(mark)toast('This edition has changed. Starting at the beginning.');
+    }
     words=($('#article')?.textContent || '').split(/\s+/u).filter(Boolean).length;
     ready=true;update();$('#main .resume-pending')?.classList.remove('resume-pending');
     openedAt=performance.now();clearTimeout(dwellTimer);dwellTimer=setTimeout(()=>{if(ready&&endVisible())saveWhenSettled();},DWELL+50);

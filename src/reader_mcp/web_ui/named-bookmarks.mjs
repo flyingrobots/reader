@@ -26,13 +26,14 @@ export function installNamedBookmarks({unavailable,state,api,reading,panels,rest
     }
   }
   function position(){
-    const place=reading()?.capture(),blocks=targets();
+    const place=reading()?.capture({allowNext:false}),blocks=targets();
     if(place?.pdf_page)return {pdf_page:place.pdf_page};
     // A title can leave the reading line empty at the start. A gap later has no safe anchor.
     const viewport=reading()?.geometry()?.viewport;
     const atStart=viewport?viewport.scrollLeft===0:shownTop(state.smoother)===0;
     const block=place?.source_offset==null?(place&&atStart?blocks[0]:null):
       blocks.filter(el=>start(el)===place.source_offset).sort((a,b)=>end(a)-end(b))[0];
+    if(block?.dataset.pdfPage)return {pdf_page:+block.dataset.pdfPage};
     if(!block||!Number.isInteger(end(block)))throw Error('No source block here. Try :bookmarkdoc instead.');
     return {start:start(block),end:end(block)};
   }
@@ -63,34 +64,34 @@ export function installNamedBookmarks({unavailable,state,api,reading,panels,rest
   }
   function rows(){
     if(!current())return [];
-    const blocks=targets();
+    const blocks=targets(),snapshot=owner;
     return items.map((item,index)=>{
       const {location,anchor,label,id}=item,whole=location.status==='document',block=target(location,blocks);
       const missingPdf=item.pdf_page&&!block;
       const status=whole?'Document':missingPdf?'Not found · Older PDFs unavailable':!block?'Not found · Enter for original edition':location.page?'Page '+location.page:'Passage';
       return {key:String(index+1),small:(label||'Untitled')+' · '+status,quote:anchor?.quote.slice(0,160),
         async open(){
-          if(!current())return;
+          if(snapshot!==owner||!current())return;
           if(missingPdf)return toast('Reader cannot open older PDFs from history.');
           panels().close();
           // Closing the dock changes column widths. Finish the pending resize before the jump.
           await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-          if(!current())return;
+          if(snapshot!==owner||!current())return;
           reading().finishReflow();
           if(whole){
             const {doc,participant}=owner;
             try{
               const fresh=await api('api/document?path='+encodeURIComponent(doc.path)+'&participant='+encodeURIComponent(participant));
-              if(!current()||state.doc!==doc)return;
+              if(snapshot!==owner||!current()||state.doc!==doc)return;
               if(fresh.sha256!==doc.sha256)return toast('Source changed. Reopen the document.');
-              return await reading().restore(fresh);
+              return await reading().restore(fresh,{resumeHere:true});
             }catch(error){report(error);return;}
           }
           if(!block)return original(item);
           restorePlace({offset:location.start,page:location.page,block});
         },
         edit(key){
-          if(!current())return;
+          if(snapshot!==owner||!current())return;
           if(key==='r'){
             const value=window.prompt('Bookmark label',label);
             if(value!==null)return request('rename',{id,label:value},true);
