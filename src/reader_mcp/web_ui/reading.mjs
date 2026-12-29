@@ -210,12 +210,12 @@ export function installReading({scratchStatus, statusOverride, onStatus, mayCurl
     }
     notify('prepare');updateStatus();
   }
-  async function restore(doc,{resumeHere=false}={}){
+  async function restore(doc,{resumeHere=false,stillSelected=()=>true}={}){
     const owner=state.doc,participant=state.prefs.participant,route=state.routeId;
     await Promise.race([document.fonts.ready,new Promise(resolve=>setTimeout(resolve,700))]);
     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
     // Navigation can replace the article while fonts and the next layout frames settle.
-    if(state.doc!==owner||state.prefs.participant!==participant||state.routeId!==route)return;
+    if(!stillSelected()||state.doc!==owner||state.prefs.participant!==participant||state.routeId!==route)return;
     measureBook();const mark=doc.bookmark;
     if(mark?.source_sha256===doc.sha256){
       const targets=mark.pdf_page?[...document.querySelectorAll('#article [data-pdf-page]')].filter(el=>+el.dataset.pdfPage===mark.pdf_page):mark.source_offset!==null?[...document.querySelectorAll('#article [data-source-start], #article [data-place-start]')].filter(el=>+(el.dataset.sourceStart??el.dataset.placeStart)===mark.source_offset&&!(el.dataset.placeStart!==undefined&&el.parentElement.closest('.document-embed'))):[];

@@ -153,11 +153,13 @@ export function installLists({namedBookmarks,showPanel,hidePanel,state,api,notif
     refresh(kind){
       if(!$('#list-panel')||(kind&&kind!==current))return;
       const focused=rendered.get(document.activeElement);
+      const index=Number(document.activeElement?.dataset.listIndex);
       render();
       if(focused?.id){
         const buttons=[...$('#list-body').querySelectorAll('.list-item')];
         const match=buttons.find(button=>rendered.get(button)?.id===focused.id);
-        (match||$('#list-title')).focus({preventScroll:true});
+        // After deletion the next row takes this index, or the preceding row is now last.
+        (match||buttons[index]||buttons.at(-1)||$('#list-title')).focus({preventScroll:true});
       }
     },
   };

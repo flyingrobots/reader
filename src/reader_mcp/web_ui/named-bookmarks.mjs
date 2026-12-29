@@ -80,19 +80,20 @@ export function installNamedBookmarks({unavailable,state,api,reading,panels,rest
         async open(){
           if(snapshot!==owner||!current())return;
           const selected=++selection;
+          const stillSelected=()=>selected===selection&&snapshot===owner&&current();
           if(missingPdf)return toast('Reader cannot open older PDFs from history.');
           panels().close();
           // Closing the dock changes column widths. Finish the pending resize before the jump.
           await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-          if(selected!==selection||snapshot!==owner||!current())return;
+          if(!stillSelected())return;
           reading().finishReflow();
           if(whole){
             const {doc,participant}=owner;
             try{
               const fresh=await api('api/document?path='+encodeURIComponent(doc.path)+'&participant='+encodeURIComponent(participant));
-              if(selected!==selection||snapshot!==owner||!current()||state.doc!==doc)return;
+              if(!stillSelected())return;
               if(fresh.sha256!==doc.sha256)return toast('Source changed. Reopen the document.');
-              return await reading().restore(fresh,{resumeHere:true});
+              return await reading().restore(fresh,{resumeHere:true,stillSelected});
             }catch(error){report(error);return;}
           }
           if(!block)return original(item,snapshot,selected);
