@@ -161,7 +161,10 @@ export function installOutline({state,reading,$,controls,scrollToPosition,savePr
     if(!shown.length){notify(state.pdf?'This PDF has no outline.':'This document has no headings.');return;}
     mode=chooseMode();
     if(mode==='rail'){
-      const visible=railVisible();
+      // An explicit request brings the article and its rail into view together.
+      const covered=rail.style.visibility==='hidden'&&$('#main .debate');
+      if(covered){$('#article')?.scrollIntoView({block:'start',behavior:'instant'});sync();}
+      const visible=!covered&&railVisible();
       state.prefs.outline=!visible;pinned=!visible;savePrefs();rail.hidden=!railVisible();
       if(railVisible())(rail.querySelector('[aria-current]') || rail.querySelector('a'))?.focus({preventScroll:true});
       else if(rail.contains(document.activeElement))$('#main').focus({preventScroll:true});

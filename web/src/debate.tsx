@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Button } from "./components/ui/button";
 import {
   Collapsible,
@@ -86,7 +86,7 @@ export function Commentary({ note }: { note: string[] }) {
 // navigation. Keep the comparison associated with that document in this pane.
 const comparisons = new Map<
   string,
-  { pair: number[]; index: number; expanded: boolean }
+  { pair: number[]; index: number; expanded: boolean; round: number }
 >();
 function Comparison({ edition, mask, go, item, hidden, slug }: Props) {
   const key = (i: Item) =>
@@ -107,7 +107,7 @@ function Comparison({ edition, mask, go, item, hidden, slug }: Props) {
           edition.seats.length,
         ),
     );
-  const [round, setRound] = useState(item.round || 1);
+  const [round, setRound] = useState(saved?.round || item.round || 1);
   const question = edition.questions[index] || edition.questions[0];
   const submission = (seat: number) =>
     edition.items.find(
@@ -117,6 +117,10 @@ function Comparison({ edition, mask, go, item, hidden, slug }: Props) {
         i.round === round,
     );
   const [expanded, expand] = useState(saved?.expanded ?? false);
+  const sourceKey = key(item);
+  useEffect(() => {
+    comparisons.set(sourceKey, { pair, index, expanded, round });
+  }, [sourceKey, pair, index, expanded, round]);
   return (
     <section>
       <div className={options + " border-y border-border py-3"}>
@@ -204,7 +208,12 @@ function Comparison({ edition, mask, go, item, hidden, slug }: Props) {
                 onClick={() => {
                   const next = submission(seat);
                   if (next) {
-                    comparisons.set(key(next), { pair, index, expanded });
+                    comparisons.set(key(next), {
+                      pair,
+                      index,
+                      expanded,
+                      round,
+                    });
                     go(next, "compare");
                   }
                 }}
@@ -236,11 +245,25 @@ export function Debate(props: Props) {
       key={e.items.indexOf(i)}
       size="sm"
       variant={i === item ? "default" : "outline"}
-      aria-pressed={i.view === "ruling" ? undefined : i === item}
-      onClick={() => go(i, i.view === "ruling" ? "ruling" : undefined)}
+      aria-pressed={
+        i.view === "ruling" || i.view === "compare" ? undefined : i === item
+      }
+      onClick={() =>
+        go(i, i.view === "ruling" || i.view === "compare" ? i.view : undefined)
+      }
     >
       {mask(label)}
     </Button>
+  );
+  const unpaired = choices.filter(
+    (i) =>
+      !e.seats.some((s) => s.id === i.seat) ||
+      !i.round ||
+      ![1, 2, 3].includes(i.round) ||
+      choices.some(
+        (other) =>
+          other !== i && other.seat === i.seat && other.round === i.round,
+      ),
   );
   const timeline = item.view === "timeline",
     profile = item.view === "profiles";
@@ -351,11 +374,18 @@ export function Debate(props: Props) {
                 </div>
                 {view === "compare" && (
                   <>
-                    <p className="mb-6">
-                      Choose two seats to compare their answers.
-                    </p>
+                    {e.seats.length > 0 && (
+                      <>
+                        <p className="mb-6">
+                          Choose two seats to compare their answers.
+                        </p>
 
-                    <Comparison {...props} />
+                        <Comparison {...props} />
+                      </>
+                    )}
+                    <div className={options}>
+                      {unpaired.map((i) => option(i))}
+                    </div>
                   </>
                 )}
                 {view === "ruling" && (
@@ -576,10 +606,10 @@ function Timeline({ edition: e, item, hidden, go, mask }: Props) {
                     onClick={() => profile && go(profile)}
                   >
                     <span className="grid place-items-center size-8 rounded-full border bg-card font-serif">
-                      {s.id}
+                      {mask(s.id)}
                     </span>
                     <span className="hidden sm:block text-foreground">
-                      {hidden ? "Seat " + s.id : s.name}
+                      {hidden ? "Seat " + mask(s.id) : s.name}
                     </span>
                   </Button>
                   {choices
@@ -721,7 +751,7 @@ function Replay({ edition: e, item, go, mask }: Props) {
           <Button
             variant="ghost"
             key={i.label}
-            aria-label={i.label}
+            aria-label={mask(i.label)}
             aria-pressed={i === item}
             title={mask(i.title || i.label)}
             className="flex-1 min-w-0 p-0"
@@ -853,10 +883,10 @@ function Front({ edition: e, mask, go, item }: Props) {
                   className="size-8 rounded-full border shrink-0 grid place-items-center"
                   style={{ color: paper[n % 4] }}
                 >
-                  {id}
+                  {mask(id)}
                 </span>
                 <span>
-                  <small>Seat {id}</small>
+                  <small>Seat {mask(id)}</small>
                   <span className="block font-serif text-lg leading-tight">
                     {mask(profile.title || profile.label)}
                   </span>
