@@ -27,7 +27,7 @@ MAX_GENERATED_BYTES = 256 * 1024 * 1024
 MAX_SQL_PAGES = 131072  # 512 MiB at the standard page size.
 BLOCK = 1024 * 1024
 from .metadata import (CatalogEnvelope as Metadata,
-                       FrontmatterError, catalog_header_error, catalog_record, frontmatter,
+                       AuthoringStyleError, FrontmatterError, catalog_header_error, catalog_record, frontmatter,
                        source_frontmatter, validate_record, version_error)
 from .junk import os_junk
 from .source_dates import project_dates, date_notices
@@ -339,6 +339,12 @@ class Catalog:
                 # Only librarian-managed Markdown gets edited directly. Everything else
                 # receives a wrapper, even if an unrecognized source has no manifest.
                 direct = markdown and path not in protected and self.editable_source(path, original)
+                if direct and ('frontmatter_schema_version' in original or 'document_revision' in original):
+                    # Do not reserialize a valid but noncanonical header just to add catalog keys.
+                    try:
+                        frontmatter(source, owner=path)
+                    except AuthoringStyleError:
+                        direct = False
                 if markdown and not direct and path not in protected:
                     original, body = source_frontmatter(source, preserve_date_scalars=True, owner=path)
                 owner, data, meta = recovered_record or self.new_record(

@@ -442,3 +442,16 @@ def test_protected_kind_and_tags_share_original_evidence(vault):
     assert meta['tags'] == ['7']
     assert (folder / 'note.md').read_bytes() == data
     assert Catalog(vault).run('check')['status'] == 'valid'
+
+
+def test_versioned_note_with_inline_style_gets_sidecar_without_losing_comments(vault):
+    source = vault / 'library/index.md'
+    data = (b'---\nfrontmatter_schema_version: 1\ndocument_revision: 1\ntitle: Note\n'
+            b'type: note\ntags: [evidence] # retain this comment\n---\nBody')
+    source.write_bytes(data)
+    catalog = Catalog(vault)
+    catalog.run('migrate')
+    assert source.read_bytes() == data
+    meta, _ = frontmatter((vault / 'catalog/metadata/index.md.md').read_bytes())
+    assert meta['tags'] == ['evidence']
+    assert catalog.run('check')['status'] == 'valid'

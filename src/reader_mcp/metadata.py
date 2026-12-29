@@ -346,6 +346,10 @@ def source_frontmatter(data, *, preserve_date_scalars=False, owner=None):
     return ({}, body) if raw is None else (_json_value(raw, owner=owner), body)
 
 
+class AuthoringStyleError(ValueError):
+    """A rewrite would normalize noncanonical YAML formatting."""
+
+
 def frontmatter(data, *, owner=None, check_style=True):
     """Shared strict codec for callers that require a complete valid header."""
     raw, body, header = decode_frontmatter(data)
@@ -359,8 +363,8 @@ def frontmatter(data, *, owner=None, check_style=True):
             issue = issues[0]
             if owner is not None:
                 field = ascii(issue['field'])[1:-1][:240]
-                raise ValueError(f"{owner}: {field}: {issue['message']}")
-            raise ValueError(issue['message'])
+                raise AuthoringStyleError(f"{owner}: {field}: {issue['message']}")
+            raise AuthoringStyleError(issue['message'])
     if explicit:
         validate_record(clean, 'envelope' if catalog_record(clean) else 'document', owner=owner)
     return clean, body

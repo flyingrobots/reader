@@ -68,7 +68,10 @@ Ambiguous, invalid, and unsupported values become null, meaning unknown.
 Protected originals and unversioned independent sources retain date scalars as
 text until projection, so quoting a date does not change its interpretation and
 YAML cannot normalize an invalid offset before validation. Unprotected versioned
-headers and editable notes still pass the strict codec before migration.
+headers and editable notes still pass structural validation before migration.
+Direct rewriting also requires canonical authoring style for versioned notes.
+A valid versioned note with inline collections receives a sidecar when it
+needs a catalog identity, preserving its comments and formatting.
 
 Each projection retains the decoded source header in `original_frontmatter` and
 records `field`, `original`, `normalized`, and `reason` in
