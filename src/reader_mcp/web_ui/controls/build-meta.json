@@ -153,7 +153,7 @@
     "src/explorer/file-explorer.tsx": "1594c675203afb4363cd8f37905b7c48ee25c4c68b7b112889c53dc0a0169f70",
     "src/explorer/model.ts": "e6d4d46c7d7c80b53d63a638353daa44541f5a9b379d78cc08d7cb409d8522a0",
     "src/find-bar.tsx": "de9d37fbd09624d7bd02ed56cf32f44f013043b7ccf539f538c162ea358ba740",
-    "src/guide.tsx": "6df38ebf4175c1328ec52956ae18f651636978628b929b7552bc198b43dc85ba",
+    "src/guide.tsx": "dceb7e6f41c4dd8b757cef9f176f92de080c0bdfab093583b56c2f5c1c0b4344",
     "src/help-keys.tsx": "cd744a2779a039608d2f6e8000435dd3204860b9192c52e004174fb5140916d8",
     "src/hooks/use-mobile.ts": "ad0936f84f1df79d3697bfbff9c18f8ad58431c1cbaf2359c6a853b0fcc9f28b",
     "src/jobs/admin.tsx": "ca2f88a8964493fb71d8851c92634dd02b33bb5655f57472a982644f7436a412",
@@ -1116,8 +1116,8 @@
       "sha256": "14e5dcf3cd4bad15874d8ca178147c1eafd8897f9914f67380f73abc1934a6b8"
     },
     "reader-controls.js": {
-      "bytes": 1498177,
-      "sha256": "c0738ba7c55fce9c34aff768360b55774b6e19e3a9799e691dadfde6d1a82fa2"
+      "bytes": 1498233,
+      "sha256": "53e042527c6a09fd34980d3a82616c04e3485ca761cb266a7d17a9678e10d7a6"
     },
     "reader-controls.js.LEGAL.txt": {
       "bytes": 6705,

@@ -21,10 +21,11 @@ export function guideRead(participant:string,path:string){
 }
 export function guideLink(link:HTMLAnchorElement,participant:string){
   const target=link.getAttribute('href')??'';
-  const path=':guide/'+target;
+  const [file,heading]=target.split('#',2);
+  const path=':guide/'+file;
   const chapter=pages.get(path);
   if(chapter){
-    link.href=href(path);
+    link.href=href(path)+(heading?'&h='+encodeURIComponent(heading):'');
     try{if(localStorage.getItem(mark(participant,path))===chapter.sha256)link.append(' · Read');}catch{/* No saved marks. */}
   }else if(target.startsWith('../')){
     link.href=new URL(target,'https://github.com/flyingrobots/reader/blob/main/docs/guide/').href;

@@ -35,6 +35,21 @@ function tree(root){
   await first.waitFor();
   await page.locator('#outline-rail a').first().waitFor();
   assert.deepEqual(requests,[],'opening guide contents is offline');
+  await first.focus();
+  await page.keyboard.press('Shift+K');
+  const routes=await page.evaluate(async()=>{
+    const {guideLink}=await import('./assets/controls/reader-controls.js');
+    return ['voices-and-chat.md#read-aloud','themes.md#colors-in-the-prose','reading-and-layouts.md#find-a-word-in-this-document'].map(target=>{
+      const link=document.createElement('a');
+      link.setAttribute('href',target);
+      guideLink(link,'Reader');
+      return link.getAttribute('href');
+    });
+  });
+  assert.deepEqual({routes,originals:await page.locator('.document-footer a').count(),api:requests.filter(r=>r.includes('/api/'))},{
+    routes:['#read=%3Aguide%2Fvoices-and-chat.md&h=read-aloud','#read=%3Aguide%2Fthemes.md&h=colors-in-the-prose','#read=%3Aguide%2Freading-and-layouts.md&h=find-a-word-in-this-document'],
+    originals:0,api:[],
+  });
   await first.click();
   await page.locator('.document-shell #article h1.document-title').filter({hasText:'First steps'}).waitFor();
   await page.waitForFunction(()=>document.querySelector('#article img')?.naturalWidth>0);
