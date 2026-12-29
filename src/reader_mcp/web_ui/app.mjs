@@ -612,10 +612,10 @@ function drawDebate(model,article){
   const mask=hidden?nameMask(edition.identities):text=>text;
   const host=document.createElement('div');
   $('#main').classList.add('[.two-page_&]:has-[.debate]:flex','[.two-page_&]:has-[.debate]:flex-col','[.two-page_&]:has-[.debate]:h-full','[.two-page_&]:has-[.debate]:[&_.document-shell]:min-h-0','[.two-page_&]:has-[.debate]:[&_.document-shell]:flex-1');
-  host.className='[.two-page_&]:max-h-[30vh] [.two-page_&]:overflow-auto [.two-page_&]:shrink-0';
+  if(article)host.className='[.two-page_&]:max-h-[30vh] [.two-page_&]:overflow-auto [.two-page_&]:shrink-0';
   $('#main').prepend(host);
-  function go(next){
-    const hash='#read='+param(next.path)+'&debate='+slug+'&item='+edition.items.indexOf(next);
+  function go(next,full){
+    const hash='#read='+param(next.path)+'&debate='+slug+'&item='+edition.items.indexOf(next)+(full?'&full='+full:'');
     if(location.hash===hash)resetScroll();else location.hash=hash;
   }
   function toggle(){
@@ -627,9 +627,10 @@ function drawDebate(model,article){
     if(!report){toggleChat();return;}
     closeContext();openChat(report.path,edition.title+' · Council report',state.prefs.participant);
   }
+  mountDebate(host,{edition,slug,item,go,toggle,hidden,mask,chat,full:model.full});
+  if(!article)return;
   article.classList.add('[&_.document-title]:text-[clamp(28px,3vw,40px)]!','[&_.document-title]:max-w-full!','[&_.document-title]:text-balance');
   article.closest('.document-shell')?.classList.add('pt-10!');
-  mountDebate(host,{edition,slug,item,go,toggle,hidden,mask,chat});
   const dates=[];
   for(const [label,value] of [['Published',item.written],['Added',item.added]]){
     if(typeof value==='string'&&Number.isFinite(Date.parse(value)))dates.push(label+' '+(value.length===10?value:new Date(value).toLocaleString()));
@@ -717,6 +718,13 @@ async function navigate(path,{thread=null,fragment='',record=true,commit=null,at
       !atCommit&&!preview&&TEXTUAL.test(path)?api('api/changes?path='+param(path)+'&participant='+param(state.prefs.participant)).catch(()=>null):null]); if(id!==state.routeId)return;
     const debate=editionRoute(location.hash,doc.path)?await secondary('Debate',()=>debateFor(doc)):null;
     if(id!==state.routeId)return;
+    // Browsing a comparison or ruling is not a visit to its first source.
+    if(debate&&!debate.full&&['compare','ruling'].includes(debate.item.view)){
+      state.versionsPending=null;
+      clearControlsWithin($('#main'));$('#main').replaceChildren();
+      drawDebate(debate,null);resetScroll();reading?.updateStatus();
+      return;
+    }
     const inLayout=editions!==LATE;state.editions=state.versions=inLayout?editions:null;state.changes=changes;const historical=!!doc.historical;
     for(const key of ['file_url','preview_url'])if(/^\/(?!\/)/.test(doc[key]||''))doc[key]=doc[key].slice(1); // The server's URLs are root-absolute; resolve them against the page (#106).
     state.doc=doc;state.threads=[];state.attention=[];state.hostAttention=[];state.embedThreads=new Map();
@@ -1063,7 +1071,7 @@ function wireArticleLinks(root,path){
     const href=link.getAttribute('href');if(!href)return;
     if(href.startsWith('#')){event.preventDefault();const heading=decode(href.slice(1));if(showHeading(root,heading)&&root.id==='article'){
       const selection=editionRoute(location.hash,path);
-      const hash=routeHash(path,null,heading)+(selection?'&debate='+selection.slug+'&item='+selection.index:'');
+      const hash=routeHash(path,null,heading)+(selection?'&debate='+selection.slug+'&item='+selection.index+(selection.full?'&full='+selection.full:''):'');
       history.replaceState(history.state,'',hash);
       if(selection)state.visits[state.cursor]=hash;
     }return;}

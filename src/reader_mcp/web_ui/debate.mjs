@@ -11,7 +11,11 @@ export function editionRoute(hash, path) {
   )
     return null;
   const index = Number(params.get("item") ?? 0);
-  return Number.isSafeInteger(index) && index >= 0 ? { slug, index } : null;
+  if (!Number.isSafeInteger(index) || index < 0) return null;
+  const full = params.get("full");
+  return full === "compare" || full === "ruling"
+    ? { slug, index, full }
+    : { slug, index };
 }
 export function editionRange(text, { start, end }) {
   if (!start && !end) return null;

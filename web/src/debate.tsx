@@ -51,7 +51,8 @@ type Props = {
   slug: string;
   edition: Edition;
   item: Item;
-  go: (item: Item) => void;
+  full?: "compare" | "ruling";
+  go: (item: Item, full?: "compare" | "ruling") => void;
   hidden: boolean;
   toggle: () => void;
   chat: () => void;
@@ -204,7 +205,7 @@ function Comparison({ edition, mask, go, item, hidden, slug }: Props) {
                   const next = submission(seat);
                   if (next) {
                     comparisons.set(key(next), { pair, index, expanded });
-                    go(next);
+                    go(next, "compare");
                   }
                 }}
               >
@@ -235,8 +236,8 @@ export function Debate(props: Props) {
       key={e.items.indexOf(i)}
       size="sm"
       variant={i === item ? "default" : "outline"}
-      aria-pressed={i === item}
-      onClick={() => go(i)}
+      aria-pressed={i.view === "ruling" ? undefined : i === item}
+      onClick={() => go(i, i.view === "ruling" ? "ruling" : undefined)}
     >
       {mask(label)}
     </Button>
@@ -244,7 +245,7 @@ export function Debate(props: Props) {
   const timeline = item.view === "timeline",
     profile = item.view === "profiles";
   const seat = e.seats.find((s) => s.id === item.seat);
-  const view = item.view;
+  const view = props.full || item.view;
   return (
     <section
       className={
@@ -276,9 +277,13 @@ export function Debate(props: Props) {
               <Button
                 key={view}
                 size="sm"
-                variant={view === item.view ? "secondary" : "ghost"}
-                aria-pressed={view === item.view}
-                onClick={() => go(first)}
+                variant={
+                  view === (props.full || item.view) ? "secondary" : "ghost"
+                }
+                aria-pressed={view === (props.full || item.view)}
+                onClick={() =>
+                  go(props.full === view && item.view === view ? item : first)
+                }
               >
                 <Icon />
                 {label}
@@ -312,89 +317,105 @@ export function Debate(props: Props) {
         </nav>
       </div>
       <div className="mx-auto max-w-[1120px] w-[92%] pb-6">
-        {timeline && <Timeline {...props} />}
-        {view === "front" && <Front {...props} />}
-        {view === "replay" && <Replay {...props} />}
-        {(view === "compare" || profile || view === "ruling") && (
+        {props.full ? (
+          <Button
+            variant="outline"
+            onClick={() =>
+              go(
+                item.view === props.full
+                  ? item
+                  : e.items.find((i) => i.view === props.full) || item,
+              )
+            }
+          >
+            Back to {props.full === "compare" ? "comparison" : "ruling"}
+          </Button>
+        ) : (
           <>
-            <div className="mt-8">
-              <small>
-                {mask(e.title)}　/　{mask(e.date)}
-              </small>
-              <h1 className={titleStyle}>
-                {profile
-                  ? "Council profiles"
-                  : view === "compare"
-                    ? "Side by side"
-                    : mask(e.rulingTitle || "Final disposition")}
-              </h1>
-            </div>
-            {view === "compare" && (
+            {timeline && <Timeline {...props} />}
+            {view === "front" && <Front {...props} />}
+            {view === "replay" && <Replay {...props} />}
+            {(view === "compare" || profile || view === "ruling") && (
               <>
-                <p className="mb-6">
-                  Choose two seats to compare their answers.
-                </p>
-
-                <Comparison {...props} />
-                <small>Reading　/　{mask(item.label)}</small>
-              </>
-            )}
-            {view === "ruling" && (
-              <>
-                <p className="text-lg">{mask(e.headline)}</p>
-                <Ruling {...props} />
-                {e.nextStep && (
-                  <div className="rounded-lg bg-[#222b38] text-white px-7 py-5 text-2xl font-serif">
-                    {mask(e.nextStep)}
-                  </div>
-                )}
-              </>
-            )}
-            {view !== "compare" && (
-              <div className={options}>{choices.map((i) => option(i))}</div>
-            )}
-            {profile && (
-              <>
-                {" "}
-                {profile && seat && !hidden && (
+                <div className="mt-8">
                   <small>
-                    {seat.name} · {seat.model}
+                    {mask(e.title)}　/　{mask(e.date)}
                   </small>
+                  <h1 className={titleStyle}>
+                    {profile
+                      ? "Council profiles"
+                      : view === "compare"
+                        ? "Side by side"
+                        : mask(e.rulingTitle || "Final disposition")}
+                  </h1>
+                </div>
+                {view === "compare" && (
+                  <>
+                    <p className="mb-6">
+                      Choose two seats to compare their answers.
+                    </p>
+
+                    <Comparison {...props} />
+                  </>
                 )}
-                {item.kicker && <small>{mask(item.kicker)}</small>}
-                {item.title && (
-                  <h3 className="font-serif text-3xl leading-tight tracking-tight my-4">
-                    {mask(item.title)}
-                  </h3>
+                {view === "ruling" && (
+                  <>
+                    <p className="text-lg">{mask(e.headline)}</p>
+                    <Ruling {...props} />
+                    {e.nextStep && (
+                      <div className="rounded-lg bg-[#222b38] text-white px-7 py-5 text-2xl font-serif">
+                        {mask(e.nextStep)}
+                      </div>
+                    )}
+                  </>
                 )}
-                {item.quote && (
-                  <blockquote className="font-serif text-3xl italic leading-tight my-4 text-primary">
-                    {mask(item.quote)}
-                  </blockquote>
+                {view !== "compare" && (
+                  <div className={options}>{choices.map((i) => option(i))}</div>
                 )}
-                {item.description && <p>{mask(item.description)}</p>}
-                {item.arc && (
-                  <div className="debate-arc my-8 ml-2 border-l border-primary pl-6 max-w-3xl">
-                    {item.arc.map(([title, text], n) => (
-                      <section
-                        key={title}
-                        className="relative pb-6 before:absolute before:top-2 before:-left-[29px] before:size-2 before:rounded-full before:bg-primary"
-                      >
-                        <small>
-                          {n < 3 ? "Round 0" + (n + 1) : "Afterward"}
-                        </small>
-                        <h3 className="font-serif text-2xl my-1">
-                          {mask(title)}
-                        </h3>
-                        <p>{mask(text)}</p>
-                      </section>
-                    ))}
-                  </div>
+                {profile && (
+                  <>
+                    {" "}
+                    {profile && seat && !hidden && (
+                      <small>
+                        {seat.name} · {seat.model}
+                      </small>
+                    )}
+                    {item.kicker && <small>{mask(item.kicker)}</small>}
+                    {item.title && (
+                      <h3 className="font-serif text-3xl leading-tight tracking-tight my-4">
+                        {mask(item.title)}
+                      </h3>
+                    )}
+                    {item.quote && (
+                      <blockquote className="font-serif text-3xl italic leading-tight my-4 text-primary">
+                        {mask(item.quote)}
+                      </blockquote>
+                    )}
+                    {item.description && <p>{mask(item.description)}</p>}
+                    {item.arc && (
+                      <div className="debate-arc my-8 ml-2 border-l border-primary pl-6 max-w-3xl">
+                        {item.arc.map(([title, text], n) => (
+                          <section
+                            key={title}
+                            className="relative pb-6 before:absolute before:top-2 before:-left-[29px] before:size-2 before:rounded-full before:bg-primary"
+                          >
+                            <small>
+                              {n < 3 ? "Round 0" + (n + 1) : "Afterward"}
+                            </small>
+                            <h3 className="font-serif text-2xl my-1">
+                              {mask(title)}
+                            </h3>
+                            <p>{mask(text)}</p>
+                          </section>
+                        ))}
+                      </div>
+                    )}
+                  </>
                 )}
               </>
             )}
           </>
-        )}
+        )}{" "}
       </div>
     </section>
   );
@@ -627,8 +648,14 @@ function Timeline({ edition: e, item, hidden, go, mask }: Props) {
     </>
   );
 }
-function Ruling({ edition: e, mask, go }: Props) {
-  const [selected, pick] = useState(0),
+const findingByEdition = new Map<string, number>();
+function Ruling({ edition: e, mask, go, slug }: Props) {
+  const [selected, pick] = useState(
+      Math.max(
+        0,
+        Math.min(findingByEdition.get(slug) ?? 0, e.cases.length - 1),
+      ),
+    ),
     entry = e.cases[selected];
   if (!entry) return null;
   const challenge = e.items.find(
@@ -643,7 +670,10 @@ function Ruling({ edition: e, mask, go }: Props) {
             variant="outline"
             aria-pressed={selected === i}
             className="h-auto py-4 px-4 text-left whitespace-normal justify-start aria-pressed:bg-[#222b38] aria-pressed:text-white"
-            onClick={() => pick(i)}
+            onClick={() => {
+              findingByEdition.set(slug, i);
+              pick(i);
+            }}
           >
             <span className="rounded-full border size-8 shrink-0 grid place-items-center">
               {mask(seat)}
@@ -667,7 +697,7 @@ function Ruling({ edition: e, mask, go }: Props) {
         <small>Judge’s ruling</small>
         <p className="font-serif text-xl my-4">{mask(entry[4])}</p>
         {challenge && (
-          <Button onClick={() => go(challenge)}>
+          <Button onClick={() => go(challenge, "ruling")}>
             Read challenge <ArrowRight />
           </Button>
         )}
