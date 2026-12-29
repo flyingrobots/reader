@@ -35,6 +35,7 @@ def json_result(path, extra=''):
 
 
 class FakeClient:
+    loopback = True
     lmstudio = True
     port = 1234
 
@@ -55,6 +56,8 @@ class FakeClient:
 
 
 class FakeCLI:
+    path = "fake-lms"
+
     def __init__(self, client):
         self.client, self.calls = client, []
 
@@ -64,6 +67,7 @@ class FakeCLI:
 
     def load(self, key):
         self.calls.append(('load', key))
+        self.client.loaded_models.append(key)
 
 
 def nullgpu(note):
@@ -82,8 +86,8 @@ def setup(tmp_path, monkeypatch):
     environ = {'PATH': str(bin_dir), 'HOME': str(tmp_path)}
     monkeypatch.setattr(model_chain, 'DIRECTORIES', ())
 
-    def make(**options):
-        return Chain(root, runtime, 'run-1', environ=environ, gpu=nullgpu, **options)
+    def make(*, gpu=nullgpu, **options):
+        return Chain(root, runtime, 'run-1', environ=environ, gpu=gpu, **options)
     return root, runtime, bin_dir, make
 
 
@@ -229,6 +233,211 @@ def test_reader_starts_lm_studio_when_it_is_down_and_loads_the_chosen_model(setu
     assert fake.calls == [('start', 1234), ('load', 'big-model')]
     assert client.asked[0][0] == 'big-model'
     assert ('local', 'starting') in states(runtime)
+
+
+class LoadedOnlyClient(FakeClient):
+    """LM Studio with just-in-time loading disabled."""
+
+    def models(self, timeout: float = 1.5) -> list[str]:
+        return self.loaded_models.copy()
+
+
+def test_empty_model_list_explains_how_to_recover(setup) -> None:
+    root, runtime, _, make = setup
+    write_config(root, {'order': ['local']})
+    client = LoadedOnlyClient()
+    fake = FakeCLI(client)
+    with pytest.raises(model_chain.NoModelAnswered, match=r'Load a text model or set local\.model'):
+        decide(make(client=client, cli=fake), runtime)
+    assert fake.calls == []
+    assert client.asked == []
+
+
+def test_reachable_empty_lm_studio_loads_the_configured_model(setup) -> None:
+    root, runtime, _, make = setup
+    write_config(root, {'order': ['local'], 'local': {'model': 'small-model'}})
+    client = LoadedOnlyClient()
+    fake = FakeCLI(client)
+
+    assert decide(make(client=client, cli=fake), runtime) == (ANSWER, 'local')
+    assert fake.calls == [('load', 'small-model')]
+    assert client.models() == ['small-model']
+    assert client.asked[0][0] == 'small-model'
+
+
+def test_http_only_jit_uses_the_advertised_model(setup, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv('READER_LMS', str(tmp_path / 'missing-lms'))
+    root, runtime, _, make = setup
+    write_config(root, {'order': ['local'], 'local': {'model': 'small-model'}})
+    client = FakeClient()
+
+    assert decide(make(client=client), runtime) == (ANSWER, 'local')
+    assert [model for model, *_ in client.asked] == ['small-model']
+
+
+def test_http_only_jit_reports_server_rejection(setup, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from reader_mcp.local_model import Client
+
+    class RefusingClient(FakeClient):
+        def chat(self, model, messages, **options):
+            raise Client(api_key='hidden-key').failure(400, b'{"error":{"message":"No models loaded. hidden-key"}}')
+
+    monkeypatch.setenv('READER_LMS', str(tmp_path / 'missing-lms'))
+    root, runtime, _, make = setup
+    write_config(root, {'order': ['local'], 'local': {'model': 'small-model'}})
+    with pytest.raises(model_chain.NoModelAnswered, match='400.*No models loaded') as error:
+        decide(make(client=RefusingClient()), runtime)
+    assert 'hidden-key' not in str(error.value)
+    steps = json.loads((runtime / model_chain.STATE).read_text())['steps']
+    assert next(step for step in steps if step['state'] == 'failed')['reason'] == 'unavailable'
+    response = next((root / 'logs/llm/inbox').rglob('local-response.json.gz'))
+    saved = json.loads(gzip.decompress(response.read_bytes()))
+    assert saved['status'] == 400
+    assert 'No models loaded' in saved['error'] and 'hidden-key' not in saved['error']
+
+
+@pytest.mark.parametrize('reachable', [True, False])
+def test_remote_provider_never_runs_workstation_cli(setup, reachable: bool) -> None:
+    root, runtime, _, make = setup
+    write_config(root, {'order': ['local'], 'local': {'model': 'small-model'}})
+    client = FakeClient(up=reachable)
+    client.loopback = False
+    fake = FakeCLI(client)
+    chain = make(client=client, cli=fake)
+    if reachable:
+        assert decide(chain, runtime) == (ANSWER, 'local')
+        assert client.asked[0][0] == 'small-model'
+    else:
+        with pytest.raises(model_chain.NoModelAnswered):
+            decide(chain, runtime)
+        assert not client.asked
+    assert not fake.calls
+
+
+@pytest.mark.parametrize('over_limit', [False, True])
+def test_clipped_error_cannot_archive_a_key_prefix(setup, over_limit: bool) -> None:
+    from io import BytesIO
+    from types import SimpleNamespace
+    from reader_mcp.local_model import Client
+
+    key = 'synthetic-test-credential'
+    payload = b' ' * (4096 - len(key) + int(over_limit)) + key.encode()
+    response = BytesIO(payload)
+    connection = SimpleNamespace(sock=None, request=lambda *args: None, close=response.close,
+                                 getresponse=lambda: SimpleNamespace(status=400, read=response.read))
+    client = Client(api_key=key, connect=lambda _parts, _timeout: connection)
+    client.models = lambda: ['small-model']
+    root, runtime, _, make = setup
+    write_config(root, {'order': ['local'], 'local': {'model': 'small-model'}})
+    with pytest.raises(model_chain.NoModelAnswered, match='HTTP 400') as error:
+        decide(make(client=client), runtime)
+    assert key[:10] not in str(error.value)
+    path = next((root / 'logs/llm/inbox').rglob('local-response.json.gz'))
+    saved = json.loads(gzip.decompress(path.read_bytes()))
+    assert key[:10] not in saved['error']
+    assert ('omitted' if over_limit else '<redacted>') in saved['error']
+
+
+@pytest.mark.parametrize('reachable', [True, False])
+def test_remote_discovery_precedes_gpu_admission_but_chat_stays_guarded(setup, reachable: bool) -> None:
+    from contextlib import contextmanager
+
+    events = []
+
+    class Remote(FakeClient):
+        loopback = False
+
+        def models(self, timeout: float = 1.5) -> list[str]:
+            events.append('discover')
+            return super().models(timeout)
+
+        def chat(self, model, messages, **options):
+            events.append('chat')
+            return super().chat(model, messages, **options)
+
+    @contextmanager
+    def gpu(note: str):
+        events.append('lock')
+        try:
+            yield
+        finally:
+            events.append('release')
+
+    root, runtime, _, make = setup
+    write_config(root, {'order': ['local'], 'local': {'model': 'small-model'}})
+    chain = make(client=Remote(up=reachable), gpu=gpu)
+    if reachable:
+        assert decide(chain, runtime) == (ANSWER, 'local')
+        assert events == ['discover', 'lock', 'chat', 'release']
+    else:
+        with pytest.raises(model_chain.NoModelAnswered, match='cannot reach'):
+            decide(chain, runtime)
+        assert events == ['discover']
+
+
+def test_discovery_refusal_reports_http_status_without_starting_or_disabling(setup) -> None:
+    from reader_mcp.local_model import Client
+
+    class RefusingClient(FakeClient):
+        def models(self, timeout: float = 1.5) -> list[str]:
+            raise Client(api_key='hidden-key').failure(401, b'private detail hidden-key')
+
+    root, runtime, _, make = setup
+    write_config(root, {'order': ['local'], 'local': {'model': 'small-model'}})
+    client = RefusingClient()
+    fake = FakeCLI(client)
+    chain = make(client=client, cli=fake)
+    with pytest.raises(model_chain.NoModelAnswered, match='HTTP 401') as error:
+        decide(chain, runtime)
+    assert 'private detail' not in str(error.value)
+    assert not fake.calls and not client.asked and 'local' not in chain.unusable
+    response = next((root / 'logs/llm/inbox').rglob('local-response.json.gz'))
+    saved = json.loads(gzip.decompress(response.read_bytes()))
+    assert saved['status'] == 401 and 'hidden-key' not in saved['error']
+
+
+def test_long_server_error_keeps_the_recovery_hint_and_bounds_details(setup) -> None:
+    from reader_mcp.local_model import Client
+
+    class RefusingClient(FakeClient):
+        def chat(self, model, messages, **options):
+            raise Client().failure(400, b'private detail ' * 40 + b'No models loaded')
+
+    root, runtime, _, make = setup
+    write_config(root, {'order': ['local'], 'local': {'model': 'small-model'}})
+    client = RefusingClient(loaded=['small-model'])
+    with pytest.raises(model_chain.NoModelAnswered, match='400.*No models loaded') as error:
+        decide(make(client=client), runtime)
+    assert 'private detail' not in str(error.value)
+    response = next((root / 'logs/llm/inbox').rglob('local-response.json.gz'))
+    assert len(json.loads(gzip.decompress(response.read_bytes()))['error']) <= 351
+
+
+def test_http_only_jit_cannot_start_an_unlisted_model(setup, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv('READER_LMS', str(tmp_path / 'missing-lms'))
+    root, runtime, _, make = setup
+    write_config(root, {'order': ['local'], 'local': {'model': 'small-model'}})
+    client = LoadedOnlyClient()
+
+    with pytest.raises(model_chain.NoModelAnswered, match='needs the lms command'):
+        decide(make(client=client), runtime)
+    assert client.asked == []
+
+
+@pytest.mark.parametrize('reachable', [True, False])
+def test_denied_gpu_prevents_local_startup_and_chat(setup, reachable: bool) -> None:
+    def deny_gpu(note: str) -> None:
+        raise RuntimeError('GPU busy')
+
+    root, runtime, _, make = setup
+    write_config(root, {'order': ['local'], 'local': {'model': 'small-model'}})
+    client = LoadedOnlyClient() if reachable else FakeClient(up=False)
+    fake = FakeCLI(client)
+
+    with pytest.raises(model_chain.NoModelAnswered):
+        decide(make(client=client, cli=fake, gpu=deny_gpu), runtime)
+    assert fake.calls == []
+    assert client.asked == []
 
 
 def test_local_start_uses_real_client_port(setup, tmp_path: Path,
@@ -519,3 +728,27 @@ def test_a_local_null_for_a_string_field_becomes_empty_but_other_shapes_stay_wro
     assert make(client=client).decide('Classify.', schema, lambda value: value, work)[0] == {'title': 'T', 'reason': ''}
     assert 'never null' in client.asked[0][1][0]['content']
     assert make(client=FakeClient(json.dumps({'title': 7, 'reason': None}))).decide('Classify.', schema, lambda value: value, work)[0]['title'] == 7
+
+
+def test_optional_native_timeout_still_tries_chat(setup) -> None:
+    class Timeout(FakeClient):
+        def native_models(self, timeout=1.5):
+            raise TimeoutError('optional endpoint')
+
+    root, runtime, _, make = setup
+    write_config(root, {'order': ['local'], 'local': {'model': 'small-model'}})
+    client = Timeout()
+    assert decide(make(client=client), runtime) == (ANSWER, 'local')
+    assert client.asked[0][0] == 'small-model'
+
+
+def test_oversize_hint_without_server_text() -> None:
+    from io import BytesIO
+    from types import SimpleNamespace
+    from reader_mcp.local_model import Client
+
+    for prefix, expected in [(b'No models loaded', True), (b'Unknown', False)]:
+        response = SimpleNamespace(status=400, read=BytesIO(prefix + b' discarded' * 600).read)
+        error = Client().http_failure(response)
+        assert error.no_models_loaded is expected
+        assert 'discarded' not in str(error) and 'omitted' in str(error)

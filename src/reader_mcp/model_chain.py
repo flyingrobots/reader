@@ -392,21 +392,35 @@ class Chain:
             return local['model']
         names = [m for m in client.models() if not re.search(r'embed|bge|minilm|e5-', m, re.I)]
         if not names:
-            raise ModelFailure('unavailable', 'lists no text model')
+            raise ModelFailure('unavailable', 'lists no text model. Load a text model or set local.model to an installed model ID')
         return names[0]
 
     def loaded(self, client):
-        rows = client.native_models()
+        try:
+            rows = client.native_models()
+        except OSError:
+            return None  # The standard endpoint answered. Native load state is optional.
         return None if rows is None else [m['id'] for m in rows if m.get('state') == 'loaded']
 
     def start_local(self, client, local):
         """Reach the server, starting it the configured way. Never a shell: the command is the saved argv."""
+        from .local_model import CLI, ServerRejection
         try:
-            client.models()
+            listed = client.models()
             reachable = True
+        except ServerRejection:
+            raise
         except (OSError, ValueError):
+            listed = []
             reachable = False
-        missing = bool(local['model'] and reachable and local['model'] not in (self.loaded(client) or [local['model']]))
+        if not client.loopback:
+            if not reachable:
+                raise ModelFailure('unavailable', 'cannot reach the remote model server')
+            return  # Only the remote server can load its models.
+        # A reachable LM Studio can report zero loaded models. Only None means
+        # the server cannot tell us its load state.
+        loaded = self.loaded(client) if reachable and local['model'] else None
+        missing = loaded is not None and local['model'] not in loaded
         if reachable and not missing:
             return
         how = local['start']
@@ -429,9 +443,10 @@ class Chain:
         else:
             if not getattr(client, 'lmstudio', False):
                 raise ModelFailure('off', 'is not running, and Reader only starts LM Studio itself')
-            from .local_model import CLI, find_lms
-            cli = self.cli or (CLI(find_lms()) if find_lms() else None)
-            if not cli:
+            cli = self.cli if self.cli is not None else CLI()
+            if not cli.path:
+                if local['model'] in listed:
+                    return  # HTTP-only LM Studio can load an advertised model on demand.
                 raise ModelFailure('missing', 'needs the lms command, which is not installed')
             self.say('Starting the local model…', provider='local', state='starting')
             if not reachable:
@@ -447,6 +462,8 @@ class Chain:
             try:
                 client.models()
                 return
+            except ServerRejection:
+                raise
             except (OSError, ValueError):
                 if time.monotonic() > deadline:
                     raise ModelFailure('unavailable', 'did not come up after starting') from None
@@ -457,27 +474,37 @@ class Chain:
                    'Every field is required; use an empty string, never null, when one does not apply:\n' + json.dumps(schema))
         if len(request) > LOCAL_PROMPT_CHARS:
             raise ModelFailure('too-large')
-        from .local_model import Client, GPULock, TokenCap
+        from .local_model import Client, GPULock, ServerRejection, TokenCap
         local = read_config(self.root)['local']
         client = self.local_client()
-        self.start_local(client, local)
-        model = self.local_model_name(client, local)
-        self.say(f'Asking the local model ({model})…', provider='local', state='asking', model=model)
         messages = [{'role': 'user', 'content': request}]
         options = {'max_output': LOCAL_OUTPUT_TOKENS, 'reasoning': LOCAL_REASONING_TOKENS,
                    'response_format': {'type': 'json_schema', 'json_schema': {
                        'name': 'reader_inbox_decision', 'strict': True, 'schema': schema,
                    }}}
         lock = self.gpu or GPULock(self.root)
-        with lock('Reader inbox classification'):
-            log.write('local-request.json', json.dumps(Client.chat_body(model, messages, **options), indent=2))
-            try:
+        try:
+            # A remote server manages its own startup. Check it before waiting for the workstation GPU.
+            if not client.loopback:
+                self.start_local(client, local)
+                model = self.local_model_name(client, local)
+            with lock('Reader inbox classification'):
+                if client.loopback:
+                    self.start_local(client, local)
+                    model = self.local_model_name(client, local)
+                self.say(f'Asking the local model ({model})…', provider='local', state='asking', model=model)
+                log.write('local-request.json', json.dumps(Client.chat_body(model, messages, **options), indent=2))
                 answer = client.chat(model, messages, timeout=CALL_TIMEOUT, **options)
-            except TokenCap as exc:
-                log.write('local-response.json', json.dumps(exc.response, indent=2))
-                raise ModelFailure('token-cap') from exc
-            response = {key: answer[key] for key in ('text', 'finish_reason', 'usage') if key in answer}
-            log.write('local-response.json', json.dumps(response, indent=2))
+        except TokenCap as exc:
+            log.write('local-response.json', json.dumps(exc.response, indent=2))
+            raise ModelFailure('token-cap') from exc
+        except ServerRejection as exc:
+            log.write('local-response.json', json.dumps({'status': exc.status, 'error': str(exc)}, indent=2))
+            # The server can echo private request content. Keep details in the call log.
+            hint = 'No models loaded. Load the selected model in LM Studio.' if exc.no_models_loaded else 'See the local response in the call log.'
+            raise ModelFailure('unavailable', f'server rejected the request (HTTP {exc.status}). {hint}') from exc
+        response = {key: answer[key] for key in ('text', 'finish_reason', 'usage') if key in answer}
+        log.write('local-response.json', json.dumps(response, indent=2))
         reply = answer['text']
         try:
             # Local servers may return null for a string that does not apply.

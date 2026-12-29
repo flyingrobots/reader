@@ -172,11 +172,17 @@ def resolve_deterministic(
     excerpt = primary_row.get('excerpt') if isinstance(primary_row.get('excerpt'), str) else ''
     source_meta = primary_row.get('source_metadata') if isinstance(primary_row.get('source_metadata'), dict) else {}
 
-    title = extract_title(frontmatter, excerpt, source_meta, primary_rel)
+    artifact = _clean_label(primary_row.get('artifact_summary'), 400)
+    if artifact:
+        receipt = entry.get('receipt')
+        title = _clean_label(receipt.get('title'), 500) if isinstance(receipt, dict) else ''
+        summary = f'{artifact} The title comes from the delivery receipt.' if title else ''
+    else:
+        title = extract_title(frontmatter, excerpt, source_meta, primary_rel)
+        summary = extract_summary(frontmatter, excerpt, title)
     slug = slugify(title or Path(primary_rel).stem)
     existing_projects = [p for p in context.get('existing_projects', []) if isinstance(p, str)]
     canon_project = canonical_project(project, existing_projects, project_aliases)
-    summary = extract_summary(frontmatter, excerpt, title)
 
     existing_collections = [c for c in context.get('existing_collections', []) if isinstance(c, str)]
     fm_coll = frontmatter.get('collection') if isinstance(frontmatter.get('collection'), str) else ''
@@ -197,7 +203,7 @@ def resolve_deterministic(
         'collection': collection,
     }
 
-    has_readable = bool(excerpt.strip())
+    has_readable = bool(excerpt.strip() or artifact)
     readable_pdfs = {
         r['path']
         for r in reading_rows

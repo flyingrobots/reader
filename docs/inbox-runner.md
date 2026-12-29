@@ -102,8 +102,24 @@ with that reason; `lmstudio` (the default) runs `lms server start` and loads
 an absolute program path, run without a shell, with a 5-minute limit. Only a browser
 on the vault machine can see or change it, since it names a program to run there.
 Shell aliases are not available: name the script itself. An empty `local.model` uses
-the first text model the server lists. `READER_MODEL_CHAIN=codex,claude` overrides
-the order for one process.
+the first text model the server lists. When LM Studio has just-in-time loading
+disabled and no text model loaded, set `local.model` to an installed model ID.
+With `local.start` set to `lmstudio`, Reader loads that model when the running
+server’s native model endpoint reports that it is unloaded, even if the list
+is empty. If the native endpoint is unavailable, the load state is unknown
+and Reader tries chat directly. If the `lms` command is unavailable
+and the running server lists the configured model, Reader lets the server load
+it on the first chat request. Startup commands and `lms` apply only to a
+loopback endpoint. A server on another machine manages its own models.
+Reader checks remote reachability before waiting for the GPU lock. The lock
+covers workstation startup, local model loading and all chat requests.
+For HTTP errors reported by model discovery (`/models`) or chat, the run
+summary shows the status and the call log retains a bounded, key-redacted
+error. Reader omits error bodies larger than 4,096 bytes to avoid storing
+truncated keys. A missing discovery endpoint (404) counts as an empty model list.
+The optional native endpoint supplies load state only.
+`READER_MODEL_CHAIN=codex,claude` overrides the order
+for one process.
 
 ## Entry points
 
@@ -172,6 +188,16 @@ takes the next of those that isn't the librarian; the catalog author stays empty
 are invalid. Invalid output or stale identity cannot authorize filing. Original
 writing namespaces belonging to Reader librarian, Agy and Claude are reserved,
 as are directory names excluded by Browse, such as `assets`, `reading` and `evidence`.
+
+For a delivery whose primary file is a diff (`.diff`), JSON (`.json`) or Zsh
+script (`.zsh`), Reader checks a bounded prefix locally for nonblank UTF-8
+text without NUL bytes. It uses the delivery title, file type and byte count
+to describe the item. A matching project collection permits the usual
+deterministic filing. Reader never runs the script, sends these file bodies
+to the model or uses the receipt itself as reading material. This check
+does not validate the file syntax or add support for displaying the format.
+See [ADR 0008](decisions/0008-deterministic-intake-classification.md) for the
+sample limits and filing criteria.
 
 PDFs supply extracted text and embedded title/author fields through the existing
 `pypdf` dependency. Metadata is labelled untrusted and never becomes verified

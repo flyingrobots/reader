@@ -3,6 +3,7 @@
 The caller supervises this process group. The model never receives write access
 to the vault; this worker owns snapshots, moves, projections, checks and commits.
 """
+import codecs
 import hashlib
 import json
 import os
@@ -33,6 +34,7 @@ from .intake_journal import Journal, file_hash, local_path, save, load, MAX_PLAN
 MAX_FILES = 10000
 MAX_BYTES = 512 * 1024**2
 MAX_CONTEXT = 96 * 1024
+ARTIFACT_FORMATS = {'.diff': 'Diff', '.json': 'JSON', '.zsh': 'Zsh script'}
 SLUG = re.compile(r'^[a-z0-9][a-z0-9-]{0,79}$')
 RESERVED = {'perspectives', 'asides', 'reactions', 'reflections', 'connections'} | BROWSE_SKIP
 DECISION_FIELDS = {'source', 'snapshot_sha256', 'disposition', 'collection', 'slug', 'title', 'author', 'project', 'summary', 'reason'}
@@ -191,6 +193,20 @@ def model_context(root, entry):
             texts.append(reading)
             size += len(reading['excerpt'].encode()) + sum(
                 len(value.encode()) for value in reading.get('source_metadata', {}).values())
+            continue
+        # Check text locally. A script, diff or JSON payload may include private
+        # values, so neither its body nor a byline inferred from code goes to a model.
+        kind = ARTIFACT_FORMATS.get(path.suffix.lower())
+        if kind and row['path'] == primary and primary != 'receipt.json':
+            with path.open('rb') as stream:
+                prefix = stream.read(budget)
+            try:
+                text, _ = codecs.utf_8_decode(prefix, 'strict', len(prefix) == row['bytes'])
+            except UnicodeDecodeError:
+                continue
+            if text.strip() and '\x00' not in text:
+                texts.append({'path': primary, 'complete': False, 'excerpt': '',
+                              'artifact_summary': f"{kind} file, {row['bytes']} bytes. Reader checked a text sample locally."})
             continue
         if path.suffix.lower() not in ('.md', '.markdown', '.txt'):
             continue
