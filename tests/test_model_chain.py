@@ -314,6 +314,67 @@ def test_remote_provider_never_runs_workstation_cli(setup, reachable: bool) -> N
     assert not fake.calls
 
 
+@pytest.mark.parametrize('over_limit', [False, True])
+def test_clipped_error_cannot_archive_a_key_prefix(setup, over_limit: bool) -> None:
+    from io import BytesIO
+    from types import SimpleNamespace
+    from reader_mcp.local_model import Client
+
+    key = 'synthetic-test-credential'
+    payload = b' ' * (4096 - len(key) + int(over_limit)) + key.encode()
+    response = BytesIO(payload)
+    connection = SimpleNamespace(sock=None, request=lambda *args: None, close=response.close,
+                                 getresponse=lambda: SimpleNamespace(status=400, read=response.read))
+    client = Client(api_key=key, connect=lambda _parts, _timeout: connection)
+    client.models = lambda: ['small-model']
+    root, runtime, _, make = setup
+    write_config(root, {'order': ['local'], 'local': {'model': 'small-model'}})
+    with pytest.raises(model_chain.NoModelAnswered, match='HTTP 400') as error:
+        decide(make(client=client), runtime)
+    assert key[:10] not in str(error.value)
+    path = next((root / 'logs/llm/inbox').rglob('local-response.json.gz'))
+    saved = json.loads(gzip.decompress(path.read_bytes()))
+    assert key[:10] not in saved['error']
+    assert ('omitted' if over_limit else '<redacted>') in saved['error']
+
+
+@pytest.mark.parametrize('reachable', [True, False])
+def test_remote_discovery_precedes_gpu_admission_but_chat_stays_guarded(setup, reachable: bool) -> None:
+    from contextlib import contextmanager
+
+    events = []
+
+    class Remote(FakeClient):
+        loopback = False
+
+        def models(self, timeout: float = 1.5) -> list[str]:
+            events.append('discover')
+            return super().models(timeout)
+
+        def chat(self, model, messages, **options):
+            events.append('chat')
+            return super().chat(model, messages, **options)
+
+    @contextmanager
+    def gpu(note: str):
+        events.append('lock')
+        try:
+            yield
+        finally:
+            events.append('release')
+
+    root, runtime, _, make = setup
+    write_config(root, {'order': ['local'], 'local': {'model': 'small-model'}})
+    chain = make(client=Remote(up=reachable), gpu=gpu)
+    if reachable:
+        assert decide(chain, runtime) == (ANSWER, 'local')
+        assert events == ['discover', 'lock', 'chat', 'release']
+    else:
+        with pytest.raises(model_chain.NoModelAnswered, match='cannot reach'):
+            decide(chain, runtime)
+        assert events == ['discover']
+
+
 def test_discovery_refusal_reports_http_status_without_starting_or_disabling(setup) -> None:
     from reader_mcp.local_model import Client
 
