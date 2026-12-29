@@ -268,10 +268,10 @@ def test_discovery_parses_each_sidecar_once(vault: Path, monkeypatch: pytest.Mon
     sidecars = {p.read_bytes(): 0 for p in (vault / 'catalog/metadata').rglob('*.md')}
     decode = module.frontmatter
 
-    def counted(data: bytes) -> tuple[dict[str, object], bytes]:
+    def counted(data: bytes, **options) -> tuple[dict[str, object], bytes]:
         if data in sidecars:
             sidecars[data] += 1
-        return decode(data)
+        return decode(data, **options)
 
     monkeypatch.setattr(module, 'frontmatter', counted)
     result = Curation(vault).pending('Curator')
