@@ -61,7 +61,7 @@ def test_invalid_present_metadata_has_actionable_diagnostics(extra):
     assert all(d['field'] and d['message'] for d in result.diagnostics)
 
 
-@pytest.mark.parametrize('extra', ['"owner": Alice\n', 'depends_on: [B01]\n', 'properties: {}\n'])
+@pytest.mark.parametrize('extra', ['"owner": Alice\n', 'depends_on: [B01]\n', 'properties: {key: value}\n'])
 def test_explicit_version_uses_block_style_and_plain_keys(extra):
     result = parse_metadata(document(extra))
     assert result.status == 'invalid'

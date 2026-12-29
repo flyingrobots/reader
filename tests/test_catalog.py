@@ -248,7 +248,7 @@ def test_catalog_accepts_flow_collections_but_rejects_invalid_values(vault, path
         return data
 
     data = write_tags(['evidence'])
-    catalog.prepare(migrate=True)
+    catalog.run('sync')
     assert owner.read_bytes() == data
     invalid = write_tags([42])
     with pytest.raises(ValueError, match=rf'{path}: .*tags'):
@@ -263,7 +263,8 @@ def test_broken_yaml_reports_owner_without_echoing_source(vault, path):
     owner.write_bytes(b'---\ntags: [private\n---\n')
     with pytest.raises(ValueError) as error:
         Catalog(vault).prepare(migrate=True)
-    assert str(error.value) == f'{path}: invalid_yaml'
+    assert str(error.value).startswith(f'{path}: invalid_yaml at line ')
+    assert 'private' not in str(error.value)
 
 
 @pytest.mark.parametrize('path', ['library/note.md', 'catalog/metadata/book.pdf.md'])
@@ -316,3 +317,48 @@ def test_version_errors_name_the_existing_sidecar(vault, version):
     with pytest.raises(ValueError) as error:
         catalog.prepare(migrate=True)
     assert str(error.value).startswith(f'{path}: $.')
+
+
+@pytest.mark.parametrize('path', ['library/note.md', 'catalog/metadata/book.pdf.md'])
+@pytest.mark.parametrize(('header', 'reason'), [
+    ('extra: {nested: [.nan]}', '$.extra.nested.0'),
+    ('extra: !!binary YQ==', '$.extra'),
+    ('author: [42]', '$.author.0'),
+    ('frontmatter_schema_version: 2', 'integer 1'),
+    ('private: x\nprivate: y', 'duplicate'),
+    ('private: &a secret\nb: *a', 'aliases'),
+])
+def test_catalog_validation_context(vault, path, header, reason):
+    catalog = Catalog(vault)
+    catalog.run('migrate')
+    owner = vault / path
+    record, body = frontmatter(owner.read_bytes())
+    for key in ('author', 'frontmatter_schema_version'):
+        if header.startswith(key + ':'):
+            record.pop(key, None)
+    data = emit(record, body).replace(b'---\n', b'---\n' + header.encode() + b'\n', 1)
+    owner.write_bytes(data)
+    with pytest.raises(ValueError) as error:
+        catalog.prepare(migrate=True)
+    assert str(error.value).startswith(path + ': ') and reason in str(error.value)
+    assert 'private' not in str(error.value) and 'secret' not in str(error.value)
+    assert owner.read_bytes() == data
+
+
+def test_generated_header_size_error_names_output(vault):
+    (vault / 'library/note.md').write_text('---\nextra: ' + 'x' * 16300 + '\n---\nBody')
+    with pytest.raises(ValueError, match='catalog/metadata/note.md.md.*16 KiB'):
+        Catalog(vault).prepare(migrate=True)
+
+
+def test_empty_mapping_round_trip(vault):
+    owner = vault / 'library/note.md'
+    owner.write_bytes(b'---\nextra: {}\n---\nBody')
+    catalog = Catalog(vault)
+    catalog.run('migrate')
+    sidecar = vault / 'catalog/metadata/note.md.md'
+    data = sidecar.read_bytes()
+    assert frontmatter(data)[0]['extra'] == {}
+    catalog.run('sync')
+    assert owner.read_bytes() == b'---\nextra: {}\n---\nBody'
+    assert sidecar.read_bytes() == data

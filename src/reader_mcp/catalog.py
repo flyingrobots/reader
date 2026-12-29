@@ -27,7 +27,8 @@ MAX_GENERATED_BYTES = 256 * 1024 * 1024
 MAX_SQL_PAGES = 131072  # 512 MiB at the standard page size.
 BLOCK = 1024 * 1024
 from .metadata import (CatalogEnvelope as Metadata,
-                       FrontmatterError, frontmatter, source_frontmatter, validate_record, version_error)
+                       FrontmatterError, catalog_header_error, frontmatter,
+                       source_frontmatter, validate_record, version_error)
 from .junk import os_junk
 from .source_dates import project_dates, date_notices
 
@@ -176,7 +177,7 @@ class Catalog:
             try:
                 original, body = frontmatter(data, owner=path, check_style=False)
             except FrontmatterError as exc:
-                raise ValueError(f'{path}: {exc.code}') from None
+                raise catalog_header_error(path, exc) from None
             meta = validated(original, owner=path)
             target = meta['document_path']
             if f'![[{target}]]' not in body.decode('utf-8'):
@@ -244,7 +245,10 @@ class Catalog:
         if len(data) > MAX_METADATA_BYTES and owner != path:
             raise ValueError(f'Metadata too large: {owner}')
         # Validate the exact emitted header before any migration writes.
-        frontmatter(data, owner=owner)
+        try:
+            frontmatter(data, owner=owner)
+        except FrontmatterError as exc:
+            raise catalog_header_error(f'Generated header for {owner}', exc) from None
         return owner, data, meta
 
     def editable_source(self, path, original):
@@ -265,7 +269,7 @@ class Catalog:
             source = self.source(path, entry) if markdown else None
             recovered_record = None
             try:
-                original, body = source_frontmatter(source, preserve_date_scalars=True) if markdown else ({}, None)
+                original, body = source_frontmatter(source, preserve_date_scalars=True, owner=path) if markdown else ({}, None)
                 # Unversioned independent sources are not metadata owners. Do not
                 # let YAML date construction reject them before projection.
                 source_only = (path not in protected and not self.editable_source(path, original)
@@ -278,7 +282,7 @@ class Catalog:
             except ValueError as exc:
                 if path not in protected:
                     if isinstance(exc, FrontmatterError):
-                        raise ValueError(f'{path}: {exc.code}') from None
+                        raise catalog_header_error(path, exc) from None
                     raise
                 # Receipt-protected source headers are evidence, not catalog owners.
                 # Keep their bytes and give an independent sidecar the diagnostics.
@@ -288,7 +292,7 @@ class Catalog:
                             'original_metadata_diagnostics': result.diagnostics}
                 body = source
                 try:
-                    candidate, candidate_body = source_frontmatter(source, preserve_date_scalars=True)
+                    candidate, candidate_body = source_frontmatter(source, preserve_date_scalars=True, owner=path)
                     if project_dates(candidate) != candidate:
                         # Use the same builder as migration, including emitted
                         # header limits. Retain the diagnostic fallback on failure.
@@ -311,7 +315,7 @@ class Catalog:
                 # receives a wrapper, even if an unrecognized source has no manifest.
                 direct = markdown and path not in protected and self.editable_source(path, original)
                 if markdown and not direct and path not in protected:
-                    original, body = source_frontmatter(source, preserve_date_scalars=True)
+                    original, body = source_frontmatter(source, preserve_date_scalars=True, owner=path)
                 owner, data, meta = recovered_record or self.new_record(
                     path, original, body, markdown=markdown, direct=direct)
                 writes[owner] = data
