@@ -334,7 +334,7 @@ class Catalog:
             if path in sidecars:
                 owner, data, meta = sidecars[path]
                 direct_owner = (path not in protected and _source_id(original) is not None
-                                and original.get('document_path') == path
+                                and (catalog_record(original) or original.get('document_path') == path)
                                 and ('schema_version' in original or 'frontmatter_schema_version' in original))
                 # Older wrappers retained partial author identities verbatim.
                 # Complete owners additionally require explicit reconciliation.

@@ -70,8 +70,10 @@ text until projection, so quoting a date does not change its interpretation and
 YAML cannot normalize an invalid offset before validation. Unprotected versioned
 headers and editable notes still pass structural validation before migration.
 Direct rewriting also requires canonical authoring style for versioned notes.
-A valid versioned note with inline collections receives a sidecar when it
-needs a catalog identity, preserving its comments and formatting.
+When a versioned note with inline collections needs a catalog identity,
+Reader preserves its comments and formatting by creating a sidecar if the
+generated header fits and passes catalog validation. An incompatible field
+such as numeric `kind` on an unprotected note blocks migration.
 
 Each projection retains the decoded source header in `original_frontmatter` and
 records `field`, `original`, `normalized`, and `reason` in

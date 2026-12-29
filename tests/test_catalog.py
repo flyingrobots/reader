@@ -399,7 +399,8 @@ def test_impossible_yaml_date_reports_position(vault):
         Catalog(vault).prepare(migrate=True)
 
 
-def test_preserved_edition_sidecar_records_exact_source_metadata(vault):
+@pytest.mark.parametrize('moved', [None, 'block', 'inline'])
+def test_preserved_edition_sidecar_records_exact_source_metadata(vault, moved):
     from uuid import uuid4
 
     catalog = Catalog(vault)
@@ -407,7 +408,18 @@ def test_preserved_edition_sidecar_records_exact_source_metadata(vault):
     path = 'library/note.md'
     record, _ = frontmatter((vault / path).read_bytes())
     sidecar = vault / 'catalog/metadata/note.md.md'
-    metadata = dict(record, document_id=str(uuid4()), original_frontmatter=deepcopy(record),
+    if moved:
+        record.update(document_path='library/old.md', tags=['evidence'])
+        source = emit(record, b'Body')
+        if moved == 'inline':
+            source = source.replace(b'tags:\n  - evidence', b'tags: [evidence]').replace(b'tags:\n- evidence', b'tags: [evidence]')
+            assert b'tags: [evidence]' in source
+        (vault / path).write_bytes(source)
+        sidecar.write_bytes(emit(dict(record, document_path=path, document_id=str(uuid4())), f'![[{path}]]'.encode()))
+        with pytest.raises(ValueError, match='both claim'):
+            catalog.prepare(migrate=True)
+        assert (vault / path).read_bytes() == source
+    metadata = dict(record, document_path=path, document_id=str(uuid4()), original_frontmatter=deepcopy(record),
                     catalog_identity_reason='Distinct editions share an author-supplied ID')
     sidecar.write_bytes(emit(metadata, f'![[{path}]]'.encode()))
     catalog.prepare(migrate=True)
