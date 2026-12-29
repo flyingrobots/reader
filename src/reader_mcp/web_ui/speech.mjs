@@ -19,6 +19,10 @@ export function installSpeech({state, api, reading, notify, track, openMenu: sho
   }
   function request(scope) {
     const doc = state.doc, base = {path: doc.path, source_sha256: doc.sha256, scope};
+    if (scope === 'article' && doc.debateRange) {
+      const [start,end]=doc.debateRange.map(offset=>codePointOffset(doc.text,offset));
+      return {...base,scope:'selection',start,end};
+    }
     if (scope === 'selection') {
       const selected = selection(); if (!selected) throw new Error('Select a passage first.');
       return {...base, start: selected.start, end: selected.end};

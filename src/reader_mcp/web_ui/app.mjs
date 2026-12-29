@@ -1,3 +1,4 @@
+import {editionRoute,parseEdition,maskNames} from './debate.mjs';
 import {sectionsForIssue,sectionArticles} from './section-groups.mjs';
 import {bodyOf, codePointIndex, escapeHTML as esc, findFragment, formatDate, localizeLibrary, normalize, scopeOf, slugHeadings, occurrences, plainQuote, plural, projectSource, projectText, rawCodePoints, sourceRangeForQuote, visibleQuote} from './logic.mjs';
 import {installReading} from './reading.mjs';
@@ -23,7 +24,7 @@ import {drawable,fetchShape,paintShape} from './shapes.mjs';
 import {artJobs,fetchArt,focusArt,forgetArt,hasArt,paintArt,paintArtThumb,paintPlaceholder} from './art.mjs';
 import {closeArtFocus,focusOpen} from './art-focus.mjs';
 import {mountDiagramZoom} from './diagram-zoom.mjs';
-import {renderHelpKeys,getStatus,setStatus,showCommandLine,renderNextReads,showPanel,hidePanel,renderCommandSuggestions,openScratchSave,closeAppDialogs,openAnnotationDialog,openSpeakMenu,openShellDialog,renderVersionsTimeline,renderLinkPreview,renderReadingLog,applyThemes,installControls,mountSkeleton,mountCodeBlocks,decorateCodeBlocks,clearControlsWithin,renderFileExplorer,mountArticleSpeech,mountMagazine,mountSectionPage,mountAdmin,setAdminRoute,mountChangesPanel,mountArtRegenerate,notify as shellNotify,openChat,closeChat,chatOpen,trackSpeech,renderQueuePanel,mountCallouts,mountQuiz,mountWritingPrompt,mountScratchQuestion,startJob,promptCompanion,needsReader,NEEDS_READER,mountPromptCards} from './controls/reader-controls.js';
+import {mountDebate,mountDebateNote,renderHelpKeys,getStatus,setStatus,showCommandLine,renderNextReads,showPanel,hidePanel,renderCommandSuggestions,openScratchSave,closeAppDialogs,openAnnotationDialog,openSpeakMenu,openShellDialog,renderVersionsTimeline,renderLinkPreview,renderReadingLog,applyThemes,installControls,mountSkeleton,mountCodeBlocks,decorateCodeBlocks,clearControlsWithin,renderFileExplorer,mountArticleSpeech,mountMagazine,mountSectionPage,mountAdmin,setAdminRoute,mountChangesPanel,mountArtRegenerate,notify as shellNotify,openChat,closeChat,chatOpen,trackSpeech,renderQueuePanel,mountCallouts,mountQuiz,mountWritingPrompt,mountScratchQuestion,startJob,promptCompanion,needsReader,NEEDS_READER,mountPromptCards} from './controls/reader-controls.js';
 import {promptPlugin,promptMounts} from './prompt-blocks.mjs';
 import {installVersions,chipMarkup,historicalMarkup,splitRef,compareLabel} from './versions.mjs';
 import {installSplit,installPane,cleanRoute} from './split.mjs';
@@ -190,7 +191,7 @@ function resetScroll() {
   state.smoother?.kill(); state.smoother = null;
   window.scrollTo(0, 0);
   // Reader Admin scrolls natively: the reading smoother never runs against its forms and panels.
-  if (motion() && window.ScrollSmoother && !document.body.classList.contains('two-page') && state.view !== 'admin') {
+  if (motion() && !$('#main .debate') && window.ScrollSmoother && !document.body.classList.contains('two-page') && state.view !== 'admin') {
     gsap.registerPlugin(ScrollTrigger, ScrollSmoother);
     state.smoother = ScrollSmoother.create({wrapper:'#smooth-wrapper',content:'#smooth-content',smooth:.8,smoothTouch:0,normalizeScroll:false,effects:false,onUpdate:()=>reading?.update()});
   }
@@ -526,6 +527,57 @@ function closeContext() {
 function renderSectionPage(){
   mountSectionPage($('#main'),{label:state.sectionLabel,articles:sectionArticles(state.data.works,state.sectionLabel),onOpen:path=>navigate(path),onHome:()=>navigate(null)});
 }
+const revealedEditions=new Set();
+async function debateFor(doc){
+  const route=editionRoute(location.hash,doc.path);
+  if(!route||doc.historical||doc.preview)return null;
+  const file=await api('api/document?path='+param('library/debates/'+route.slug+'.json'));
+  const model=parseEdition(file.text,route,doc);
+  if(model.range)doc.debateRange=model.range;
+  return {...model,...route};
+}
+function drawDebate(model,article){
+  const {edition,item,slug}=model;
+  const hidden=!revealedEditions.has(slug);
+  const mask=text=>hidden?maskNames(text,edition.identities):text;
+  const host=document.createElement('div');
+  $('#main').prepend(host);
+  function go(next){
+    const hash='#read='+param(next.path)+'&debate='+slug+'&item='+edition.items.indexOf(next);
+    if(location.hash===hash)resetScroll();else location.hash=hash;
+  }
+  function toggle(){
+    if(hidden)revealedEditions.add(slug);else revealedEditions.delete(slug);
+    navigate(item.path,{record:false});
+  }
+  const report=edition.items.find(i=>i.view==='ruling'&&i.label==='Council report');
+  function chat(){
+    if(!report){toggleChat();return;}
+    closeContext();openChat(report.path,edition.title+' · Council report',state.prefs.participant);
+  }
+  mountDebate(host,{edition,item,go,toggle,hidden,mask,chat});
+  const dates=[];
+  for(const [label,value] of [['Published',item.written],['Added',item.added]]){
+    if(typeof value==='string'&&Number.isFinite(Date.parse(value)))dates.push(label+' '+(value.length===10?value:new Date(value).toLocaleString()));
+  }
+  if(dates.length)article.querySelector('.document-kicker').textContent=dates.join(' · ');
+  if(item.note){
+    const target=[...article.querySelectorAll('p,h1,h2,h3,li')].find(el=>el.textContent.includes(item.note[2]));
+    if(target){
+      const slot=document.createElement('aside');slot.dataset.readerDecoration='';
+      target.before(slot);mountDebateNote(slot,item.note.map(mask));
+    }
+  }
+  if(hidden){
+    const walker=document.createTreeWalker(article,NodeFilter.SHOW_TEXT);
+    while(walker.nextNode()){
+      const node=walker.currentNode;
+      if(!node.parentElement.closest('button,script,style')){const masked=mask(node.data);if(masked!==node.data)node.data=masked;}
+    }
+    for(const el of article.querySelectorAll('.by'))el.textContent=mask(el.textContent);
+  }
+}
+
 async function navigate(path,{thread=null,fragment='',record=true,commit=null,at=null,jump=true}={}) {
   if(commit&&path)path=path+'@'+commit;
   if(isAdminPath(path)){
@@ -580,6 +632,8 @@ async function navigate(path,{thread=null,fragment='',record=true,commit=null,at
     state.versionsPending={path,timeline:pending.catch(()=>null)};
     const [doc,changes]=await Promise.all([atCommit?api('api/version?path='+param(path)+'&commit='+param(atCommit)):api('api/document?path='+param(path)+'&participant='+param(state.prefs.participant)),
       !atCommit&&!preview&&TEXTUAL.test(path)?api('api/changes?path='+param(path)+'&participant='+param(state.prefs.participant)).catch(()=>null):null]); if(id!==state.routeId)return;
+    const debate=editionRoute(location.hash,doc.path)?await secondary('Debate',()=>debateFor(doc)):null;
+    if(id!==state.routeId)return;
     const inLayout=editions!==LATE;state.editions=state.versions=inLayout?editions:null;state.changes=changes;const historical=!!doc.historical;
     for(const key of ['file_url','preview_url'])if(/^\/(?!\/)/.test(doc[key]||''))doc[key]=doc[key].slice(1); // The server's URLs are root-absolute; resolve them against the page (#106).
     state.doc=doc;state.threads=[];state.attention=[];state.hostAttention=[];state.embedThreads=new Map();
@@ -593,7 +647,7 @@ async function navigate(path,{thread=null,fragment='',record=true,commit=null,at
     if(doc.private_files?.length>1)$('.document-meta').insertAdjacentHTML('afterend',`<nav class="document-meta" data-private-files aria-label="Files in this document">${doc.private_files.map(file=>`<a href="#read=${esc(file.path)}"${file.current?' aria-current="page"':''}>${esc(file.name)}</a>`).join('')}</nav>`);
     const article=$('#article');$('.document-copy')?.addEventListener('click',()=>copySource(doc));$('#edit-scratch')?.addEventListener('click',()=>scratch.editSaved(doc,bodyOf(doc.text).text.replace(/^\r?\n/,'')));if(doc.preview){$('.reading-log')?.remove();$('#speak-article')?.remove();}else loadReadingLog(doc,id);
     if(doc.kind==='.md' || doc.kind==='.markdown'){
-      await renderMarkdown(article,doc.text,path,0,{defer:true,prompts:promptContext(doc)});
+      await renderMarkdown(article,doc.text,path,0,{defer:true,range:debate?.range,prompts:promptContext(doc)});
     } else if(doc.kind==='.pdf') {
       const controller=await openPDF(article,doc.file_url);if(id!==state.routeId){await controller.destroy();return;}state.pdf=controller;
     } else if(doc.preview_url){
@@ -619,20 +673,21 @@ async function navigate(path,{thread=null,fragment='',record=true,commit=null,at
       article.prepend(kicker,heading,meta,$('.reading-log'),...$('#main').querySelectorAll('.document-shell>.historical-banner,.document-shell>.change-banner'));
     }
     if(id!==state.routeId)return;
+    if(debate)drawDebate(debate,article);
     // Show shape is on for this session: reserve the figure before the reading position is restored.
     const shape=state.showShape&&!historical&&!doc.preview&&TEXTUAL.test(path)?await articleShape(doc,id,false):null;
     if(id!==state.routeId)return;
     const shapeFigure=shape?placeArticleShape(shape):null;
     // An article with art opens on it as a hero (#145), unless Space g hid art for this session; with Show art on, an
     // article without art shows its placeholder. Either goes above everything, reserved before the position is restored.
-    const artOk=state.prefs.art!==false&&!historical&&!doc.preview&&TEXTUAL.test(path)&&state.showArt!==false;
+    const artOk=!debate&&state.prefs.art!==false&&!historical&&!doc.preview&&TEXTUAL.test(path)&&state.showArt!==false;
     let artData=null;
     if(artOk&&heroWanted()){const found=await heroArt(doc,id);if(hasArt(found))artData=found;}
     if(artOk&&!artData&&state.showArt)artData=await articleArt(doc,id,false);
     if(id!==state.routeId)return;
     const artFigure=artData?placeArticleArt(path,heroWanted()&&hasArt(artData)):null;
     mountEditions();wireChanges();
-    reading?.prepare();resetScroll();placeKeeper.watch(reading?.hasBook()||state.pdf?null:article);wireArticleLinks(article,path);await reading?.restore(doc);
+    reading?.prepare();resetScroll();placeKeeper.watch(reading?.hasBook()||state.pdf?null:article);wireArticleLinks(article,path);await reading?.restore(debate?{...doc,bookmark:null}:doc);
     rendered=true; // From here on, failures are secondary: keep the article and toast quietly instead.
     if(!inLayout)pending.then(late=>placeLateChip(late,doc,id));
     if(shapeFigure)paintArticleShape(shapeFigure,shape).catch(error=>console.warn('Article shape',error));
@@ -652,7 +707,7 @@ async function navigate(path,{thread=null,fragment='',record=true,commit=null,at
     if($('#picker'))updateExplorer();
     settleFocus();
     // Historical versions are read-only views of the past: no Read next or Linked from for them.
-    if(!historical){placeQuizControl();showNextReads(path,id).catch(error=>console.warn('Read next',error));links?.backlinks(path,id)?.catch(error=>console.warn('Linked from',error));}
+    if(!historical&&!debate){placeQuizControl();showNextReads(path,id).catch(error=>console.warn('Read next',error));links?.backlinks(path,id)?.catch(error=>console.warn('Linked from',error));}
   } catch(error){if(id!==state.routeId)return;if(rendered&&state.doc?.path===path){console.warn(error);notify(error.message || String(error));return;}outline?.clear();clearControlsWithin($('#main'));
     // A missing document gets one clear message on the page, with a way to look for it, instead of a toast.
     if(error.status===404&&!state.doc){$('#main').innerHTML=`<div class="loading-state"><h2>Link target not found</h2><p>No document at <code>${esc(path)}</code>. It may have moved or been renamed.</p><p><button type="button" data-button="outline sm" id="missing-find">Find a document</button></p></div>`;$('#missing-find').onclick=()=>openPicker('all');console.warn(error.message);return;}
@@ -1942,6 +1997,6 @@ try{await loadLibrary();
   let path=routeFromHash();
   // A pane never shows Admin (an old layout may name #backstage); a direct Admin load shows its canonical address.
   if(isAdminPath(path)){if(EMBEDDED){history.replaceState(null,'',location.pathname+location.search);path=null;}else history.replaceState(history.state,'',location.pathname+location.search+adminHash(path));}
-  if(path){state.visits=[path];const heading=routeHeading();if(location.hash.startsWith('#read='))history.replaceState(history.state,'',location.pathname+location.search+routeHash(path,passageFromHash(),heading));await navigate(path,{record:false,at:passageFromHash(),fragment:heading});}else {state.view='issue';reading.prepare();await renderHome();}
+  if(path){state.visits=[path];const heading=routeHeading();if(location.hash.startsWith('#read=')&&!editionRoute(location.hash,path))history.replaceState(history.state,'',location.pathname+location.search+routeHash(path,passageFromHash(),heading));await navigate(path,{record:false,at:passageFromHash(),fragment:heading});}else {state.view='issue';reading.prepare();await renderHome();}
   if(state.pickerAfterBoot){state.pickerAfterBoot=false;openPicker();}}
 catch(error){if(error!==SPLIT){clearControlsWithin($('#main'));$('#main').innerHTML='<div class="loading-state"><span class="brand-mark">r.</span><h2>The stacks couldn’t open.</h2><p id="load-error"></p></div>';$('#load-error').textContent=error.message;}}

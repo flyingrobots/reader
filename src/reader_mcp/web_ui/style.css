@@ -457,3 +457,36 @@ body:not(.two-page) #article{max-width:var(--article-width,65ch)}
 @media(max-width:700px){.document-shell{padding-bottom:calc(172px + env(safe-area-inset-bottom,0px))}.summon{bottom:152px}}
 
 @media(max-width:240px){.statusline{padding-inline:2px}.statusline #mobile-dock{gap:1px}}
+
+/* Special editions keep one normal document shell and Reader's existing status line. */
+.debate{width:min(1120px,92%);margin:0 auto;padding-top:26px;color:var(--foreground);font:15px/1.55 var(--font-sans);overflow-wrap:anywhere}
+.debate nav,.debate-options,.debate-findings,.debate-date{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:10px 0 18px}
+.debate nav{justify-content:center;border-bottom:1px solid var(--border);padding-bottom:16px}
+.debate-date,.debate small{font:600 12px/1.5 var(--font-mono);letter-spacing:.09em;text-transform:uppercase;color:var(--primary)}
+.debate-date{justify-content:space-between;margin:20px 0 6px}
+.debate h1,.debate h2,.debate h3,.debate blockquote{font-family:var(--font-serif);line-height:1.03;letter-spacing:-.04em;margin:18px 0}
+.debate h1{font-size:clamp(48px,10vw,136px);text-align:center;font-weight:700;border-block:4px double var(--foreground);padding:18px 0 4px;margin:0}
+.debate h2{font-size:clamp(36px,4.3vw,65px);font-weight:550}
+.debate h3,.debate blockquote{font-size:clamp(24px,3vw,36px)}
+.debate blockquote{font-style:italic;color:var(--primary);line-height:1.18}
+.debate-lead,.debate-pair{display:grid;grid-template-columns:1fr 1fr;gap:4%;margin:22px 0;padding:14px 0;border-bottom:1px solid var(--border)}
+.debate-lead p,.debate-pair p{font:20px/1.5 var(--font-serif);margin:15px 0;white-space:pre-line}
+.debate-track{display:grid;grid-template-columns:minmax(60px,1fr) repeat(3,1fr);align-items:center;margin:12px 0;gap:5%}
+.debate-track button{box-shadow:0 0 0 4px var(--background)}
+.debate-track{background:linear-gradient(var(--border),var(--border)) right center/72% 1px no-repeat}
+.debate-arc{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:18px;margin:20px auto}
+.debate-arc section{border-top:2px solid var(--primary);padding-top:8px}
+.debate-findings button,.debate-options button{height:auto;white-space:normal;text-align:left}
+.debate-note{font:15px/1.55 var(--font-sans);color:var(--primary);margin-block:12px}
+.debate-note strong{display:block;margin-top:10px}
+#main:has(.debate) .document-shell{padding-top:35px}
+body.two-page #main:has(.debate){display:flex;flex-direction:column;height:100%}
+body.two-page #main:has(.debate)>:first-child{max-height:30vh;overflow:auto;flex-shrink:0;scrollbar-color:var(--primary) var(--card);scrollbar-width:thin}
+body.two-page #main:has(.debate) .document-shell{flex:1;min-height:0}
+@media(max-width:720px){.debate-lead,.debate-pair{display:block}.debate{width:88%}.debate nav{justify-content:start}.debate-track{gap:5px}}
+.debate-engraving{display:block;width:100%;max-width:460px;align-self:center;justify-self:center}
+@media(min-width:1000px){
+  body:not(.two-page) .debate-note{position:relative;margin:0}
+  body:not(.two-page) .debate-note>button{position:absolute;right:calc(100% + 6px);top:3px;max-width:32px;overflow:hidden;justify-content:flex-start;padding-inline:8px}
+  body:not(.two-page) .debate-note:has([aria-expanded=true]){margin-block:16px}
+}

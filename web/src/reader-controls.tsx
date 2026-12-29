@@ -560,3 +560,7 @@ export function renderCommandSuggestions(container:HTMLElement,model:CommandChoi
   container.dataset.ui='shadcn';const root=islands.get(container),view=<CommandSuggestions model={model}/>;
   if(root)flushSync(()=>root.render(view));else mount(container,view);
 }
+
+import {Debate,Commentary} from './debate';
+export function mountDebate(container:HTMLElement,props:Parameters<typeof Debate>[0]){mount(container,<Debate {...props}/>);}
+export function mountDebateNote(container:HTMLElement,note:string[]){mount(container,<Commentary note={note}/>);}

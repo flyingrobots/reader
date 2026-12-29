@@ -2,6 +2,7 @@
 
 This corpus describes how Reader works: its architecture, contracts, capabilities, limitations, and operating procedures.
 
+- [Debate editions](debate-editions.md) — a newspaper front page, timeline and related views over ordinary articles.
 - [Reader guide](guide/index.md) — short task pages for a new user, each done in the demo vault: first steps, the keyboard, layouts, margins, versions, search, the queue, voices, writing, the inbox, themes and phones.
 - [Design and conventions](design.md) — structure, metadata, navigation, and implementation decisions.
 - [Unwrapped reading copies](reading-copies.md) — wide-md setup, intake formatting, preservation, and recovery.
