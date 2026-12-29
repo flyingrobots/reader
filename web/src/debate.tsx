@@ -48,6 +48,7 @@ type Edition = {
   questions: { label: string; text: string; answers: string[] }[];
 };
 type Props = {
+  slug: string;
   edition: Edition;
   item: Item;
   go: (item: Item) => void;
@@ -80,11 +81,33 @@ export function Commentary({ note }: { note: string[] }) {
   );
 }
 
-function Comparison({ edition, mask, go, item, hidden }: Props) {
-  const [index, pick] = useState(0),
-    [pair, change] = useState([0, 1]);
-  const [round, setRound] = useState(3);
-  const question = edition.questions[index];
+// Reader remounts the edition for every full submission, including history
+// navigation. Keep the comparison associated with that document in this pane.
+const comparisons = new Map<
+  string,
+  { pair: number[]; index: number; expanded: boolean }
+>();
+function Comparison({ edition, mask, go, item, hidden, slug }: Props) {
+  const key = (i: Item) =>
+    JSON.stringify([
+      slug,
+      i.path,
+      i.round,
+      i.seat,
+      edition.seats.map((s) => s.id),
+    ]);
+  const saved = comparisons.get(key(item));
+  const initial = edition.seats.findIndex((s) => s.id === item.seat);
+  const [index, pick] = useState(saved?.index ?? 0),
+    [pair, change] = useState(
+      saved?.pair ??
+        [Math.max(initial, 0), initial > 0 ? 0 : 1].slice(
+          0,
+          edition.seats.length,
+        ),
+    );
+  const [round, setRound] = useState(item.round || 1);
+  const question = edition.questions[index] || edition.questions[0];
   const submission = (seat: number) =>
     edition.items.find(
       (i) =>
@@ -92,8 +115,7 @@ function Comparison({ edition, mask, go, item, hidden }: Props) {
         i.seat === edition.seats[seat]?.id &&
         i.round === round,
     );
-  const [expanded, expand] = useState(false);
-  if (!question) return null;
+  const [expanded, expand] = useState(saved?.expanded ?? false);
   return (
     <section>
       <div className={options + " border-y border-border py-3"}>
@@ -109,7 +131,7 @@ function Comparison({ edition, mask, go, item, hidden }: Props) {
           </Button>
         ))}
       </div>
-      {round === 3 && (
+      {round === 3 && question && (
         <>
           <small>Judicial questions</small>
           <div className="debate-options my-3 flex items-center gap-1.5 flex-wrap [&_button]:h-auto [&_button]:whitespace-normal">
@@ -159,14 +181,14 @@ function Comparison({ edition, mask, go, item, hidden }: Props) {
               ))}
             </div>
             <div className="border-t border-border pt-4 mb-5">
-              {round !== 3 && (
+              {(round !== 3 || !question) && (
                 <h3 className="text-2xl font-serif font-bold mb-2">
                   {mask(submission(seat)?.title || "")}
                 </h3>
               )}
               <p className={expanded ? "" : "line-clamp-8"}>
                 {mask(
-                  round === 3
+                  round === 3 && question
                     ? question.answers[seat] || ""
                     : submission(seat)?.description || "",
                 )}
@@ -180,12 +202,15 @@ function Comparison({ edition, mask, go, item, hidden }: Props) {
                 aria-pressed={item === submission(seat)}
                 onClick={() => {
                   const next = submission(seat);
-                  if (next) go(next);
+                  if (next) {
+                    comparisons.set(key(next), { pair, index, expanded });
+                    go(next);
+                  }
                 }}
               >
                 Full submission <ArrowRight />
               </Button>
-              {round === 3 && (
+              {round === 3 && question && (
                 <Button
                   variant="ghost"
                   aria-expanded={expanded}

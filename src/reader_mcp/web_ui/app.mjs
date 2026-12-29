@@ -629,7 +629,7 @@ function drawDebate(model,article){
   }
   article.classList.add('[&_.document-title]:text-[clamp(28px,3vw,40px)]!','[&_.document-title]:max-w-full!','[&_.document-title]:text-balance');
   article.closest('.document-shell')?.classList.add('pt-10!');
-  mountDebate(host,{edition,item,go,toggle,hidden,mask,chat});
+  mountDebate(host,{edition,slug,item,go,toggle,hidden,mask,chat});
   const dates=[];
   for(const [label,value] of [['Published',item.written],['Added',item.added]]){
     if(typeof value==='string'&&Number.isFinite(Date.parse(value)))dates.push(label+' '+(value.length===10?value:new Date(value).toLocaleString()));
