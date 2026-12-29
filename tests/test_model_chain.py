@@ -320,6 +320,27 @@ def test_http_only_jit_uses_the_advertised_model(setup, tmp_path: Path, monkeypa
     assert [model for model, *_ in client.asked] == ['small-model']
 
 
+def test_http_only_jit_reports_server_rejection(setup, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from reader_mcp.local_model import Client
+
+    class RefusingClient(FakeClient):
+        def chat(self, model, messages, **options):
+            raise Client(api_key='hidden-key').failure(400, b'{"error":{"message":"No models loaded. hidden-key"}}')
+
+    monkeypatch.setenv('READER_LMS', str(tmp_path / 'missing-lms'))
+    root, runtime, _, make = setup
+    write_config(root, {'order': ['local'], 'local': {'model': 'small-model'}})
+    with pytest.raises(model_chain.NoModelAnswered, match='400.*No models loaded') as error:
+        decide(make(client=RefusingClient()), runtime)
+    assert 'hidden-key' not in str(error.value)
+    steps = json.loads((runtime / model_chain.STATE).read_text())['steps']
+    assert next(step for step in steps if step['state'] == 'failed')['reason'] == 'unavailable'
+    response = next((root / 'logs/llm/inbox').rglob('local-response.json.gz'))
+    saved = json.loads(gzip.decompress(response.read_bytes()))
+    assert saved['status'] == 400
+    assert 'No models loaded' in saved['error'] and 'hidden-key' not in saved['error']
+
+
 def test_http_only_jit_cannot_start_an_unlisted_model(setup, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv('READER_LMS', str(tmp_path / 'missing-lms'))
     root, runtime, _, make = setup

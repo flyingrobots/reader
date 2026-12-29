@@ -471,7 +471,7 @@ class Chain:
                    'Every field is required; use an empty string, never null, when one does not apply:\n' + json.dumps(schema))
         if len(request) > LOCAL_PROMPT_CHARS:
             raise ModelFailure('too-large')
-        from .local_model import Client, GPULock, TokenCap
+        from .local_model import Client, GPULock, ServerRejection, TokenCap
         local = read_config(self.root)['local']
         if 'local' in self.models:
             local['model'] = self.models['local']
@@ -494,6 +494,11 @@ class Chain:
             except TokenCap as exc:
                 log.write('local-response.json', json.dumps(exc.response, indent=2))
                 raise ModelFailure('token-cap') from exc
+            except ServerRejection as exc:
+                log.write('local-response.json', json.dumps({'status': exc.status, 'error': str(exc)}, indent=2))
+                # The server can echo private request content. Keep details in the call log.
+                hint = 'No models loaded. Load the selected model in LM Studio.' if 'no models loaded' in str(exc).lower() else 'See the local response in the call log.'
+                raise ModelFailure('unavailable', f'server rejected the request (HTTP {exc.status}). {hint}') from exc
             response = {key: answer[key] for key in ('text', 'finish_reason', 'usage') if key in answer}
             log.write('local-response.json', json.dumps(response, indent=2))
         reply = answer['text']

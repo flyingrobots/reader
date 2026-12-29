@@ -36,8 +36,10 @@ following evidence in place of a prose excerpt.
   limits of the check. It attributes the title to the receipt. This does
   not verify syntax, authorship, file contents or the sender's claims.
 - The existing rules still require a title, a description and a matching
-  non-reserved collection for automatic filing. Every inventoried PDF
-  still needs a readable excerpt. A sample cannot override PDF deferral,
+  non-reserved collection for filing without a model. That path also
+  requires a readable excerpt for every inventoried PDF. If another file
+  supplies a prose excerpt, a model can still assess a mixed bundle and
+  choose a collection or defer. A sample cannot override PDF deferral,
   snapshot checks, decision validation or the oversized context path.
 
 Reader never executes these files or includes their bodies in classification

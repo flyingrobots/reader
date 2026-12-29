@@ -156,6 +156,14 @@ class ServerGone(ConnectionError):
     """The model server is not reachable (off, or stopped mid-request)."""
 
 
+class ServerRejection(ValueError):
+    """The server declined an HTTP request before returning a model answer."""
+
+    def __init__(self, status: int, message: str) -> None:
+        self.status = status
+        super().__init__(message)
+
+
 class Cancelled(Exception):
     pass
 
@@ -223,7 +231,8 @@ class Client:
         except ValueError:
             pass
         hint = ' (check the API key)' if status in (401, 403) else ''
-        return ValueError(self.scrub(f'{self.name} answered {status}{hint}: {short(str(text), 300)}'))
+        message = self.scrub(f'{self.name} answered {status}{hint}: {text}')
+        return ServerRejection(status, short(' '.join(message.split()), 350))
 
     def request(self, method, path, body=None, timeout=5.0, limit=8 * 1024 ** 2, absolute=False):
         connection = self.connection(timeout)
