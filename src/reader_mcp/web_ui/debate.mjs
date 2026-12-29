@@ -75,7 +75,7 @@ export function nameMask(names) {
   );
   if (!aliases.length) return (text) => text;
   const literals = aliases.map((name) =>
-    name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+    name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/gu, "\\s+"),
   );
   const pattern = new RegExp(
     "(?<![\\p{L}\\p{M}\\p{N}])(?:" +

@@ -132,3 +132,12 @@ test("visual masking handles non-ASCII names, punctuation and longer aliases", (
 function maskNames(text, names) {
   return nameMask(names)(text);
 }
+
+test("mask wrapped aliases without changing source offsets", () => {
+  const mask = nameMask(["Zoë Smith"]);
+  for (const gap of ["\n", "  ", "\t", "\r\n  ", "\u00a0"]) {
+    const name = "Zoë" + gap + "Smith";
+    assert.equal(mask(name + "."), "•".repeat(name.length) + ".");
+    assert.equal(mask(name + "son"), name + "son");
+  }
+});
