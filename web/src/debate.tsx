@@ -50,9 +50,10 @@ const tabs = [
 
 export function Commentary({ note }: { note: string[] }) {
   return (
-    <Collapsible className="debate-note">
+    <Collapsible className="debate-note relative font-sans text-sm text-primary leading-relaxed my-3 lg:my-0 lg:[&>button]:absolute lg:[&>button]:right-[calc(100%+6px)] lg:[&>button]:top-0 lg:[&>button]:size-8 lg:[&>button]:p-0">
       <CollapsibleTrigger render={<Button size="sm" variant="outline" />}>
-        <MessageCircle /> Editor’s commentary
+        <MessageCircle />{" "}
+        <span className="lg:sr-only">Editor’s commentary</span>
       </CollapsibleTrigger>
       <CollapsibleContent>
         <strong>{note[0]}</strong>
@@ -69,7 +70,7 @@ function Comparison({ edition, mask }: Props) {
   if (!question) return null;
   return (
     <section>
-      <div className="debate-options">
+      <div className="debate-options my-3 flex items-center gap-1.5 flex-wrap [&_button]:h-auto [&_button]:whitespace-normal">
         {edition.questions.map(({ label }, i) => (
           <Button
             size="sm"
@@ -82,11 +83,13 @@ function Comparison({ edition, mask }: Props) {
           </Button>
         ))}
       </div>
-      <h3>{mask(question.text)}</h3>
-      <div className="debate-pair">
+      <h3 className="font-serif text-3xl leading-tight tracking-tight my-4">
+        {mask(question.text)}
+      </h3>
+      <div className="debate-pair grid md:grid-cols-2 gap-6 my-5 py-3 border-b border-border [&_p]:font-serif [&_p]:text-xl [&_p]:leading-normal">
         {pair.map((seat, j) => (
           <section key={j}>
-            <div className="debate-options">
+            <div className="debate-options my-3 flex items-center gap-1.5 flex-wrap [&_button]:h-auto [&_button]:whitespace-normal">
               {edition.seats.map(({ id }, i) => (
                 <Button
                   key={id}
@@ -130,8 +133,14 @@ export function Debate(props: Props) {
     profile = item.view === "profiles";
   const seat = e.seats.find((s) => s.id === item.seat);
   return (
-    <section className="debate" aria-label="Debate edition">
-      <nav aria-label="Debate views">
+    <section
+      className="debate mx-auto w-[92%] max-w-[1120px] pt-6 text-foreground font-sans text-[15px] leading-relaxed wrap-anywhere max-sm:w-[88%] [&_small]:text-xs [&_small]:font-mono [&_small]:text-primary [&_small]:uppercase"
+      aria-label="Debate edition"
+    >
+      <nav
+        className="flex items-center gap-1.5 flex-wrap justify-start sm:justify-center border-b border-border pb-4 mb-4"
+        aria-label="Debate views"
+      >
         {tabs.map(([view, label]) => {
           const first = e.items.find((i) => i.view === view);
           return first ? (
@@ -166,15 +175,19 @@ export function Debate(props: Props) {
           Ask the librarians
         </Button>
       </nav>
-      <div className="debate-date">
+      <div className="debate-date flex justify-between items-center gap-2 flex-wrap mt-5 mb-2 font-mono text-xs uppercase tracking-widest font-semibold text-primary">
         Reader · Special edition <span>{mask(e.date)}</span>
       </div>
       {item.view === "front" ? (
         <>
-          <h1>{mask(e.title)}</h1>
-          <div className="debate-lead">
+          <h1 className="font-serif text-center text-[clamp(48px,10vw,136px)] font-bold leading-none tracking-tight border-y-4 border-double border-foreground pt-4 pb-1">
+            {mask(e.title)}
+          </h1>
+          <div className="debate-lead grid md:grid-cols-2 gap-x-10 my-5 py-3 border-b border-border [&_p]:font-serif [&_p]:text-xl [&_p]:leading-normal">
             <div>
-              <h2>{mask(e.headline)}</h2>
+              <h2 className="font-serif text-[clamp(36px,4.3vw,65px)] leading-none tracking-tight my-4 font-semibold">
+                {mask(e.headline)}
+              </h2>
               <p>{mask(e.summary)}</p>
             </div>
             <Engraving />
@@ -182,17 +195,20 @@ export function Debate(props: Props) {
           <small>Opinion</small>
         </>
       ) : (
-        <h2>
+        <h2 className="font-serif text-[clamp(36px,4.3vw,65px)] leading-none tracking-tight my-4 font-semibold">
           {mask(e.title)} · {tabs.find((t) => t[0] === item.view)?.[1]}
         </h2>
       )}
       {timeline ? (
         <div className="debate-map">
-          <div className="debate-options">
+          <div className="debate-options my-3 flex items-center gap-1.5 flex-wrap [&_button]:h-auto [&_button]:whitespace-normal">
             {choices.filter((i) => !i.seat).map((i) => option(i))}
           </div>
           {e.seats.map((s) => (
-            <div key={s.id} className="debate-track">
+            <div
+              key={s.id}
+              className="debate-track grid grid-cols-4 gap-2 sm:gap-8 items-center my-3 relative before:absolute before:left-1/4 before:right-0 before:h-px before:bg-border [&_button]:relative"
+            >
               <b>{hidden ? "Seat " + mask(s.id) : s.name}</b>
               {choices
                 .filter((i) => i.seat === s.id && !i.draft)
@@ -200,7 +216,7 @@ export function Debate(props: Props) {
             </div>
           ))}
           {item.seat && (
-            <div className="debate-options">
+            <div className="debate-options my-3 flex items-center gap-1.5 flex-wrap [&_button]:h-auto [&_button]:whitespace-normal">
               {choices
                 .filter(
                   (i) =>
@@ -218,11 +234,13 @@ export function Debate(props: Props) {
               <small>Full submission</small>
             </>
           )}
-          <div className="debate-options">{choices.map((i) => option(i))}</div>
+          <div className="debate-options my-3 flex items-center gap-1.5 flex-wrap [&_button]:h-auto [&_button]:whitespace-normal">
+            {choices.map((i) => option(i))}
+          </div>
         </>
       )}
       {item.view === "ruling" && (
-        <div className="debate-findings">
+        <div className="debate-findings my-4 flex flex-wrap gap-1.5 [&_button]:h-auto [&_button]:whitespace-normal [&_button]:text-left">
           {e.cases.map(([id, label, code, problem, response]) => (
             <Collapsible key={code + label}>
               <CollapsibleTrigger render={<Button variant="ghost" size="sm" />}>
@@ -242,11 +260,19 @@ export function Debate(props: Props) {
         </small>
       )}
       {item.kicker && <small>{mask(item.kicker)}</small>}
-      {item.title && <h3>{mask(item.title)}</h3>}
-      {item.quote && <blockquote>{mask(item.quote)}</blockquote>}
+      {item.title && (
+        <h3 className="font-serif text-3xl leading-tight tracking-tight my-4">
+          {mask(item.title)}
+        </h3>
+      )}
+      {item.quote && (
+        <blockquote className="font-serif text-3xl italic leading-tight my-4 text-primary">
+          {mask(item.quote)}
+        </blockquote>
+      )}
       {item.description && <p>{mask(item.description)}</p>}
       {item.arc && (
-        <div className="debate-arc">
+        <div className="debate-arc grid grid-cols-[repeat(auto-fit,minmax(165px,1fr))] gap-5 my-5 [&_section]:border-t-2 [&_section]:border-primary [&_section]:pt-2">
           {item.arc.map(([title, text]) => (
             <section key={title}>
               <b>{mask(title)}</b>
@@ -261,7 +287,7 @@ export function Debate(props: Props) {
 function Engraving() {
   return (
     <svg
-      className="debate-engraving"
+      className="debate-engraving block w-full max-w-[460px] place-self-center"
       viewBox="0 0 450 280"
       role="img"
       aria-label="An engraving of two divergent paper records above the same stack of pages"

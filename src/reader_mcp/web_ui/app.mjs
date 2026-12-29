@@ -541,6 +541,8 @@ function drawDebate(model,article){
   const hidden=!revealedEditions.has(slug);
   const mask=hidden?nameMask(edition.identities):text=>text;
   const host=document.createElement('div');
+  $('#main').classList.add('[.two-page_&]:has-[.debate]:flex','[.two-page_&]:has-[.debate]:flex-col','[.two-page_&]:has-[.debate]:h-full','[.two-page_&]:has-[.debate]:[&_.document-shell]:min-h-0','[.two-page_&]:has-[.debate]:[&_.document-shell]:flex-1');
+  host.className='[.two-page_&]:max-h-[30vh] [.two-page_&]:overflow-auto [.two-page_&]:shrink-0';
   $('#main').prepend(host);
   function go(next){
     const hash='#read='+param(next.path)+'&debate='+slug+'&item='+edition.items.indexOf(next);

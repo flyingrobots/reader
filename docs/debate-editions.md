@@ -42,4 +42,4 @@ Item zero is the lead. Keep indices stable for shared URLs. Additional items nam
 
 If a reference or boundary is stale, Reader falls back to ordinary reading. Review the new bytes and update the matching digest and markers. Never edit an archived source to fit a manifest. To remove the edition, remove its JSON from discovery while retaining the underlying works.
 
-Run `node --test tests/debate.test.mjs` to check routing, source matching, masking and speech boundaries. Run the web build after changing the controls.
+Run `python3 scripts/test_jail.py -- node --test tests/debate.test.mjs` to check routing, source matching, masking and speech boundaries. Run the web build after changing the controls.
