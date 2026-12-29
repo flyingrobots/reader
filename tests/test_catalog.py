@@ -365,14 +365,18 @@ def test_empty_mapping_round_trip(vault):
     assert sidecar.read_bytes() == data
 
 
-def test_conflicting_inline_direct_and_sidecar_owners(vault):
+@pytest.mark.parametrize('missing_date', [False, True])
+def test_conflicting_inline_direct_and_sidecar_owners(vault, missing_date):
     from uuid import uuid4
 
     catalog = Catalog(vault)
     catalog.run('migrate')
     path = 'library/note.md'
     record, body = frontmatter((vault / path).read_bytes())
-    direct = emit(dict(record, tags=[]), body).replace(b'tags: []', b'tags: [evidence]')
+    claim = dict(record, tags=[])
+    if missing_date:
+        del claim['metadata_created']
+    direct = emit(claim, body).replace(b'tags: []', b'tags: [evidence]')
     (vault / path).write_bytes(direct)
     sidecar = vault / 'catalog/metadata/note.md.md'
     sidecar.write_bytes(emit(dict(record, document_id=str(uuid4())), f'![[{path}]]'.encode()))
@@ -480,4 +484,19 @@ def test_protected_header_stays_fileable_when_evidence_exceeds_limit(vault):
     assert (folder / 'note.md').read_bytes() == data
     meta, _ = frontmatter((vault / 'catalog/metadata/originals/note.md.md').read_bytes())
     assert meta['original_frontmatter']['kind'] == 42
+    assert meta['original_frontmatter']['summary'] == 'x' * 9216
+
+
+def test_compact_sidecar_omits_discarded_date_notices(vault):
+    folder = vault / 'library/originals'
+    folder.mkdir()
+    data = (b'---\n'
+            b'type: report\ncreated: 2026-04-15T23:30:00-07:00\nsummary: ' + b'x' * 9216 + b'\n---\nBody')
+    (folder / 'note.md').write_bytes(data)
+    catalog = Catalog(vault)
+    catalog.run('migrate')
+    assert catalog.run('check')['status'] == 'valid'
+    assert (folder / 'note.md').read_bytes() == data
+    meta, wrapper = frontmatter((vault / 'catalog/metadata/originals/note.md.md').read_bytes())
+    assert b'source_date_diagnostics' not in wrapper
     assert meta['original_frontmatter']['summary'] == 'x' * 9216

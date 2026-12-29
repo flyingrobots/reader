@@ -27,7 +27,7 @@ MAX_GENERATED_BYTES = 256 * 1024 * 1024
 MAX_SQL_PAGES = 131072  # 512 MiB at the standard page size.
 BLOCK = 1024 * 1024
 from .metadata import (CatalogEnvelope as Metadata,
-                       MAX_HEADER, AuthoringStyleError, FrontmatterError, catalog_header_error, catalog_record, frontmatter,
+                       MAX_HEADER, AuthoringStyleError, FrontmatterError, catalog_header_error, frontmatter,
                        source_frontmatter, validate_record, version_error)
 from .junk import os_junk
 from .source_dates import project_dates, date_notices
@@ -251,25 +251,24 @@ class Catalog:
             wrapper = ('\n# ' + title + '\n\nReader metadata for the unchanged original. '
                        'The embed depends on Obsidian support for this file format.\n\n'
                        f'![[{path}]]\n\n[Open the original]({link})\n').encode()
+            if protected and len(emit(meta, b'')) > MAX_HEADER:
+                # Keep the source evidence once. If that still does not fit, the
+                # original remains available through the wrapper and its digest.
+                compact = {key: meta[key] for key in (
+                    'frontmatter_schema_version', 'document_revision', 'document_id',
+                    'document_path', 'metadata_created', 'type')}
+                compact.update(title=Path(path).name, original_metadata_diagnostics=[{
+                    'field': '$', 'code': 'projection_too_large',
+                    'message': 'Full projection exceeds 16 KiB. Refer to the protected original.',
+                }])
+                evidence = dict(compact, original_frontmatter=original)
+                meta = validated(evidence if len(emit(evidence, b'')) <= MAX_HEADER else compact, owner=owner)
             notices = date_notices(meta)
             if notices:
                 wrapper += ('\n## Source date notices\n\n' + '\n'.join('- ' + notice for notice in notices) + '\n').encode()
             data = emit(meta, wrapper)
         if len(data) > MAX_METADATA_BYTES and owner != path:
             raise ValueError(f'Metadata too large: {owner}')
-        if protected and not direct and len(emit(meta, b'')) > MAX_HEADER:
-            # Keep the source evidence once. If that still does not fit, the
-            # original remains available through the wrapper and its digest.
-            compact = {key: meta[key] for key in (
-                'frontmatter_schema_version', 'document_revision', 'document_id',
-                'document_path', 'metadata_created', 'type')}
-            compact.update(title=Path(path).name, original_metadata_diagnostics=[{
-                'field': '$', 'code': 'projection_too_large',
-                'message': 'Full projection exceeds 16 KiB. Refer to the protected original.',
-            }])
-            evidence = dict(compact, original_frontmatter=original)
-            meta = validated(evidence if len(emit(evidence, b'')) <= MAX_HEADER else compact, owner=owner)
-            data = emit(meta, wrapper)
         # Validate the exact emitted header before any migration writes.
         try:
             frontmatter(data, owner=owner)
@@ -334,8 +333,8 @@ class Catalog:
                     pass
             if path in sidecars:
                 owner, data, meta = sidecars[path]
-                direct_owner = (path not in protected and catalog_record(original)
-                                and original['document_path'] == path
+                direct_owner = (path not in protected and _source_id(original) is not None
+                                and original.get('document_path') == path
                                 and ('schema_version' in original or 'frontmatter_schema_version' in original))
                 # An explicitly reconciled edition retains the complete author header as evidence.
                 reconciled = (isinstance(meta.get('catalog_identity_reason'), str)
