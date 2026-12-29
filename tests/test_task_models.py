@@ -68,3 +68,38 @@ def test_voice_override_keeps_invocation_and_identity(tmp_path: Path, cli: str, 
     assert result['model'] == 'fast' and result['name'] == 'Writer'
     assert voice['argv'] == args
     assert task_models.routed_voice(tmp_path, voice, 'turn')['model'] == 'old'
+
+
+def test_bracket_alias_for_claude_filing(tmp_path: Path) -> None:
+    models = {'collection': {'claude': 'sonnet[1m]'}}
+    assert task_models.configure(tmp_path, {'models': models, 'previous': {}})['models'] == models
+    with pytest.raises(ValueError):
+        task_models.checked({'collection': {'local': 'sonnet[1m]'}})
+
+
+def test_task_writer_conflict_across_processes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import subprocess
+    import sys
+    original = task_models.atomic
+    competing = """
+from pathlib import Path
+import sys
+from reader_mcp import task_models
+try:
+    task_models.configure(Path(sys.argv[1]), {'previous': {}, 'models': {'filing': {'local': 'second'}}})
+except ValueError as exc:
+    assert 'Reload' in str(exc)
+    print('conflict')
+else:
+    print('lost update')
+"""
+    def overlap(*args, **kwargs):
+        result = subprocess.run([sys.executable, '-c', competing, str(tmp_path)], capture_output=True,
+                                text=True, check=True, timeout=8)
+        assert result.stdout.strip() == 'conflict'
+        original(*args, **kwargs)
+
+    monkeypatch.setattr(task_models, 'atomic', overlap)
+    models = {'collection': {'local': 'first'}}
+    task_models.configure(tmp_path, {'previous': {}, 'models': models})
+    assert task_models.read(tmp_path) == models

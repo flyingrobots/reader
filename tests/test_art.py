@@ -702,3 +702,44 @@ def test_a_readers_direction_is_bounded_sent_fenced_and_recorded(tmp_path):
         server.shutdown()
         server.server_close()
         library.close()
+
+
+def test_repair_override_leaves_inherited_art_alone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from reader_mcp.model_chain import Chain
+    root, library = vault(tmp_path)
+    real = library.local_model
+    starts = []
+    try:
+        library.local_model = FakeLocal((FIXTURES / 'valid/minimal.json').read_text())
+        monkeypatch.setattr(Chain, 'start_local', lambda self, client, local: starts.append(local['model']))
+        (root / '.reader/task-models.json').write_text(json.dumps({'art_repair': {'local': 'fixer'}}))
+        done = wait(library.art, library.art.enqueue('library/essay.md', 'local')['id'])
+        assert done['state'] == 'done', done.get('error')
+        assert starts == []
+    finally:
+        library.local_model = real
+        library.close()
+
+
+def test_art_builtin_voice_uses_configured_provider(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from reader_mcp import voice_runner
+    voice = {'name': 'LLM', 'cli': sys.executable, 'argv': ['-m', 'reader_mcp.llm_check', '--root', '{vault}'],
+             'stream': 'text', 'version_argv': None, 'inline_document': True}
+    root, library = vault(tmp_path, voices=[voice])
+    real = library.local_model
+    try:
+        library.local_model = FakeLocal((FIXTURES / 'valid/minimal.json').read_text())
+        (root / '.reader/task-models.json').write_text(json.dumps({'art_brief': {'voice:LLM': 'writer'},
+                                                                 'art_scene': {'voice:LLM': 'builder'}}))
+        producer = library.art.producer('voice:LLM')
+        assert producer['model'] == 'writer'
+
+        def unexpected(*args, **kwargs):
+            raise RuntimeError('attempted scratch provider')
+        monkeypatch.setattr(voice_runner, 'supervise', unexpected)
+        done = wait(library.art, library.art.enqueue('library/essay.md', 'voice:LLM')['id'])
+        assert done['state'] == 'done', done.get('error')
+        assert [c[0] for c in library.local_model.client.calls] == ['writer', 'builder']
+    finally:
+        library.local_model = real
+        library.close()

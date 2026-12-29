@@ -1,4 +1,5 @@
 """Model IDs at the point of use. A selection never enables a provider or grants tools."""
+import fcntl
 import json
 from pathlib import Path
 from threading import Lock
@@ -45,7 +46,11 @@ def checked(value: object) -> dict[str, dict[str, str]]:
             if not valid:
                 raise ValueError('Unknown model slot for ' + task)
             if model != '':
-                slots[slot] = model_id(model)
+                from .model_chain import CLAUDE_MODEL
+                if slot == 'claude' and isinstance(model, str) and CLAUDE_MODEL.fullmatch(model):
+                    slots[slot] = model
+                else:
+                    slots[slot] = model_id(model)
         if slots:
             result[task] = slots
     return result
@@ -137,7 +142,13 @@ def view(root: Path) -> dict:
 
 
 def configure(root: Path, request: dict) -> dict:
-    with _SAVE:
+    lock = Path(root) / '.reader/task-models.lock'
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    with _SAVE, lock.open('a') as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ValueError('Another server is saving task models. Reload before saving.') from None
         return _save(root, request)
 
 

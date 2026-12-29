@@ -208,6 +208,10 @@ class Studio:
 
     # Producers ----------------------------------------------------------------
 
+    @staticmethod
+    def builtin_voice(voice):
+        return voice['argv'] == ['-m', 'reader_mcp.llm_check', '--root', '{vault}']
+
     def producers(self):
         """Voices that can make art (any runnable voice) and the local model, with the default."""
         rows, error = [], None
@@ -221,6 +225,10 @@ class Studio:
             rows.append({'id': 'voice:' + voice['name'], 'kind': 'voice', 'label': voice['name'], 'available': voice_tools.runnable(voice),
                          'cli': os.path.basename(voice['cli']) if voice.get('cli') else None, 'model': voice.get('model'),
                          'estimate_seconds': self.estimate('voice:' + voice['name'])})
+            if self.builtin_voice(voice):
+                settings = self.local_settings(rows[-1]['id'])
+                rows[-1]['available'] = bool(rows[-1]['available'] and settings and all(settings['models'].values()))
+                rows[-1]['model'] = settings['model'] if settings else None
         local = self.local_settings()
         if local:
             rows.append({'id': 'local', 'kind': 'local', 'label': 'Local model', 'available': all(local['models'].values()), 'cli': None,
@@ -228,7 +236,7 @@ class Studio:
         default = next((r['id'] for r in rows if r['available'] and r['kind'] == 'voice'), None) or next((r['id'] for r in rows if r['available']), None)
         return {'producers': rows, 'default': default, 'error': error}
 
-    def local_settings(self):
+    def local_settings(self, slot='local'):
         model = getattr(self.library, 'local_model', None)
         if model is None:
             return None
@@ -237,9 +245,9 @@ class Studio:
         except (ValueError, OSError):
             return None
         selections = task_models.read(self.root)
-        overrides = {key: selections[key]['local'] for key in task_models.ART if 'local' in selections.get(key, {})}
+        overrides = {key: selections[key][slot] for key in task_models.ART if slot in selections.get(key, {})}
         models = {key: overrides.get(key, provider.get('model') or '') for key in task_models.ART}
-        return {'model': models['art_brief'], 'models': models, 'overridden': bool(overrides),
+        return {'model': models['art_brief'], 'models': models, 'overridden': set(overrides),
                 'label': provider.get('label'), 'preset': provider.get('preset')}
 
     def producer(self, value):
@@ -818,6 +826,9 @@ class Studio:
         if not voice or not voice_tools.runnable(voice):
             raise ValueError(f'{row["label"]} is not an enabled voice with an installed CLI')
         system = voice_tools.persona(self.root, voice) + '\n\n' + ART_RULES
+        if self.builtin_voice(voice):
+            # Use the configured transport in process. External commands keep their scratch directory.
+            return self.local_asker(log, row['id'], system)
         timeout = min(self.stage_timeout, voice['timeout_seconds'])
         version = None
         if voice.get('version_argv') and voice.get('executable'):
@@ -875,9 +886,9 @@ class Studio:
             return body, usage[0], {'model': parser.model or voice.get('model'), 'cli': os.path.basename(voice['cli']), 'version': version}
         return ask
 
-    def local_asker(self, log):
+    def local_asker(self, log, slot='local', system=ART_RULES):
         model = self.library.local_model
-        settings = self.local_settings()
+        settings = self.local_settings(slot)
         if not settings or not all(settings['models'].values()):
             raise ValueError('Choose a local model for every art stage or set a provider default in Admin → Models.')
         client = model.client
@@ -888,16 +899,17 @@ class Studio:
 
         def ask(job, stage, prompt):
             name = settings['models']['art_' + stage]
-            messages = [{'role': 'system', 'content': ART_RULES}, {'role': 'user', 'content': prompt}]
+            messages = [{'role': 'system', 'content': system}, {'role': 'user', 'content': prompt}]
             log.write(f'{stage}-prompt.txt', prompt)
             guard = model.gpu_lock(f'Reader art: {stage}', lambda: job['cancel'] or self.closed) if client.loopback else nullcontext()
             from .local_model import Cancelled as LocalCancelled
             try:
                 with guard:
-                    if client.loopback and settings['overridden']:
+                    if client.loopback and 'art_' + stage in settings['overridden']:
                         from .model_chain import Chain, read_config
                         local = {**read_config(self.root)['local'], 'model': name}
-                        Chain(self.root, self.runtime, job['id'], client=client, reporter=lambda _: None).start_local(client, local)
+                        if local['start'] == 'lmstudio' and getattr(client, 'lmstudio', False):
+                            Chain(self.root, self.runtime, job['id'], client=client, reporter=lambda _: None).start_local(client, local)
                     result = client.chat(name, messages, cancelled=lambda: job['cancel'] or self.closed, timeout=self.stage_timeout,
                                          max_output=LOCAL_OUTPUT, reasoning=LOCAL_REASONING)
             except LocalCancelled as exc:

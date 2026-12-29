@@ -246,7 +246,8 @@ class LoadedOnlyClient(FakeClient):
 def test_task_specific_cli_model_is_one_argument(setup, provider: str) -> None:
     root, runtime, bin_dir, make = setup
     write_config(root, {'order': ['local', provider]})
-    config = {'metadata': {'first': provider, provider: 'small-1'}}
+    selected = 'sonnet[1m]' if provider == 'claude' else 'small-1'
+    config = {'metadata': {'first': provider, provider: selected}}
     (root / '.reader/task-models.json').write_text(json.dumps(config))
     record = bin_dir / 'args.json'
     check = 'pathlib.Path(' + repr(str(record)) + ').write_text(json.dumps(args))\n'
@@ -258,7 +259,7 @@ def test_task_specific_cli_model_is_one_argument(setup, provider: str) -> None:
     chain = make(client=client)
     assert chain.decide('Classify.', SCHEMA, lambda row: row, runtime, task='metadata') == (ANSWER, provider)
     args = json.loads(record.read_text())
-    assert args[args.index('--model') + 1] == 'small-1'
+    assert args[args.index('--model') + 1] == selected
     assert client.asked == []
     assert decide(chain, runtime) == (ANSWER, 'local')
 
