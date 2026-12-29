@@ -784,6 +784,26 @@ def test_reply_to_is_validated_stored_and_quoted_for_the_voice(vault):
     assert 'earlier messages are omitted' in prompt and 4096 <= len(target.encode()) < 4300 and 'quote truncated at 4 KB' in target
 
 
+def test_reply_and_listening_commands_use_independent_model_choices(tmp_path: Path) -> None:
+    root = tmp_path / 'v'
+    registry = default_voices(root, {name: ['--model', 'before'] for name in ('Claude', 'Agy', 'Reader librarian')})
+    make_vault(root, git=False, voices=registry)
+    (root / '.reader').mkdir(exist_ok=True)
+    (root / '.reader/task-models.json').write_text(json.dumps({
+        'turn': {'voice:Claude': 'reply-id'}, 'listen': {'voice:Agy': 'listen-id'},
+    }))
+    conversations = service(root)
+    try:
+        chat = new_chat(conversations)
+        conversations.send(chat['id'], '@claude what is this?', 'You')
+        settle(conversations, chat['id'], 2)
+        actual = [(call['kind'], call['argv'][call['argv'].index('--model') + 1])
+                  for call in calls(root, ('turn', 'listen'))]
+        assert actual == [('turn', 'reply-id'), ('listen', 'before'), ('listen', 'listen-id')]
+    finally:
+        conversations.close()
+
+
 def test_listening_checks_run_after_the_exchange_in_order_one_at_a_time(tmp_path):
     root = make_vault(tmp_path / 'v', git=False)
     conversations = service(root)

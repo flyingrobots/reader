@@ -202,8 +202,10 @@ class ContainerJob(Job):
         prompt = self.jobs.scratch(self.run['id']) / 'stdin.txt'
         prompt.write_text(brief + self.jobs.prompt_text(self.run))
         last = self.scratch + '/last-message.md'
+        from .task_models import selection
         argv = coding_agents.argv(self.run['agent'], self.agent_path, self.entry['agent_modes'][self.run['agent']],
-            PurePosixPath(self.workspace), [self.workspace + '/.git', self.scratch], PurePosixPath(last))
+            PurePosixPath(self.workspace), [self.workspace + '/.git', self.scratch], PurePosixPath(last),
+            model=selection(self.root, 'container', self.run['agent']))
         self.run['argv'] = self.private(' '.join(argv))
         final = {'text': None}
         def line(text):

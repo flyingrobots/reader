@@ -338,6 +338,14 @@ def model_call(root, runtime, entry, codex, context):
             validate = lambda value: validate_decision(
                 intake_decision.assemble_choice_decision(entry, fields, value, options), entry,
             )
+    if prompt is not None:
+        task = 'collection'
+    elif 'observations' in context:
+        task = 'synthesis'
+    elif 'metadata_fragment' in context:
+        task = 'metadata'
+    else:
+        task = 'filing' if is_single_arrival else 'inventory'
     if prompt is None:
         prompt = ('Classify this one Reader arrival. Return only the required JSON editorial decision. '
                   'The source and snapshot_sha256 must match exactly. Select a collection and short lowercase hyphenated slug, '
@@ -356,7 +364,7 @@ def model_call(root, runtime, entry, codex, context):
     chain = model_chain_for(root, runtime, codex)
     local_only = arrival_choices.local_only(root, arrival_choices.name_of(entry['source']), entry.get('receipt', {}).get('provenance'))
     try:
-        decision, provider = chain.decide(prompt, schema, validate, work, role='librarian',
+        decision, provider = chain.decide(prompt, schema, validate, work, role='librarian', task=task,
                                           only=('local',) if local_only else None)
     except NoModelAnswered as exc:
         if not local_only:

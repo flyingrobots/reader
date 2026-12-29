@@ -16,9 +16,50 @@ Server state reports whether the configured provider can be reached and which mo
 
 Unavailable, Off, Starting, Busy and Error are different states. An unreadable provider is not an empty model catalog. Inspect the returned message and endpoint rather than reinstalling unrelated companions.
 
+## Models by task
+
+For a different model on just one step, open **Admin → Models → Models by task**.
+Select a group and task. Enter the exact model ID beside the provider or
+voice that will handle that task. Local fields also suggest models from
+the configured server. Switch tasks to review other choices, then use
+**Save task models**. A blank field inherits the default. **Reset this task**
+clears only the selected task. **Cancel** discards all unsaved edits.
+
+For example, choose **Inbox → Choose a collection** to use a small local
+model for short routing decisions. Choose **Local model** first and enter
+its ID. Make sure Local model is enabled under **Filing models**. Full
+classification and synthesis keep their own defaults. If Reader cannot
+load one model because `lms` is missing, the worker can still use a
+different model for the next task. A process-level
+`READER_MODEL_CHAIN` takes precedence. Private intake requires a loopback
+endpoint and can never add a cloud fallback.
+
+**Conversation** lists supported voices from `voices.json`. A voice can
+use different models to reply, listen, chime in, write or review a quiz
+and run an article prompt. Reader recognizes Codex, Claude, agy, Grok
+and the built-in `reader_mcp.llm_check` voice. Custom CLIs can supply
+a literal `--model` argument or a standalone `{model}` argument with
+a default `model` value. Manual voices have no model call to configure.
+
+**Article art** separates the brief, scene and repair. For local art,
+either set a provider default for inherited stages or choose all three
+models, including the one used if a scene needs repair. **Coding jobs**
+separates host and devcontainer agent models. A model selection keeps
+the existing producer, allowed actions and permissions. Use **Tasks**
+for standfirsts, key terms and search embeddings. A new queue selection
+applies to newly queued work. Indexing and search share one embedding model.
+
+`GET /api/task-models` returns the available tasks, slots, filing defaults,
+provider order and saved overrides. `POST /api/task-models` accepts the
+new `models` mapping and the `previous` mapping from the last read.
+A stale save requires reloading the saved settings. The ignored
+`.reader/task-models.json` holds only overrides. To recover from invalid
+manual edits, preserve the damaged file elsewhere and reload this page.
+The absence of this file restores inherited choices.
+
 ## LLM Sanity Check
 
-Save the provider and model above, then use **LLM Sanity Check** to send a short message directly to that selection.
+Use **Diagnostics** in Models by task to override the provider model for **LLM Sanity Check**. Send a short message to test the saved choice.
 The panel shows replies, streamed reasoning when supplied, and startup diagnostics. Startup command output appears
 when the command finishes. This check has no document access or tools and never falls through to another provider.
 New chat clears the browser conversation; changing provider/model also starts a new conversation.

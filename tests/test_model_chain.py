@@ -242,6 +242,71 @@ class LoadedOnlyClient(FakeClient):
         return self.loaded_models.copy()
 
 
+@pytest.mark.parametrize('provider', ['codex', 'claude', 'agy'])
+def test_task_specific_cli_model_is_one_argument(setup, provider: str) -> None:
+    root, runtime, bin_dir, make = setup
+    write_config(root, {'order': ['local', provider]})
+    selected = 'sonnet[1m]' if provider == 'claude' else 'small-1'
+    config = {'metadata': {'first': provider, provider: selected}}
+    (root / '.reader/task-models.json').write_text(json.dumps(config))
+    record = bin_dir / 'args.json'
+    check = 'pathlib.Path(' + repr(str(record)) + ').write_text(json.dumps(args))\n'
+    if provider == 'codex':
+        cli(bin_dir / provider, check + 'pathlib.Path(args[args.index("--output-last-message")+1]).write_text(' + repr(json.dumps(ANSWER)) + ')\n')
+    else:
+        json_result(bin_dir / provider, check)
+    client = FakeClient()
+    chain = make(client=client)
+    assert chain.decide('Classify.', SCHEMA, lambda row: row, runtime, task='metadata') == (ANSWER, provider)
+    args = json.loads(record.read_text())
+    assert args[args.index('--model') + 1] == selected
+    assert client.asked == []
+    assert decide(chain, runtime) == (ANSWER, 'local')
+
+
+def test_missing_inbox_model_only_disables_that_selection(setup, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv('READER_LMS', str(tmp_path / 'missing-lms'))
+    root, runtime, _, make = setup
+    write_config(root, {'order': ['local'], 'local': {'model': 'small-model'}})
+    (root / '.reader/task-models.json').write_text('{"collection":{"local":"unlisted"}}')
+    client = FakeClient()
+    chain = make(client=client)
+    with pytest.raises(model_chain.NoModelAnswered, match='needs the lms command'):
+        chain.decide('Choose.', SCHEMA, lambda row: row, runtime, only=('local',), task='collection')
+    assert chain.decide('File.', SCHEMA, lambda row: row, runtime, only=('local',)) == (ANSWER, 'local')
+    assert [call[0] for call in client.asked] == ['small-model']
+    client.loaded_models.append('unlisted')
+    with pytest.raises(model_chain.NoModelAnswered, match='needs the lms command'):
+        chain.decide('Choose.', SCHEMA, lambda row: row, runtime, only=('local',), task='collection')
+    assert len(client.asked) == 1
+
+
+def test_private_task_cannot_reach_a_remote_compatible_endpoint(setup) -> None:
+    root, runtime, _, make = setup
+    write_config(root, {'order': ['local', 'codex']})
+    (root / '.reader/task-models.json').write_text('{"collection":{"first":"codex","local":"selected"}}')
+    client = FakeClient(loaded=['selected'])
+    client.loopback = False
+    with pytest.raises(model_chain.NoModelAnswered, match='on this machine'):
+        make(client=client).decide('Private', SCHEMA, lambda row: row, runtime, only=('local',), task='collection')
+    assert client.asked == []
+
+
+def test_collection_choice_can_load_its_own_model_without_changing_privacy(setup) -> None:
+    root, runtime, _, make = setup
+    write_config(root, {'order': ['codex', 'local'], 'local': {'model': 'default-model'}})
+    (root / '.reader/task-models.json').write_text(json.dumps({'collection': {'local': 'sorting-model'}}))
+    client = LoadedOnlyClient()
+    fake = FakeCLI(client)
+    chain = make(client=client, cli=fake)
+    value = chain.decide('Classify.', SCHEMA, lambda row: row, runtime, only=('local',), task='collection')
+    assert value == (ANSWER, 'local')
+    assert chain.order == ['local']
+    assert fake.calls == [('load', 'sorting-model')]
+    assert client.asked[0][0] == 'sorting-model'
+    assert read_config(root)['local']['model'] == 'default-model'
+
+
 def test_empty_model_list_explains_how_to_recover(setup) -> None:
     root, runtime, _, make = setup
     write_config(root, {'order': ['local']})
@@ -752,3 +817,29 @@ def test_oversize_hint_without_server_text() -> None:
         error = Client().http_failure(response)
         assert error.no_models_loaded is expected
         assert 'discarded' not in str(error) and 'omitted' in str(error)
+
+
+def test_startup_limits_discovery_and_retry_to_remaining_budget(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from reader_mcp import model_chain
+    elapsed = [0.0]
+    timeouts = []
+
+    def models(timeout=1.5):
+        timeouts.append(timeout)
+        if len(timeouts) == 1:
+            return []
+        raise ConnectionError('still starting')
+
+    def sleep(seconds):
+        elapsed[0] += seconds
+
+    monkeypatch.setattr(model_chain, 'time', SimpleNamespace(monotonic=lambda: elapsed[0], sleep=sleep))
+    client = SimpleNamespace(loopback=True, lmstudio=True, models=models,
+                             native_models=lambda timeout=1.5: timeouts.append(timeout) or [])
+    cli = SimpleNamespace(path='fake', load=lambda name: None)
+    chain = model_chain.Chain(tmp_path, tmp_path, 'art', cli=cli, reporter=lambda _: None)
+    with pytest.raises(TimeoutError):
+        chain.start_local(client, {'start': 'lmstudio', 'model': 'writer'}, deadline=0.25)
+    assert timeouts == [0.25, 0.25, 0.25]
+    assert elapsed == [0.25]

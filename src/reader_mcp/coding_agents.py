@@ -41,16 +41,17 @@ def version(path):
     return text[0][:100] if result.returncode == 0 and text else None
 
 
-def argv(name, path, mode, worktree, writable, last_message):
+def argv(name, path, mode, worktree, writable, last_message, *, model=''):
     """The fixed command line; the prompt goes on stdin."""
+    choice = ['--model', model] if model else []
     if name == 'codex':
-        args = [path, 'exec', '--cd', str(worktree), '--sandbox', mode, '-c', 'approval_policy="never"']
+        args = [path, 'exec', *choice, '--cd', str(worktree), '--sandbox', mode, '-c', 'approval_policy="never"']
         if mode == 'workspace-write':
             for folder in writable:
                 args += ['--add-dir', str(folder)]
         return args + ['--json', '--color', 'never', '--output-last-message', str(last_message), '-']
     if name == 'claude':
-        args = [path, '-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', mode]
+        args = [path, *choice, '-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', mode]
         for folder in writable:
             args += ['--add-dir', str(folder)]
         return args

@@ -33,12 +33,14 @@ def world(tmp_path, monkeypatch):
 
 
 def test_container_job_preserves_user_checkout_and_reconciles_publication(world):
+    (world.vault / '.reader/task-models.json').write_text('{"container":{"codex":"container-id"},"coding":{"codex":"other"}}')
     run, _ = world.run()
     assert run['outcome'] == 'pr_opened', run['message']
     assert run['git']['worktree'].startswith('/work/jobs/')
     assert run['tools']['runtime'] == 'devcontainer' and run['push']['verified']
     assert snapshot(world.checkout) == world.before, 'The registered host checkout is never used or mutated'
     assert len(world.calls()) == 1, 'Version and authentication probes must not execute the task'
+    assert world.calls()[0]['argv'][:3] == ['exec', '--model', 'container-id']
     [runtime] = world.runtimes
     assert runtime.closed and (runtime.root / 'jobs' / run['id'] / '.git').is_dir()
     commands = [a for a, _ in runtime.calls]

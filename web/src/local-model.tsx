@@ -212,24 +212,27 @@ function OutputsCard({outputs,act}:{outputs:Outputs;act:Act}){
 function SettingsCard({status,act}:{status:LocalModelStatus;act:Act}){
   const [draft,setDraft]=useState<Settings>(status.settings),[busy,setBusy]=useState(false);
   const saved=JSON.stringify(status.settings);useEffect(()=>{setDraft(JSON.parse(saved));},[saved]);
-  const llms=status.server.available.filter(m=>m.type==='llm').map(m=>m.key),embeds=status.server.available.filter(m=>m.type==='embedding').map(m=>m.key);
+  const embeds=status.server.available.filter(m=>m.type==='embedding').map(m=>m.key);
   const fallback=status.settings.provider.model,providerLabel=status.provider.label;
-  const options=(current:string,keys:string[])=>[{value:'',label:fallback?`Provider model (${shortModel(fallback)})`:'Provider model (none set)'},...[...new Set([current,...keys])].filter(Boolean).map(key=>({value:key,label:shortModel(key)}))];
   const setTask=(task:string,patch:Partial<TaskSetting>)=>setDraft(d=>({...d,tasks:{...d.tasks,[task]:{...d.tasks[task],...patch}}}));
   const legacy=draft.embedding_backend.startsWith('lmstudio:')?[{value:draft.embedding_backend,label:shortModel(draft.embedding_backend.slice(9))+' (provider, older setting)'}]:[];
   const chosen=draft.embedding_backend.startsWith('openai:')?[draft.embedding_backend.slice(7)]:[];
   const embedItems=[{value:'fastembed',label:'bge-small (built in)'},...legacy,...[...new Set([...chosen,...embeds])].map(key=>({value:'openai:'+key,label:`${shortModel(key)} (${providerLabel})`}))];
-  return <form id="lm-settings-form" className="contents" onSubmit={async e=>{e.preventDefault();setBusy(true);try{await act('settings',{settings:draft});}finally{setBusy(false);}}}>
-    <StatusCard data-lm="settings" title="Tasks"
+  return <form id="lm-settings-form" className="contents" onSubmit={async e=>{e.preventDefault();setBusy(true);try{await act('settings',{settings:{tasks:draft.tasks,embedding_backend:draft.embedding_backend}});}finally{setBusy(false);}}}>
+    <StatusCard data-lm="settings" title="Tasks" description="Choose a listed model or type its ID. New queue items use the saved choices. Leave an ID blank to inherit the provider model."
       footer={<Button type="submit" size="sm" disabled={busy||JSON.stringify(draft)===saved}>{busy?<Spinner data-icon="inline-start" aria-hidden/>:null}{busy?'Saving…':'Save task settings'}</Button>}>
       <FieldGroup>
         {Object.entries(draft.tasks).map(([task,t])=><FieldGroup key={task} className="gap-3 border-b pb-4" data-setting={task}>
           <Field orientation="horizontal"><FieldLabel htmlFor={'lm-enabled-'+task}>{status.tasks[task]?.label||task}</FieldLabel><Switch id={'lm-enabled-'+task} checked={t.enabled} onCheckedChange={v=>setTask(task,{enabled:v})}/></Field>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field><FieldLabel htmlFor={'lm-model-'+task}>Model</FieldLabel><Select items={options(t.model,llms)} value={t.model} onValueChange={v=>{if(v!=null)setTask(task,{model:v});}}><SelectTrigger id={'lm-model-'+task} className="w-full"><SelectValue/></SelectTrigger><SelectContent alignItemWithTrigger={false}><SelectGroup>{options(t.model,llms).map(o=><SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}</SelectGroup></SelectContent></Select></Field>
+            <Field><FieldLabel htmlFor={'lm-model-'+task}>Model</FieldLabel><Input id={'lm-model-'+task} list="lm-model-options" value={t.model} placeholder={fallback||'Provider default'} spellCheck={false} autoComplete="off" onChange={e=>setTask(task,{model:e.target.value})}/></Field>
             <Field><FieldLabel htmlFor={'lm-trigger-'+task}>Trigger</FieldLabel><Select items={[{value:'manual',label:'On request'}]} value={t.trigger} onValueChange={v=>{if(v)setTask(task,{trigger:v});}}><SelectTrigger id={'lm-trigger-'+task} className="w-full"><SelectValue/></SelectTrigger><SelectContent alignItemWithTrigger={false}><SelectGroup><SelectItem value="manual">On request</SelectItem><SelectItem value="nightly" disabled>Nightly (not yet)</SelectItem><SelectItem value="idle" disabled>When idle (not yet)</SelectItem></SelectGroup></SelectContent></Select></Field>
           </div></FieldGroup>)}
         <Field><FieldLabel htmlFor="lm-embedding">Search embeddings</FieldLabel><Select items={embedItems} value={draft.embedding_backend} onValueChange={v=>{if(v)setDraft(d=>({...d,embedding_backend:v}));}}><SelectTrigger id="lm-embedding" className="w-full"><SelectValue/></SelectTrigger><SelectContent alignItemWithTrigger={false}><SelectGroup>{embedItems.map(o=><SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}</SelectGroup></SelectContent></Select>
+          <FieldLabel htmlFor="lm-embedding-id">Provider embedding model ID</FieldLabel>
+          <Input id="lm-embedding-id" placeholder="Leave blank for built-in bge-small" autoComplete="off" spellCheck={false}
+            value={draft.embedding_backend.split(':').slice(1).join(':')}
+            onChange={e=>setDraft({...draft,embedding_backend:e.target.value?'openai:'+e.target.value:'fastembed'})}/>
           <FieldDescription>Switching re-embeds the whole library at the next search-index rebuild. Provider embeddings need the server running for every search{status.provider.loopback?'':', and send every query to it'}.</FieldDescription></Field>
       </FieldGroup>
     </StatusCard>

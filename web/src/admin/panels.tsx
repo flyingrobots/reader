@@ -1,8 +1,8 @@
 /* Reader Admin section bodies. Each wraps an existing Behind the scenes panel unchanged (its handlers, busy states,
    local-only restrictions and error displays), and starts only the status reads that panel already relied on. */
-import {ModelOrderCard} from '../model-order';
-import {LLMCheckCard} from '../llm-check';
-import {useEffect, useRef} from 'react';
+import {type FilingConfig, ModelOrderCard} from '../model-order';
+import {TaskModels} from '../task-models';
+import {useEffect, useRef, useState} from 'react';
 import {MonitorIcon, PaletteIcon} from 'lucide-react';
 import {Button} from '../components/ui/button';
 import {Toolbar} from '../theme/molecules/toolbar';
@@ -68,18 +68,19 @@ export function VoicesPanel({context:c}:Props){
     {!c.localModel&&c.localModelError?<Unavailable what="The local-model status" error={c.localModelError}/>
       :c.localModel?<ModelConnection status={c.localModel} act={c.localModelAction}/>:<LoadingState>Loading local-model status…</LoadingState>}
     {!c.local?<ModelOrderCard api={c.api}/>:null}
-    {!c.local&&c.localModel?<LLMCheckCard key={c.localModel.provider.base_url+'|'+c.localModel.provider.model} api={c.api} provider={c.localModel.provider}/>:null}
+    {!c.local&&c.localModel?<TaskModels checkOnly api={c.api} status={c.localModel}/>:null}
   </section>;
 }
 
 export function ModelsPanel({context:c}:Props){
+  const [filing,setFiling]=useState<FilingConfig>();
   const ref=useRef<HTMLDivElement>(null);
   useEffect(()=>{if(!c.local&&ref.current)c.watchLocalModel(ref.current);},[]);
-  return <div ref={ref} id="backstage-models">
+  return <div ref={ref} id="backstage-models" className="flex flex-col gap-6">
     {!c.localModel&&c.localModelError?<Unavailable id="local-model-unavailable" what="The local-model status" error={c.localModelError}/>
       :<LocalModelSection status={c.localModel} act={c.localModelAction}/>}
-    {!c.local&&c.localModel?<div className="mt-6"><LLMCheckCard key={c.localModel.provider.base_url+'|'+c.localModel.provider.model} api={c.api} provider={c.localModel.provider}/></div>:null}
-    {c.local?null:<div className="mt-6"><ModelOrderCard api={c.api}/></div>}
+    {!c.local?<ModelOrderCard api={c.api} onSettings={setFiling}/>:null}
+    {!c.local?<TaskModels api={c.api} status={c.localModel || null} filing={filing}/>:null}
   </div>;
 }
 

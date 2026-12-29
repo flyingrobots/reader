@@ -267,7 +267,7 @@ def structured_output(stdout):
     return value
 
 
-def call_codex(executable, work, schema, prompt):
+def call_codex(executable, work, schema, prompt, model=''):
     schema_file, output = work / 'schema.json', work / 'decision.json'
     schema_file.write_text(json.dumps(schema))
     output.unlink(missing_ok=True)
@@ -277,6 +277,8 @@ def call_codex(executable, work, schema, prompt):
                '-c', 'suppress_unstable_features_warning=true', '-c', 'project_doc_max_bytes=0', '-c', 'web_search="disabled"',
                '-c', 'approval_policy="never"', '--skip-git-repo-check', '--ephemeral', '--json', '--color', 'never',
                '--output-schema', str(schema_file), '--output-last-message', str(output), '-']
+    if model:
+        command[2:2] = ['--model', model]
     checked_exit(*run_cli(command, stdin_text=prompt, cwd=work, forward=True))
     if output.is_symlink() or not output.is_file() or output.stat().st_size > 32 * 1024:
         raise ModelFailure('invalid', 'returned no bounded answer')
@@ -308,13 +310,15 @@ def workspace_files(place):
     return sorted(p.relative_to(place).as_posix() for p in place.rglob('*') if p.is_file())
 
 
-def call_agy(executable, work, schema, prompt):
+def call_agy(executable, work, schema, prompt, model=''):
     place = agy_workspace(work)
     before = workspace_files(place)
     schema_file = work / 'schema.json'
     schema_file.write_text(json.dumps(schema))
     command = [executable, '-p', prompt, '--output-format', 'json', '--json-schema', str(schema_file),
                '--print-timeout', f'{CALL_TIMEOUT - 10}s']
+    if model:
+        command[1:1] = ['--model', model]
     status, stdout, stderr = run_cli(command, stdin_text='', cwd=place)
     if workspace_files(place) != before:
         raise ModelFailure('invalid', 'changed its workspace, so its answer was discarded')
@@ -332,6 +336,8 @@ class Chain:
         self.unusable, self.attempts, self.logs, self.calls = {}, [], [], 0
         self.current = None
         self.reporter = reporter
+        self.models = {}
+        self.missing_local_models = {}
 
     # Reporting -----------------------------------------------------------
 
@@ -354,9 +360,14 @@ class Chain:
         print(json.dumps({'type': 'item.completed', 'item': {'type': 'agent_message', 'text': text}}), flush=True)
         self.on_step()
 
+    def skip_reason(self, name):
+        if name == 'local' and self.models.get('local') in self.missing_local_models:
+            return self.missing_local_models[self.models['local']]
+        return self.unusable.get(name)
+
     def next_after(self, name):
         rest = self.order[self.order.index(name) + 1:]
-        return next((n for n in rest if n not in self.unusable), None)
+        return next((n for n in rest if not self.skip_reason(n)), None)
 
     # Providers -----------------------------------------------------------
 
@@ -366,11 +377,11 @@ class Chain:
             raise ModelFailure('missing')
         if name == 'claude':
             return self.call_claude(executable, work, schema, prompt)
-        return {'codex': call_codex, 'agy': call_agy}[name](executable, work, schema, prompt)
+        return {'codex': call_codex, 'agy': call_agy}[name](executable, work, schema, prompt, self.models.get(name, ''))
 
     def call_claude(self, executable, work, schema, prompt):
         """The configured model, falling back once to the default alias when the CLI does not recognize it."""
-        model = read_config(self.root)['claude']['model']
+        model = self.models.get('claude') or read_config(self.root)['claude']['model']
         try:
             return call_claude(executable, work, schema, prompt, model)
         except ModelFailure as exc:
@@ -395,18 +406,31 @@ class Chain:
             raise ModelFailure('unavailable', 'lists no text model. Load a text model or set local.model to an installed model ID')
         return names[0]
 
-    def loaded(self, client):
+    def loaded(self, client, **options):
         try:
-            rows = client.native_models()
+            rows = client.native_models(**options)
         except OSError:
             return None  # The standard endpoint answered. Native load state is optional.
         return None if rows is None else [m['id'] for m in rows if m.get('state') == 'loaded']
 
-    def start_local(self, client, local):
+    def start_local(self, client, local, *, deadline=None):
         """Reach the server, starting it the configured way. Never a shell: the command is the saved argv."""
         from .local_model import CLI, ServerRejection
+
+        def bounded(seconds):
+            if deadline is None:
+                return seconds
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError('Local model startup timed out')
+            return min(seconds, remaining)
+
+        def discovery():
+            return {} if deadline is None else {'timeout': bounded(1.5)}
+
+        options = discovery()
         try:
-            listed = client.models()
+            listed = client.models(**options)
             reachable = True
         except ServerRejection:
             raise
@@ -419,7 +443,7 @@ class Chain:
             return  # Only the remote server can load its models.
         # A reachable LM Studio can report zero loaded models. Only None means
         # the server cannot tell us its load state.
-        loaded = self.loaded(client) if reachable and local['model'] else None
+        loaded = self.loaded(client, **discovery()) if reachable and local['model'] else None
         missing = loaded is not None and local['model'] not in loaded
         if reachable and not missing:
             return
@@ -457,26 +481,31 @@ class Chain:
                 output = cli.load(local['model'])
                 if self.reporter is not None and output:
                     self.say(output[-16384:], state='output')
-        deadline = time.monotonic() + SERVER_WAIT
+        wait_until = time.monotonic() + SERVER_WAIT
         while True:
+            options = discovery()
             try:
-                client.models()
+                client.models(**options)
                 return
             except ServerRejection:
                 raise
             except (OSError, ValueError):
-                if time.monotonic() > deadline:
+                if time.monotonic() > wait_until:
                     raise ModelFailure('unavailable', 'did not come up after starting') from None
-                time.sleep(1)
+                time.sleep(bounded(1))
 
-    def call_local(self, schema, prompt, validate, log):
+    def call_local(self, schema, prompt, validate, log, *, local_only=False):
         request = (prompt + '\n\nAnswer with one JSON object and nothing else, matching this JSON Schema. '
                    'Every field is required; use an empty string, never null, when one does not apply:\n' + json.dumps(schema))
         if len(request) > LOCAL_PROMPT_CHARS:
             raise ModelFailure('too-large')
         from .local_model import Client, GPULock, ServerRejection, TokenCap
         local = read_config(self.root)['local']
+        if 'local' in self.models:
+            local['model'] = self.models['local']
         client = self.local_client()
+        if local_only and not getattr(client, 'loopback', False):
+            raise ModelFailure('unavailable', 'must run on this machine for private intake')
         messages = [{'role': 'user', 'content': request}]
         options = {'max_output': LOCAL_OUTPUT_TOKENS, 'reasoning': LOCAL_REASONING_TOKENS,
                    'response_format': {'type': 'json_schema', 'json_schema': {
@@ -525,19 +554,28 @@ class Chain:
 
     # The walk ------------------------------------------------------------
 
-    def decide(self, prompt, schema, validate, work, role=None, only=None):
+    def decide(self, prompt, schema, validate, work, role=None, only=None, *, task='filing'):
         """(validated value, provider). Raises ValueError, naming each provider's reason, when none can answer.
 
         With role='librarian', any other provider is told it is a stand-in and never handed the librarian's identity.
         `only` limits this decision to those providers, whatever the order says, so a no-cloud document cannot reach a vendor."""
-        self.order = [name for name in read_config(self.root)['order'] if only is None or name in only]
+        from . import task_models
+        self.models = task_models.read(self.root).get(task, {})
+        config = read_config(self.root)
+        if config['local']['model']:
+            self.models.setdefault('local', config['local']['model'])
+        self.order = [name for name in config['order'] if only is None or name in only]
+        first = self.models.get('first')
+        if first in self.order and not os.environ.get('READER_MODEL_CHAIN'):
+            self.order = [first, *(name for name in self.order if name != first)]
         self.calls += 1
         log = self.open_log(prompt)
+        log.update(task=task, selected_models={name: self.models[name] for name in self.order if name in self.models})
         failures = []
         for name in self.order:
             label = self.label(name)
-            if name in self.unusable:
-                failures.append(f'{label} {self.unusable[name]}')
+            if skipped := self.skip_reason(name):
+                failures.append(f'{label} {skipped}')
                 continue
             self.current = name
             standing_in = role == 'librarian' and name != LIBRARIAN
@@ -549,7 +587,7 @@ class Chain:
             try:
                 request = STAND_IN + prompt if standing_in else prompt
                 if name == 'local':
-                    value = self.call_local(schema, request, validate, log)
+                    value = self.call_local(schema, request, validate, log, local_only=only is not None and set(only) == {'local'})
                 else:
                     value = validate(self.call_cli(name, schema, request, work))
             except ModelFailure as exc:
@@ -568,7 +606,9 @@ class Chain:
                 self.say(f'{self.sentence(name)} answered.', provider=name, state='answered', seconds=round(time.monotonic() - started, 1))
                 self.close_log(log, 'done', provider=name, output=value, stand_in=standing_in)
                 return value, name
-            if reason in STICKY:
+            if name == 'local' and reason == 'missing' and self.models.get('local'):
+                self.missing_local_models[self.models['local']] = text
+            elif reason in STICKY:
                 self.unusable[name] = text
             failures.append(f'{label} {text}')
             following = self.next_after(name)
