@@ -125,7 +125,11 @@ class NamedBookmarks(Bookmarks):
     def _position(request, digest, text):
         page = request.get('pdf_page')
         start, end = request.get('start'), request.get('end')
-        if request.get('whole') is True and start is end is page is None:
+        if 'whole' in request and type(request['whole']) is not bool:
+            raise ValueError('Expected a boolean whole-document flag')
+        if request.get('whole'):
+            if any(key in request for key in ('start', 'end', 'pdf_page')):
+                raise ValueError('A whole-document bookmark cannot include a position')
             return dict(anchor=None, pdf_page=None)
         if page is not None:
             if (type(page) is not int or not 1 <= page <= 5000 or
