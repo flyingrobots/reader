@@ -210,7 +210,17 @@ class Studio:
 
     @staticmethod
     def builtin_voice(voice):
-        return voice['argv'] == ['-m', 'reader_mcp.llm_check', '--root', '{vault}']
+        return task_models.adapter(voice) == 'local'
+
+    @staticmethod
+    def builtin_default(voice):
+        args = voice['argv']
+        for arg, value in zip(args, args[1:] + ['']):
+            if arg == '--model':
+                return voice.get('model') if value == '{model}' else value
+            if arg.startswith('--model='):
+                return arg.split('=', 1)[1]
+        return None
 
     def producers(self):
         """Voices that can make art (any runnable voice) and the local model, with the default."""
@@ -226,7 +236,7 @@ class Studio:
                          'cli': os.path.basename(voice['cli']) if voice.get('cli') else None, 'model': voice.get('model'),
                          'estimate_seconds': self.estimate('voice:' + voice['name'])})
             if self.builtin_voice(voice):
-                settings = self.local_settings(rows[-1]['id'])
+                settings = self.local_settings(rows[-1]['id'], self.builtin_default(voice))
                 rows[-1]['available'] = bool(rows[-1]['available'] and settings and all(settings['models'].values()))
                 rows[-1]['model'] = settings['model'] if settings else None
         local = self.local_settings()
@@ -236,7 +246,7 @@ class Studio:
         default = next((r['id'] for r in rows if r['available'] and r['kind'] == 'voice'), None) or next((r['id'] for r in rows if r['available']), None)
         return {'producers': rows, 'default': default, 'error': error}
 
-    def local_settings(self, slot='local'):
+    def local_settings(self, slot='local', default=None):
         model = getattr(self.library, 'local_model', None)
         if model is None:
             return None
@@ -246,7 +256,7 @@ class Studio:
             return None
         selections = task_models.read(self.root)
         overrides = {key: selections[key][slot] for key in task_models.ART if slot in selections.get(key, {})}
-        models = {key: overrides.get(key, provider.get('model') or '') for key in task_models.ART}
+        models = {key: overrides.get(key, default or provider.get('model') or '') for key in task_models.ART}
         return {'model': models['art_brief'], 'models': models, 'overridden': set(overrides),
                 'label': provider.get('label'), 'preset': provider.get('preset')}
 
@@ -826,10 +836,10 @@ class Studio:
         if not voice or not voice_tools.runnable(voice):
             raise ValueError(f'{row["label"]} is not an enabled voice with an installed CLI')
         system = voice_tools.persona(self.root, voice) + '\n\n' + ART_RULES
+        timeout = min(self.stage_timeout, voice['timeout_seconds'])
         if self.builtin_voice(voice):
             # Use the configured transport in process. External commands keep their scratch directory.
-            return self.local_asker(log, row['id'], system)
-        timeout = min(self.stage_timeout, voice['timeout_seconds'])
+            return self.local_asker(log, row['id'], system, timeout, self.builtin_default(voice))
         version = None
         if voice.get('version_argv') and voice.get('executable'):
             try:
@@ -886,9 +896,11 @@ class Studio:
             return body, usage[0], {'model': parser.model or voice.get('model'), 'cli': os.path.basename(voice['cli']), 'version': version}
         return ask
 
-    def local_asker(self, log, slot='local', system=ART_RULES):
+    def local_asker(self, log, slot='local', system=ART_RULES, timeout=None, default=None):
         model = self.library.local_model
-        settings = self.local_settings(slot)
+        settings = self.local_settings(slot, default)
+        timeout = timeout or self.stage_timeout
+        log.update(timeout_seconds=timeout)
         if not settings or not all(settings['models'].values()):
             raise ValueError('Choose a local model for every art stage or set a provider default in Admin → Models.')
         client = model.client
@@ -898,10 +910,26 @@ class Studio:
                    loopback=getattr(client, 'loopback', None), api_key=bool(getattr(client, 'api_key', None)), model=settings['model'])
 
         def ask(job, stage, prompt):
+            deadline = time.monotonic() + timeout
             name = settings['models']['art_' + stage]
             messages = [{'role': 'system', 'content': system}, {'role': 'user', 'content': prompt}]
             log.write(f'{stage}-prompt.txt', prompt)
-            guard = model.gpu_lock(f'Reader art: {stage}', lambda: job['cancel'] or self.closed) if client.loopback else nullcontext()
+
+            def remaining():
+                seconds = deadline - time.monotonic()
+                if seconds <= 0:
+                    raise TimeoutError('Art stage timed out')
+                return seconds
+
+            def cancelled():
+                remaining()
+                return job['cancel'] or self.closed
+
+            def run_cli(argv, **options):
+                options['timeout'] = min(options['timeout'], remaining())
+                return subprocess.run(argv, **options)
+
+            guard = model.gpu_lock(f'Reader art: {stage}', cancelled) if client.loopback else nullcontext()
             from .local_model import Cancelled as LocalCancelled
             try:
                 with guard:
@@ -909,8 +937,10 @@ class Studio:
                         from .model_chain import Chain, read_config
                         local = {**read_config(self.root)['local'], 'model': name}
                         if local['start'] == 'lmstudio' and getattr(client, 'lmstudio', False):
-                            Chain(self.root, self.runtime, job['id'], client=client, reporter=lambda _: None).start_local(client, local)
-                    result = client.chat(name, messages, cancelled=lambda: job['cancel'] or self.closed, timeout=self.stage_timeout,
+                            from .local_model import CLI
+                            chain = Chain(self.root, self.runtime, job['id'], client=client, cli=CLI(runner=run_cli), reporter=lambda _: None)
+                            chain.start_local(client, local, deadline=deadline)
+                    result = client.chat(name, messages, cancelled=cancelled, timeout=remaining(),
                                          max_output=LOCAL_OUTPUT, reasoning=LOCAL_REASONING)
             except LocalCancelled as exc:
                 raise Cancelled() from exc

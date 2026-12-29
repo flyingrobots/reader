@@ -721,16 +721,19 @@ def test_repair_override_leaves_inherited_art_alone(tmp_path: Path, monkeypatch:
         library.close()
 
 
-def test_art_builtin_voice_uses_configured_provider(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize('flags', [[], ['-u']])
+def test_art_builtin_voice_uses_configured_provider(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flags: list[str]) -> None:
     from reader_mcp import voice_runner
-    voice = {'name': 'LLM', 'cli': sys.executable, 'argv': ['-m', 'reader_mcp.llm_check', '--root', '{vault}'],
+    voice = {'name': 'LLM', 'cli': sys.executable, 'timeout_seconds': 5, 'argv': [*flags, '-m', 'reader_mcp.llm_check', '--root', '{vault}'] + (['--model=builder'] if flags else []),
              'stream': 'text', 'version_argv': None, 'inline_document': True}
     root, library = vault(tmp_path, voices=[voice])
     real = library.local_model
     try:
         library.local_model = FakeLocal((FIXTURES / 'valid/minimal.json').read_text())
-        (root / '.reader/task-models.json').write_text(json.dumps({'art_brief': {'voice:LLM': 'writer'},
-                                                                 'art_scene': {'voice:LLM': 'builder'}}))
+        selections = {'art_brief': {'voice:LLM': 'writer'}}
+        if not flags:
+            selections['art_scene'] = {'voice:LLM': 'builder'}
+        (root / '.reader/task-models.json').write_text(json.dumps(selections))
         producer = library.art.producer('voice:LLM')
         assert producer['model'] == 'writer'
 
@@ -740,6 +743,40 @@ def test_art_builtin_voice_uses_configured_provider(tmp_path: Path, monkeypatch:
         done = wait(library.art, library.art.enqueue('library/essay.md', 'voice:LLM')['id'])
         assert done['state'] == 'done', done.get('error')
         assert [c[0] for c in library.local_model.client.calls] == ['writer', 'builder']
+        assert all(0 < c[2]['timeout'] <= 5 for c in library.local_model.client.calls)
+    finally:
+        library.local_model = real
+        library.close()
+
+
+def test_art_builtin_startup_shares_stage_budget(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+    from reader_mcp import local_model, model_chain
+    root, library = vault(tmp_path)
+    real = library.local_model
+    try:
+        library.local_model = FakeLocal('unused')
+        client = library.local_model.client
+        client.lmstudio = True
+        client.native_models = lambda: []
+        (root / '.reader/task-models.json').write_text(json.dumps({'art_brief': {'local': 'writer'}}))
+        monkeypatch.setattr(model_chain, 'read_config', lambda root: {'local': {'start': 'lmstudio'}})
+        monkeypatch.setattr(local_model, 'find_lms', lambda: '/synthetic/lms')
+        seen = []
+
+        def run(argv, **kwargs):
+            seen.append(kwargs['timeout'])
+            raise subprocess.TimeoutExpired(argv, kwargs['timeout'])
+
+        cli = local_model.CLI
+        monkeypatch.setattr(local_model, 'CLI', lambda **kwargs: cli(**({'runner': run} | kwargs)))
+        monkeypatch.setattr(art_module, 'subprocess', SimpleNamespace(run=run))
+        log = SimpleNamespace(update=lambda **fields: None, write=lambda *args: None)
+        ask = library.art.local_asker(log, timeout=5)
+        with pytest.raises(TimeoutError):
+            ask({'id': 'test', 'cancel': False}, 'brief', 'test')
+        assert client.calls == []
+        assert len(seen) == 1 and 0 < seen[0] <= 5
     finally:
         library.local_model = real
         library.close()

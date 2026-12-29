@@ -413,7 +413,7 @@ class Chain:
             return None  # The standard endpoint answered. Native load state is optional.
         return None if rows is None else [m['id'] for m in rows if m.get('state') == 'loaded']
 
-    def start_local(self, client, local):
+    def start_local(self, client, local, *, deadline=None):
         """Reach the server, starting it the configured way. Never a shell: the command is the saved argv."""
         from .local_model import CLI, ServerRejection
         try:
@@ -468,15 +468,17 @@ class Chain:
                 output = cli.load(local['model'])
                 if self.reporter is not None and output:
                     self.say(output[-16384:], state='output')
-        deadline = time.monotonic() + SERVER_WAIT
+        wait_until = time.monotonic() + SERVER_WAIT
         while True:
+            if deadline is not None and time.monotonic() >= deadline:
+                raise TimeoutError('Local model startup timed out')
             try:
                 client.models()
                 return
             except ServerRejection:
                 raise
             except (OSError, ValueError):
-                if time.monotonic() > deadline:
+                if time.monotonic() > wait_until:
                     raise ModelFailure('unavailable', 'did not come up after starting') from None
                 time.sleep(1)
 
