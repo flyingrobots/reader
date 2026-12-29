@@ -19,7 +19,8 @@ const {chromium} = require(process.env.READER_PLAYWRIGHT || 'playwright-core');
     const page = await browser.newPage();
     for (const [reason, message, expected] of [
       ['empty', 'The inbox is empty.', 'Nothing to file.'],
-      ['claims', 'Filing already assigned.', 'Filing already assigned.'],
+      ['claims', 'Filing already assigned to another reader.', 'Filing already assigned.'],
+      ['error', 'First error. Second error.', 'Check the inbox errors above.'],
     ]) {
       await page.route('**/api/inbox', route => route.fulfill({json:{
         arrivals:[], blocked:{reason,message}, pending:false, runner:{status:'finished',message:'Intake verified and committed.'},

@@ -120,7 +120,20 @@ export function InboxPage({status,error=null,starting,onMail,onStop,onChoose,onO
   const report=()=>{setReportOpen(true);requestAnimationFrame(()=>document.getElementById('inbox-report-wrap')?.scrollIntoView({block:'start',behavior:'smooth'}));};
   const transcript=activity?.run?<ActivityTranscript activity={activity.activity} run={activity.run} live={active||!activity.done} html={html} onOpen={onOpen} onReport={run?.report_md?report:undefined}/>:null;
   const finished=run&&!ACTIVE_RUN.includes(run.status)&&!active;
-  const note=active?'Filing sources and checking the result.':blocked?.reason==='empty'?'Nothing to file.':needsReader()?`Filing ${plural(ready.length,'arrival')} needs Reader on your computer.`:blocked?blocked.message:status?.pending?'Resume the interrupted filing batch.':arrivals.length&&!ready.length?'Everything waiting is on hold.':`File ${plural(ready.length,'arrival')}.`;
+  const blockerNotes: Record<string, string> = {
+    empty: 'Nothing to file.',
+    claims: 'Filing already assigned.',
+    error: 'Check the inbox errors above.',
+    interrupted: 'Check the interrupted run above.',
+    chat: 'Wait for the voice chat to finish.',
+    model: 'Check model availability above.',
+  };
+  const note=active?'Filing sources and checking the result.'
+    :blocked?.reason==='empty'?blockerNotes.empty
+    :needsReader()?`Filing ${plural(ready.length,'arrival')} needs Reader on your computer.`
+    :blocked?blockerNotes[blocked.reason]??'Check the filing instructions above.'
+    :status?.pending?'Resume the interrupted filing batch.'
+    :arrivals.length&&!ready.length?'Everything waiting is on hold.':`File ${plural(ready.length,'arrival')}.`;
   return <div id="inbox" className="flex flex-col gap-6" data-run-state={starting?'starting':run?.status||'none'} data-state={status?'ready':error?'unavailable':'loading'}>
     {status?.broken_delivery_keys?<Notice id="inbox-broken-keys" tone="error" title={`${plural(status.broken_delivery_keys,'delivery key')} can’t reach Reader on this machine.`}>Deliveries using {status.broken_delivery_keys===1?'it':'them'} will fail. On each delivering machine, run <code className="font-mono text-xs">remote-setup --force</code> again; see Remote delivery in the docs.</Notice>:null}
     <StatusCard title="Librarian run" titleId="inbox-title"
