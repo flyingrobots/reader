@@ -98,3 +98,9 @@ test('split routes keep the validated edition selection without unrelated fields
  const tree={dir:'row',sizes:[.5,.5],children:[{id:1,route:hash},B]};
  assert.equal(decodeLayout(encodeLayout(tree,1,[1,2]),10).tree.children[0].route,hash);
 });
+
+test('split keeps an item selected through the lead filename',()=>{
+ const lead='#read=library%2Fdebates%2Fgarden.md';
+ assert.equal(cleanRoute(lead+'&item=2'),lead+'&debate=garden&item=2');
+ assert.equal(cleanRoute(lead),lead);
+});
