@@ -20,7 +20,9 @@ depends_on: []
 
 The required document fields are those four fields. Title and type are nonblank strings. Preserve source type taxonomies, including `Feature`, `Decision`, `Research`, `Investigation`, `handoff`, `design`, and `roadmap`. Optional fields are author (string or string list), source (string), added/created/updated (valid calendar date strings), and tags (string list). Dates use `YYYY-MM-DD`. YAML date scalars normalize to ISO strings. Omit unknown dates or use null; never invent source history.
 
-Custom metadata stays as bounded JSON-compatible mappings, lists, strings, numbers, booleans, and nulls. Empty lists remain `[]`. Explicit canonical versioning requires block mappings, block nonempty lists, and unquoted property names. Flow mappings, including `{}`, are not an authoring form. YAML aliases and merge keys, duplicate/non-string keys, unsupported values, nonfinite numbers, and malformed UTF-8 headers produce diagnostics. Headers are limited to 16 KiB, normalized values to 10,000, and nesting to 20 levels. The header is decoded separately from the body.
+Custom metadata stays as bounded JSON-compatible mappings, lists, strings, numbers, booleans, and nulls. Empty lists and mappings use `[]` and `{}`. Canonical authoring requires block syntax for nonempty collections and plain property names unless the YAML writer needs quotes to preserve a string such as `"yes"`. YAML aliases and merge keys, duplicate/non-string keys, unsupported values, nonfinite numbers, and malformed UTF-8 headers produce diagnostics. Headers are limited to 16 KiB, normalized values to 10,000, and nesting to 20 levels. The header is decoded separately from the body.
+
+[ADR 0025](decisions/0025-catalog-yaml-style.md) explains the validation boundary. Catalog preparation accepts standard YAML inline lists, inline mappings and quoted keys in existing catalog records. For example, `tags: [evidence]` and a block list have the same meaning. Authoring checks still enforce the block style for new records. Protected originals retain their separate source diagnostics. Invalid field types still stop intake before filing. Check the named file and field, correct the catalog metadata, and resume from the retained checkpoint. Preserve archived originals.
 
 `reader metadata-schema` exports the document JSON Schema. Calendar patterns and `date` formats are included; external JSON Schema validators must enable format checking. Python always checks real calendar dates. YAML style, syntax, and resource constraints are additional codec rules.
 
@@ -66,7 +68,12 @@ Ambiguous, invalid, and unsupported values become null, meaning unknown.
 Protected originals and unversioned independent sources retain date scalars as
 text until projection, so quoting a date does not change its interpretation and
 YAML cannot normalize an invalid offset before validation. Unprotected versioned
-headers and editable notes still pass the strict codec before migration.
+headers and editable notes still pass structural validation before migration.
+Direct rewriting also requires canonical authoring style for versioned notes.
+When a versioned note with inline collections needs a catalog identity,
+Reader preserves its comments and formatting by creating a sidecar if the
+generated header fits and passes catalog validation. An incompatible field
+such as numeric `kind` on an unprotected note blocks migration.
 
 Each projection retains the decoded source header in `original_frontmatter` and
 records `field`, `original`, `normalized`, and `reason` in
@@ -113,7 +120,7 @@ For an implementation upgrade of an already cataloged library, use `catalog sync
 
 For newly filed uncataloged files, inspect `catalog plan`, then explicitly run `catalog migrate`. Migration creates required direct metadata or sidecars and preserves protected originals. Receipt/checksum hashes, `originals/`, and `snapshot/` protect originals. Unrecognized Markdown receives a sidecar. Direct migration is limited to unprotected librarian metadata/editorial notes and indexes. It preserves body bytes and backs up changed notes under `.reader/catalog-migration-backup/<sha256>`. Exact proposed headers validate before any source write. New sidecars receive revision 1 and retain any source version fields under `original_frontmatter`. Direct cataloging retains an existing canonical source revision. Existing legacy catalog records keep their identities and bytes.
 
-After editing metadata, use `catalog sync`, `catalog check`, and a search refresh. General prose-link and Obsidian rendering checks remain separate. Commands are explicit; there is no watcher. Catalog operations also maintain derived placeholder navigation. Move a cataloged file only with its identity, path, sidecar embed, and links reconciled. Orphan sidecars and duplicate owners refuse instead of guessing.
+After editing metadata, use `catalog sync`, `catalog check`, and a search refresh. General prose-link and Obsidian rendering checks remain separate. Commands are explicit; there is no watcher. Catalog operations also maintain derived placeholder navigation. Move a cataloged file only with its identity, path, sidecar embed, and links reconciled. Orphan sidecars and duplicate owners refuse instead of guessing. For reconciled editions that share an author-supplied identity, a sidecar with a distinct ID must retain the matching source metadata in `original_frontmatter` and explain the reconciliation in `catalog_identity_reason`. A protected source header remains evidence. If its custom `kind` is incompatible with the catalog, the sidecar retains that value in the original metadata when it fits. If a full projection exceeds 16 KiB, a compact sidecar records the limit and refers to the preserved original.
 
 ## Recovery and resource limits
 

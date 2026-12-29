@@ -115,19 +115,52 @@ def catalog_record(raw):
     return all(key in raw for key in ('document_id', 'document_path', 'metadata_created'))
 
 
-def validate_record(raw, profile='document', *, allow_legacy=False):
+def version_error(owner, field, message):
+    return ValueError(f'{owner}: $.{field}: {message}' if owner is not None else message)
+
+
+def _field_error(exc, clean):
+    errors = exc.errors(include_input=False, include_url=False, include_context=False)
+    error = errors[0]
+    loc = error['loc']
+    if loc[:1] == ('author',):
+        # Pydantic adds a synthetic path component for each union branch.
+        if isinstance(clean.get('author'), list):
+            index = next((e['loc'][-1] for e in errors
+                          if e['loc'][:1] == ('author',) and isinstance(e['loc'][-1], int)), None)
+            if index is not None:
+                return f'$.author.{index}: expected a string'
+        return '$.author: expected a string or list of strings'
+    field = ascii('.'.join(map(str, loc)))[1:-1][:240]
+    expected = {
+        'frontmatter_schema_version': 'expected integer 1',
+        'schema_version': 'expected integer 1',
+        'document_id': 'expected a UUID',
+        'document_path': 'expected a normalized library-relative path',
+        **dict.fromkeys(('added', 'created', 'updated', 'metadata_created'), 'expected a YYYY-MM-DD calendar date'),
+    }
+    reason = 'required field missing' if error['type'] == 'missing' else expected.get(field, error['type'])
+    return f'$.{field}: {reason}'
+
+
+def validate_record(raw, profile='document', *, allow_legacy=False, owner=None):
     """One field validator for document, curated note, and catalog envelope data."""
-    clean = _json_value(raw)
+    clean = _json_value(raw, owner=owner)
     legacy = not any(key in clean for key in ('frontmatter_schema_version', 'document_revision'))
     if legacy and profile == 'envelope' and (type(clean.get('schema_version')) is not int or clean.get('schema_version') != 1):
-        raise ValueError('Missing or unsupported legacy schema_version')
+        raise version_error(owner, 'schema_version', 'Missing or unsupported legacy schema_version')
     if legacy and not allow_legacy:
-        raise ValueError('Missing frontmatter_schema_version and document_revision')
+        raise version_error(owner, 'frontmatter_schema_version', 'Missing frontmatter_schema_version and document_revision')
     if legacy:
         clean.update(frontmatter_schema_version=SCHEMA_VERSION, document_revision=1)
     model = {'document': DocumentMetadata, 'catalog': CatalogMetadata,
              'envelope': CatalogEnvelope}[profile]
-    result = model.model_validate(clean).model_dump(exclude_unset=True)
+    try:
+        result = model.model_validate(clean).model_dump(exclude_unset=True)
+    except ValidationError as exc:
+        if owner is None:
+            raise
+        raise ValueError(f'{owner}: {_field_error(exc, clean)}') from None
     if legacy:
         result.pop('frontmatter_schema_version', None)
         result.pop('document_revision', None)
@@ -154,6 +187,15 @@ class MetadataResult:
 class UniqueLoader(yaml.SafeLoader):
     """Reject duplicate keys instead of silently accepting the last value."""
 
+    def construct_object(self, node, deep=False):
+        try:
+            return super().construct_object(node, deep=deep)
+        except (ValueError, OverflowError) as exc:
+            if node.tag != 'tag:yaml.org,2002:timestamp':
+                raise
+            raise yaml.constructor.ConstructorError(
+                None, None, 'Invalid timestamp', node.start_mark) from exc
+
     def compose_node(self, parent, index):
         if self.check_event(yaml.AliasEvent):
             raise ValueError('YAML aliases are not supported')
@@ -173,33 +215,40 @@ class UniqueLoader(yaml.SafeLoader):
         return result
 
 
-def _json_value(value, active=None, budget=None, depth=0):
+def _json_value(value, active=None, budget=None, depth=0, *, owner=None, path='$'):
+    def invalid(reason):
+        if owner is None:
+            return ValueError(reason)
+        return ValueError(f'{owner}: {ascii(path)[1:-1][:240]}: {reason}')
+
     active = set() if active is None else active
     budget = [10_000] if budget is None else budget
     budget[0] -= 1
     if budget[0] < 0 or depth > 20:
-        raise ValueError('metadata exceeds the supported depth or value count')
+        raise invalid('metadata exceeds the supported depth or value count')
     if value is None or type(value) in (str, bool, int):
         return value
     if type(value) is float:
         if not math.isfinite(value):
-            raise ValueError('metadata numbers must be finite')
+            raise invalid('metadata numbers must be finite')
         return value
     if type(value) in (date, datetime):
         return value.isoformat()
     if isinstance(value, (dict, list)):
         if id(value) in active:
-            raise ValueError('cyclic YAML values are not supported')
+            raise invalid('cyclic YAML values are not supported')
         active.add(id(value))
         try:
             if isinstance(value, list):
-                return [_json_value(v, active, budget, depth + 1) for v in value]
+                return [_json_value(v, active, budget, depth + 1, owner=owner, path=f'{path}.{i}')
+                        for i, v in enumerate(value)]
             if not all(isinstance(k, str) for k in value):
-                raise ValueError('metadata property names must be strings')
-            return {k: _json_value(v, active, budget, depth + 1) for k, v in value.items()}
+                raise invalid('metadata property names must be strings')
+            return {k: _json_value(v, active, budget, depth + 1, owner=owner, path=f'{path}.{k}')
+                    for k, v in value.items()}
         finally:
             active.remove(id(value))
-    raise ValueError(f'unsupported YAML value type: {type(value).__name__}')
+    raise invalid(f'unsupported YAML value type: {type(value).__name__}')
 
 
 def _style_diagnostics(header):
@@ -212,13 +261,14 @@ def _style_diagnostics(header):
             return
         seen.add(id(item))
         if isinstance(item, yaml.MappingNode):
-            if item.flow_style:
+            if item.flow_style and item.value:
                 findings.append({'field': path, 'code': 'yaml_style',
                                  'message': 'Use block mappings and plain property names.'})
             for key, value in item.value:
-                if key.style is not None:
+                # The emitter must quote strings like "yes" to prevent scalar coercion.
+                if key.style is not None and yaml.compose(yaml.safe_dump(key.value)).style is None:
                     findings.append({'field': path, 'code': 'yaml_style',
-                                     'message': 'Property names must be unquoted.'})
+                                     'message': 'Omit unnecessary quotes around property names.'})
                 walk(value, path + '.' + key.value)
         elif isinstance(item, yaml.SequenceNode):
             if item.flow_style and item.value:
@@ -228,6 +278,24 @@ def _style_diagnostics(header):
                 walk(value, path + '.' + str(index))
     walk(node)
     return findings
+
+
+def catalog_header_error(owner, exc):
+    """Only report known reasons or a parser location, never a YAML snippet."""
+    cause = exc.__cause__
+    mark = getattr(cause, 'problem_mark', None)
+    detail = ''
+    if mark is not None:
+        detail = f' at line {mark.line + 2}, column {mark.column + 1}'
+    elif exc.code == 'invalid_frontmatter':
+        detail = ' (closing delimiter missing within 16 KiB)'
+    elif isinstance(cause, ValueError):
+        for reason in ('duplicate metadata property', 'YAML aliases', 'YAML merge keys',
+                       'metadata property names must be strings', 'frontmatter must be a mapping'):
+            if str(cause).startswith(reason):
+                detail = f' ({reason})'
+                break
+    return ValueError(f'{owner}: {exc.code}{detail}')
 
 
 class FrontmatterError(ValueError):
@@ -273,25 +341,33 @@ def decode_frontmatter(data, *, preserve_date_scalars=False):
     return raw, payload[opening.end() + closing.end():], header
 
 
-def source_frontmatter(data, *, preserve_date_scalars=False):
+def source_frontmatter(data, *, preserve_date_scalars=False, owner=None):
     """Decode safe source YAML; optionally retain date text for catalog projection."""
     raw, body, _ = decode_frontmatter(data, preserve_date_scalars=preserve_date_scalars)
-    return ({}, body) if raw is None else (_json_value(raw), body)
+    return ({}, body) if raw is None else (_json_value(raw, owner=owner), body)
 
 
-def frontmatter(data):
+class AuthoringStyleError(ValueError):
+    """A rewrite would normalize noncanonical YAML formatting."""
+
+
+def frontmatter(data, *, owner=None, check_style=True):
     """Shared strict codec for callers that require a complete valid header."""
     raw, body, header = decode_frontmatter(data)
     if raw is None:
         return {}, body
-    clean = _json_value(raw)
+    clean = _json_value(raw, owner=owner)
     explicit = any(key in clean for key in ('frontmatter_schema_version', 'document_revision'))
-    if explicit:
+    if explicit and check_style:
         issues = _style_diagnostics(header)
         if issues:
-            raise ValueError(issues[0]['message'])
+            issue = issues[0]
+            if owner is not None:
+                field = ascii(issue['field'])[1:-1][:240]
+                raise AuthoringStyleError(f"{owner}: {field}: {issue['message']}")
+            raise AuthoringStyleError(issue['message'])
     if explicit:
-        validate_record(clean, 'envelope' if catalog_record(clean) else 'document')
+        validate_record(clean, 'envelope' if catalog_record(clean) else 'document', owner=owner)
     return clean, body
 
 

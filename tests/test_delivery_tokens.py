@@ -66,11 +66,13 @@ def browser(server, path, payload):
     return request(server, 'POST', path, json.dumps(payload), {'Content-Type': 'application/json', 'X-Reader-Token': server.token})
 
 
-def test_only_a_hash_is_stored_and_the_file_is_private(vault):
+def test_only_a_hash_is_stored_and_the_file_is_private(vault, monkeypatch):
+    # A URL-safe secret can start with the separator.
+    monkeypatch.setattr('reader_mcp.delivery_tokens.secrets.token_urlsafe', lambda size: '_' + 'a' * 42)
     tokens = DeliveryTokens(vault)
     created = tokens.create('Laptop')
     text = tokens.file.read_text()
-    assert created['token'] not in text and created['token'].split('_')[2] not in text
+    assert created['token'] not in text and created['token'].split('_', 2)[2] not in text
     assert stat.S_IMODE(tokens.file.stat().st_mode) == 0o600
     assert 'token' not in tokens.list()['tokens'][0] and 'hash' not in tokens.list()['tokens'][0]
     assert tokens.verify('Bearer ' + created['token'])['name'] == 'Laptop'

@@ -882,3 +882,19 @@ def test_intake_refuses_an_invalid_configured_librarian_before_filing(vault):
 @pytest.mark.parametrize(('source_author', 'filed'), [('Reader', None), ('Reader Digest', 'Reader Digest'), ('Reader (ed.)', 'Reader (ed.)')])
 def test_without_a_configured_name_only_exactly_reader_is_the_librarian_at_intake(vault, source_author, filed):
     assert filed_author(vault, markdown=f'---\nauthor: {source_author}\n---\n\nBody.\n') == filed
+
+
+def test_existing_inline_tags_do_not_block_unrelated_delivery(vault):
+    note = vault / 'library/existing.md'
+    data = intake.markdown('library/existing.md', 'Existing', '# Existing\n')
+    before = data.replace(b'tags: []', b'tags: [evidence]')
+    assert before != data
+    note.write_bytes(before)
+    intake.run_git(vault, 'add', 'library/existing.md')
+    intake.run_git(vault, 'commit', '-qm', 'Existing article')
+    receipt = Store(vault).ingest(Submission(request_id=uuid4(), title='Example',
+                                             filename='report.md', markdown='# Report\n'))
+    plan = plan_for(vault, receipt['bundle_path'])
+    intake.apply_plan(vault, vault / '.reader/inbox-runner', plan)
+    assert note.read_bytes() == before
+    assert Store(vault).status(receipt['id'])['integrity'] == 'intact'

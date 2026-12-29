@@ -13,7 +13,7 @@ from .resources import has_capacity, minimum_free_bytes
 import sqlite3
 import tempfile
 from typing import NamedTuple
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import yaml
 
@@ -27,7 +27,8 @@ MAX_GENERATED_BYTES = 256 * 1024 * 1024
 MAX_SQL_PAGES = 131072  # 512 MiB at the standard page size.
 BLOCK = 1024 * 1024
 from .metadata import (CatalogEnvelope as Metadata,
-                       frontmatter, source_frontmatter, validate_record)
+                       MAX_HEADER, AuthoringStyleError, FrontmatterError, catalog_header_error, catalog_record, frontmatter,
+                       source_frontmatter, validate_record, version_error)
 from .junk import os_junk
 from .source_dates import project_dates, date_notices
 
@@ -73,11 +74,22 @@ def canonical(value):
     return json.dumps(value, sort_keys=True, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
 
 
-def validated(data):
+def _source_id(metadata):
+    value = metadata.get('document_id')
+    if isinstance(value, str):
+        try:
+            return UUID(value)
+        except ValueError:
+            pass
+    return None
+
+
+def validated(data, *, owner=None):
     # Old catalog aliases are explicit compatibility records, never invented revisions.
     if 'schema_version' not in data and 'frontmatter_schema_version' not in data:
-        raise ValueError('Missing frontmatter_schema_version; use catalog migrate for legacy records')
-    result = validate_record(data, 'envelope', allow_legacy=True)
+        raise version_error(owner, 'frontmatter_schema_version',
+                            'Missing frontmatter_schema_version; use catalog migrate for legacy records')
+    result = validate_record(data, 'envelope', allow_legacy=True, owner=owner)
     canonical(result)
     return result
 
@@ -172,8 +184,11 @@ class Catalog:
     def sidecars(self):
         records = {}
         for path, data in self.sidecar_sources().items():
-            original, body = frontmatter(data)
-            meta = validated(original)
+            try:
+                original, body = frontmatter(data, owner=path, check_style=False)
+            except FrontmatterError as exc:
+                raise catalog_header_error(path, exc) from None
+            meta = validated(original, owner=path)
             target = meta['document_path']
             if f'![[{target}]]' not in body.decode('utf-8'):
                 raise ValueError(f'Missing Obsidian source embed: {path}')
@@ -191,7 +206,7 @@ class Catalog:
         return {p for p, entry in files.items() if entry.sha256.encode() in hashes
                 or 'originals' in PurePosixPath(p).parts or 'snapshot' in PurePosixPath(p).parts}
 
-    def new_record(self, path, original, body, *, markdown, direct):
+    def new_record(self, path, original, body, *, markdown, direct, protected=False):
         """Build and validate the exact metadata owner before admitting its fields."""
         metadata = dict(original) if direct else project_dates(original)
         tags = metadata.get('tags', [])
@@ -206,24 +221,24 @@ class Catalog:
             if any(type(t) not in (str, int, float, bool) for t in values):
                 raise ValueError(f'Tags require manual normalization: {path}')
             metadata['tags'] = [str(t) for t in values]
+        if protected and original.get('kind') is not None and not isinstance(original['kind'], str):
+            metadata['original_frontmatter'] = deepcopy(original)
+            del metadata['kind']
         title = original.get('title')
         if not isinstance(title, str) or not title.strip():
             heading = re.search(rb'^#\s+(.+?)\r?$', body, re.M) if markdown else None
             title = heading[1].decode('utf-8') if heading else Path(path).name
-        if 'schema_version' in metadata:
-            metadata.setdefault('original_frontmatter', dict(original))
-            metadata.pop('schema_version')
-        if not direct and 'frontmatter_schema_version' in original:
-            metadata.setdefault('original_frontmatter', dict(original))
+        if not direct and ('schema_version' in original or 'frontmatter_schema_version' in original):
+            metadata['original_frontmatter'] = deepcopy(original)
+        if direct and 'schema_version' in metadata:
+            metadata.setdefault('original_frontmatter', deepcopy(original))
+        metadata.pop('schema_version', None)
         metadata.update(frontmatter_schema_version=VERSION,
                         document_revision=original.get('document_revision', 1) if direct else 1,
                         document_id=str(uuid4()), document_path=path,
                         title=title, type=original.get('type') or ('document' if markdown else 'attachment'),
                         added=metadata.get('added'), metadata_created=clock.now().astimezone().date().isoformat())
-        try:
-            meta = validated(metadata)
-        except ValueError as exc:
-            raise ValueError(f'{path}: {exc}') from exc
+        meta = validated(metadata, owner=path)
         if direct:
             owner, data = path, emit(meta, body)
         else:
@@ -236,6 +251,18 @@ class Catalog:
             wrapper = ('\n# ' + title + '\n\nReader metadata for the unchanged original. '
                        'The embed depends on Obsidian support for this file format.\n\n'
                        f'![[{path}]]\n\n[Open the original]({link})\n').encode()
+            if protected and len(emit(meta, b'')) > MAX_HEADER:
+                # Keep the source evidence once. If that still does not fit, the
+                # original remains available through the wrapper and its digest.
+                compact = {key: meta[key] for key in (
+                    'frontmatter_schema_version', 'document_revision', 'document_id',
+                    'document_path', 'metadata_created', 'type')}
+                compact.update(title=Path(path).name, original_metadata_diagnostics=[{
+                    'field': '$', 'code': 'projection_too_large',
+                    'message': 'Full projection exceeds 16 KiB. Refer to the protected original.',
+                }])
+                evidence = dict(compact, original_frontmatter=original)
+                meta = validated(evidence if len(emit(evidence, b'')) <= MAX_HEADER else compact, owner=owner)
             notices = date_notices(meta)
             if notices:
                 wrapper += ('\n## Source date notices\n\n' + '\n'.join('- ' + notice for notice in notices) + '\n').encode()
@@ -243,7 +270,10 @@ class Catalog:
         if len(data) > MAX_METADATA_BYTES and owner != path:
             raise ValueError(f'Metadata too large: {owner}')
         # Validate the exact emitted header before any migration writes.
-        frontmatter(data)
+        try:
+            frontmatter(data, owner=owner)
+        except FrontmatterError as exc:
+            raise catalog_header_error(f'Generated header for {owner}', exc) from None
         return owner, data, meta
 
     def editable_source(self, path, original):
@@ -264,18 +294,20 @@ class Catalog:
             source = self.source(path, entry) if markdown else None
             recovered_record = None
             try:
-                original, body = source_frontmatter(source, preserve_date_scalars=True) if markdown else ({}, None)
+                original, body = source_frontmatter(source, preserve_date_scalars=True, owner=path) if markdown else ({}, None)
                 # Unversioned independent sources are not metadata owners. Do not
                 # let YAML date construction reject them before projection.
                 source_only = (path not in protected and not self.editable_source(path, original)
                                and not any(key in original for key in (
                                    'schema_version', 'frontmatter_schema_version', 'document_revision', 'document_id')))
                 if markdown and not source_only:
-                    strict_original, body = frontmatter(source)
+                    strict_original, body = frontmatter(source, owner=path, check_style=path in protected)
                     if path not in protected:
                         original = strict_original
-            except ValueError:
+            except ValueError as exc:
                 if path not in protected:
+                    if isinstance(exc, FrontmatterError):
+                        raise catalog_header_error(path, exc) from None
                     raise
                 # Receipt-protected source headers are evidence, not catalog owners.
                 # Keep their bytes and give an independent sidecar the diagnostics.
@@ -285,8 +317,13 @@ class Catalog:
                             'original_metadata_diagnostics': result.diagnostics}
                 body = source
                 try:
-                    candidate, candidate_body = source_frontmatter(source, preserve_date_scalars=True)
-                    if project_dates(candidate) != candidate:
+                    candidate, candidate_body = source_frontmatter(source, preserve_date_scalars=True, owner=path)
+                    if candidate.get('kind') is not None and not isinstance(candidate['kind'], str):
+                        # Preserve decoded evidence alongside diagnostics when it fits.
+                        evidence = dict(original, original_frontmatter=candidate)
+                        recovered_record = self.new_record(
+                            path, evidence, source, markdown=True, direct=False)
+                    elif project_dates(candidate) != candidate:
                         # Use the same builder as migration, including emitted
                         # header limits. Retain the diagnostic fallback on failure.
                         recovered_record = self.new_record(
@@ -296,10 +333,18 @@ class Catalog:
                     pass
             if path in sidecars:
                 owner, data, meta = sidecars[path]
-                if original.get('document_id') == meta['document_id']:
+                direct_owner = (path not in protected and _source_id(original) is not None
+                                and (catalog_record(original) or original.get('document_path') == path)
+                                and ('schema_version' in original or 'frontmatter_schema_version' in original))
+                # Older wrappers retained partial author identities verbatim.
+                # Complete owners additionally require explicit reconciliation.
+                reason = meta.get('catalog_identity_reason')
+                reconciled = (direct_owner and canonical(meta.get('original_frontmatter')) == canonical(original)
+                              and (not catalog_record(original) or (isinstance(reason, str) and reason.strip())))
+                if (direct_owner and not reconciled) or _source_id(original) == UUID(meta['document_id']):
                     raise ValueError(f'Direct metadata and sidecar both claim {path}')
             elif path not in protected and 'document_id' in original and ('schema_version' in original or 'frontmatter_schema_version' in original):
-                meta = validated(original)
+                meta = validated(original, owner=path)
                 owner, data = path, source
             elif not migrate:
                 raise ValueError(f'Missing versioned frontmatter: {path}')
@@ -307,16 +352,22 @@ class Catalog:
                 # Only librarian-managed Markdown gets edited directly. Everything else
                 # receives a wrapper, even if an unrecognized source has no manifest.
                 direct = markdown and path not in protected and self.editable_source(path, original)
+                if direct and ('frontmatter_schema_version' in original or 'document_revision' in original):
+                    # Do not reserialize a valid but noncanonical header just to add catalog keys.
+                    try:
+                        frontmatter(source, owner=path)
+                    except AuthoringStyleError:
+                        direct = False
                 if markdown and not direct and path not in protected:
-                    original, body = source_frontmatter(source, preserve_date_scalars=True)
+                    original, body = source_frontmatter(source, preserve_date_scalars=True, owner=path)
                 owner, data, meta = recovered_record or self.new_record(
-                    path, original, body, markdown=markdown, direct=direct)
+                    path, original, body, markdown=markdown, direct=direct, protected=path in protected)
                 writes[owner] = data
             if meta['document_path'] != path:
                 raise ValueError(f'Metadata path mismatch: {path}; update document_path after moving')
-            if meta['document_id'] in ids:
+            if UUID(meta['document_id']) in ids:
                 raise ValueError(f'Duplicate document_id: {meta["document_id"]}')
-            ids.add(meta['document_id'])
+            ids.add(UUID(meta['document_id']))
             source_sha = digest(writes[path]) if path in writes else entry.sha256
             values = [canonical(meta.get(k, [] if k == 'tags' else None)) if k in ('author', 'tags') and meta.get(k, [] if k == 'tags' else None) is not None else meta.get(k)
                       for k in COLUMNS]

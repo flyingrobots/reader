@@ -3,7 +3,7 @@ require('./jail_guard.cjs');
 const assert=require('node:assert/strict');
 const {spawn}=require('node:child_process');
 const {createInterface}=require('node:readline');
-const {mkdirSync,writeFileSync,appendFileSync,rmSync,existsSync,readFileSync,readdirSync}=require('node:fs');
+const {mkdirSync,writeFileSync,appendFileSync,rmSync,existsSync,readFileSync}=require('node:fs');
 const {join}=require('node:path');
 const {chromium}=require(process.env.READER_PLAYWRIGHT||'playwright-core');
 (async()=>{
@@ -143,7 +143,8 @@ const {chromium}=require(process.env.READER_PLAYWRIGHT||'playwright-core');
   await page.locator('#inbox-report').filter({hasText:'Filed 3 arrivals; deferred 0'}).waitFor();
   const result=JSON.parse(readFileSync(join(root,'.reader/inbox-runner/result.json'),'utf8'));
   assert.equal(result.status,'verified');assert.equal(result.filed.length,3);assert.match(result.commit,/^[a-f0-9]{40}$/);
-  const loose='library/filed/'+readdirSync(join(root,'library/filed')).find(p=>p.startsWith('loose-note-md-'))+'/originals/loose-note.md';
+  const loose=result.filed.map(dir=>dir+'/originals/loose-note.md').find(path=>existsSync(join(root,path)));
+  assert.ok(loose,'the verified destinations include the dropped note');
   assert.equal(await page.locator('#inbox-report').getAttribute('data-reader-decoration'),'');
   // A report that opens with `# Title` stays at the same Admin scale in the log and report view (#79).
   const heads=await page.evaluate(()=>{const px=el=>parseFloat(getComputedStyle(el).fontSize),log=document.querySelector('#inbox .activity-log'),body=log.querySelector('.activity-prose');
@@ -200,7 +201,10 @@ const {chromium}=require(process.env.READER_PLAYWRIGHT||'playwright-core');
   await page.locator(`#inbox .activity-log [data-cite="${loose}"]`).first().click();
   await page.getByRole('heading',{name:'A loose dropped note'}).waitFor();
   await page.goBack();await page.locator('#inbox-report').waitFor();
-  await page.locator('#inbox-report a').first().click();await page.getByRole('heading',{name:'Synthetic mail',exact:true}).waitFor();
+  const catalog=readFileSync(join(root,result.filed[0],'index.md'),'utf8');
+  const catalogTitle=catalog.match(/^# (.+)$/m)[1];
+  await page.locator('#inbox-report a').first().click();
+  await page.getByRole('heading',{name:catalogTitle,exact:true}).waitFor();
   assert.equal(decodeURIComponent(new URL(page.url()).hash),'#read='+result.filed[0]+'/index.md','report links open verified catalogs');
   // Stop during a slow run.
   writeFileSync(join(root,'.fake-slow'),'');

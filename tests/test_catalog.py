@@ -1,3 +1,4 @@
+from copy import deepcopy
 import hashlib
 import json
 import sqlite3
@@ -230,3 +231,294 @@ def test_same_size_and_mtime_edit_between_plan_and_publish_is_detected(vault, mo
     monkeypatch.setattr(Catalog, 'prepare', edit_after_planning)
     with pytest.raises(ValueError, match='changed'):
         c.run('sync')
+
+
+@pytest.mark.parametrize('path', ['library/note.md', 'catalog/metadata/book.pdf.md'])
+def test_catalog_accepts_flow_collections_but_rejects_invalid_values(vault, path):
+    import yaml
+
+    catalog = Catalog(vault)
+    catalog.run('migrate')
+    owner = vault / path
+    record, body = frontmatter(owner.read_bytes())
+
+    def write_tags(tags):
+        header = yaml.safe_dump(dict(record, tags=tags), default_flow_style=True)
+        data = b'---\n' + header.encode() + b'---\n' + body
+        owner.write_bytes(data)
+        return data
+
+    data = write_tags(['evidence'])
+    catalog.run('sync')
+    assert owner.read_bytes() == data
+    invalid = write_tags([42])
+    with pytest.raises(ValueError, match=rf'{path}: .*tags'):
+        catalog.prepare(migrate=True)
+    assert owner.read_bytes() == invalid
+
+
+@pytest.mark.parametrize('path', ['library/note.md', 'catalog/metadata/book.pdf.md'])
+def test_broken_yaml_reports_owner_without_echoing_source(vault, path):
+    owner = vault / path
+    owner.parent.mkdir(parents=True, exist_ok=True)
+    owner.write_bytes(b'---\ntags: [private\n---\n')
+    with pytest.raises(ValueError) as error:
+        Catalog(vault).prepare(migrate=True)
+    assert str(error.value).startswith(f'{path}: invalid_yaml at line ')
+    assert 'private' not in str(error.value)
+
+
+@pytest.mark.parametrize('path', ['library/note.md', 'catalog/metadata/book.pdf.md'])
+@pytest.mark.parametrize('field', ['tags', 'metadata_created'])
+def test_catalog_envelope_errors_hide_input_and_name_owner(vault, path, field):
+    catalog = Catalog(vault)
+    catalog.run('migrate')
+    owner = vault / path
+    record, body = frontmatter(owner.read_bytes())
+    record['title'] = 'Sensitive title'
+    if field == 'tags':
+        del record['frontmatter_schema_version'], record['document_revision']
+        record.update(schema_version=1, tags=['evidence'])
+        owner.write_bytes(emit(record, body))
+        catalog.prepare(migrate=True)
+        record['tags'] = [42]
+    else:
+        del record[field]
+    owner.write_bytes(emit(record, body))
+    with pytest.raises(ValueError) as error:
+        catalog.prepare(migrate=True)
+    assert str(error.value).startswith(f'{path}: $.{field}')
+    assert 'Sensitive title' not in str(error.value)
+    assert 'input_value' not in str(error.value)
+    assert owner.read_bytes() == emit(record, body)
+
+
+@pytest.mark.parametrize(('field', 'value'), [('author', '{secret: private}'), ('source', '42')])
+def test_new_record_redacts_invalid_fields(vault, field, value):
+    path = 'library/note.md'
+    data = f'---\n{field}: {value}\n---\nBody\n'.encode()
+    (vault / path).write_bytes(data)
+    with pytest.raises(ValueError) as error:
+        Catalog(vault).prepare(migrate=True)
+    assert str(error.value).startswith(f'{path}: $.{field}')
+    assert 'private' not in str(error.value) and '42' not in str(error.value)
+    assert (vault / path).read_bytes() == data
+
+
+@pytest.mark.parametrize('version', [None, 2])
+def test_version_errors_name_the_existing_sidecar(vault, version):
+    catalog = Catalog(vault)
+    catalog.run('migrate')
+    path = 'catalog/metadata/book.pdf.md'
+    record, body = frontmatter((vault / path).read_bytes())
+    del record['frontmatter_schema_version'], record['document_revision']
+    if version is not None:
+        record['schema_version'] = version
+    (vault / path).write_bytes(emit(record, body))
+    with pytest.raises(ValueError) as error:
+        catalog.prepare(migrate=True)
+    assert str(error.value).startswith(f'{path}: $.')
+
+
+@pytest.mark.parametrize('path', ['library/note.md', 'catalog/metadata/book.pdf.md'])
+@pytest.mark.parametrize(('header', 'reason'), [
+    ('extra: {nested: [.nan]}', '$.extra.nested.0'),
+    ('extra: !!binary YQ==', '$.extra'),
+    ('author: [42]', '$.author.0'),
+    ('frontmatter_schema_version: 2', 'integer 1'),
+    ('private: x\nprivate: y', 'duplicate'),
+    ('private: &a secret\nb: *a', 'aliases'),
+])
+def test_catalog_validation_context(vault, path, header, reason):
+    catalog = Catalog(vault)
+    catalog.run('migrate')
+    owner = vault / path
+    record, body = frontmatter(owner.read_bytes())
+    for key in ('author', 'frontmatter_schema_version'):
+        if header.startswith(key + ':'):
+            record.pop(key, None)
+    data = emit(record, body).replace(b'---\n', b'---\n' + header.encode() + b'\n', 1)
+    owner.write_bytes(data)
+    with pytest.raises(ValueError) as error:
+        catalog.prepare(migrate=True)
+    assert str(error.value).startswith(path + ': ') and reason in str(error.value)
+    assert 'private' not in str(error.value) and 'secret' not in str(error.value)
+    assert owner.read_bytes() == data
+
+
+def test_generated_header_size_error_names_output(vault):
+    (vault / 'library/note.md').write_text('---\nextra: ' + 'x' * 16300 + '\n---\nBody')
+    with pytest.raises(ValueError, match='catalog/metadata/note.md.md.*16 KiB'):
+        Catalog(vault).prepare(migrate=True)
+
+
+def test_empty_mapping_round_trip(vault):
+    owner = vault / 'library/note.md'
+    owner.write_bytes(b'---\nextra: {}\n---\nBody')
+    catalog = Catalog(vault)
+    catalog.run('migrate')
+    sidecar = vault / 'catalog/metadata/note.md.md'
+    data = sidecar.read_bytes()
+    assert frontmatter(data)[0]['extra'] == {}
+    catalog.run('sync')
+    assert owner.read_bytes() == b'---\nextra: {}\n---\nBody'
+    assert sidecar.read_bytes() == data
+
+
+@pytest.mark.parametrize('missing_date', [False, True])
+def test_conflicting_inline_direct_and_sidecar_owners(vault, missing_date):
+    from uuid import uuid4
+
+    catalog = Catalog(vault)
+    catalog.run('migrate')
+    path = 'library/note.md'
+    record, body = frontmatter((vault / path).read_bytes())
+    claim = dict(record, tags=[])
+    if missing_date:
+        del claim['metadata_created']
+    direct = emit(claim, body).replace(b'tags: []', b'tags: [evidence]')
+    (vault / path).write_bytes(direct)
+    sidecar = vault / 'catalog/metadata/note.md.md'
+    sidecar.write_bytes(emit(dict(record, document_id=str(uuid4())), f'![[{path}]]'.encode()))
+    with pytest.raises(ValueError, match='both claim'):
+        catalog.prepare(migrate=True)
+    assert (vault / path).read_bytes() == direct
+    if missing_date:
+        # Older wrappers retained incomplete author headers as exact evidence.
+        sidecar.write_bytes(emit(dict(record, document_id=str(uuid4()),
+                                      original_frontmatter=frontmatter(direct, check_style=False)[0]), f'![[{path}]]'.encode()))
+        catalog.prepare(migrate=True)
+        sidecar.write_bytes(emit(dict(record, document_id=str(uuid4())), f'![[{path}]]'.encode()))
+    (vault / 'library/SHA256SUMS').write_text(hashlib.sha256(direct).hexdigest() + '  note.md\n')
+    catalog.prepare(migrate=True)
+
+
+def test_impossible_yaml_date_reports_position(vault):
+    (vault / 'library/note.md').write_bytes(b'---\nadded: 2026-02-30\n---\nBody')
+    with pytest.raises(ValueError, match='library/note.md: invalid_yaml.*line 2'):
+        Catalog(vault).prepare(migrate=True)
+
+
+@pytest.mark.parametrize('moved', [None, 'block', 'inline'])
+def test_preserved_edition_sidecar_records_exact_source_metadata(vault, moved):
+    from uuid import uuid4
+
+    catalog = Catalog(vault)
+    catalog.run('migrate')
+    path = 'library/note.md'
+    record, _ = frontmatter((vault / path).read_bytes())
+    sidecar = vault / 'catalog/metadata/note.md.md'
+    if moved:
+        record.update(document_path='library/old.md', tags=['evidence'])
+        source = emit(record, b'Body')
+        if moved == 'inline':
+            source = source.replace(b'tags:\n  - evidence', b'tags: [evidence]').replace(b'tags:\n- evidence', b'tags: [evidence]')
+            assert b'tags: [evidence]' in source
+        (vault / path).write_bytes(source)
+        sidecar.write_bytes(emit(dict(record, document_path=path, document_id=str(uuid4())), f'![[{path}]]'.encode()))
+        with pytest.raises(ValueError, match='both claim'):
+            catalog.prepare(migrate=True)
+        assert (vault / path).read_bytes() == source
+    metadata = dict(record, document_path=path, document_id=str(uuid4()), original_frontmatter=deepcopy(record),
+                    catalog_identity_reason='Distinct editions share an author-supplied ID')
+    sidecar.write_bytes(emit(metadata, f'![[{path}]]'.encode()))
+    catalog.prepare(migrate=True)
+    same_id = dict(metadata, document_id=record['document_id'].replace('-', ''))
+    sidecar.write_bytes(emit(same_id, f'![[{path}]]'.encode()))
+    with pytest.raises(ValueError, match='both claim'):
+        catalog.prepare(migrate=True)
+    metadata['original_frontmatter']['document_revision'] = True
+    sidecar.write_bytes(emit(metadata, f'![[{path}]]'.encode()))
+    with pytest.raises(ValueError, match='both claim'):
+        catalog.prepare(migrate=True)
+    metadata['original_frontmatter'] = dict(deepcopy(record), title='Different edition')
+    sidecar.write_bytes(emit(metadata, f'![[{path}]]'.encode()))
+    with pytest.raises(ValueError, match='both claim'):
+        catalog.prepare(migrate=True)
+
+
+@pytest.mark.parametrize('extra', [b'', b'tags: [evidence]\n', b'tags: [evidence]\ncreated: 2026-04-15T23:30:00-07:00\n'])
+def test_protected_custom_kind_is_source_evidence(vault, extra):
+    folder = vault / 'library/originals'
+    folder.mkdir()
+    data = (b'---\nfrontmatter_schema_version: 1\ndocument_revision: 1\ntitle: Source\n'
+            b'type: report\nextra: {}\nkind: 42\n' + extra + b'---\nBody')
+    (folder / 'note.md').write_bytes(data)
+    catalog = Catalog(vault)
+    catalog.run('migrate')
+    meta, _ = frontmatter((vault / 'catalog/metadata/originals/note.md.md').read_bytes())
+    assert meta['original_frontmatter']['kind'] == 42
+    assert meta['original_frontmatter']['extra'] == {}
+    assert (folder / 'note.md').read_bytes() == data
+    assert catalog.run('check')['status'] == 'valid'
+
+
+def test_protected_kind_and_tags_share_original_evidence(vault):
+    folder = vault / 'library/originals'
+    folder.mkdir()
+    data = b'---\nkind: 42\ntags: [7]\n---\nBody'
+    (folder / 'note.md').write_bytes(data)
+    Catalog(vault).run('migrate')
+    meta, _ = frontmatter((vault / 'catalog/metadata/originals/note.md.md').read_bytes())
+    assert meta['original_frontmatter'] == {'kind': 42, 'tags': [7]}
+    assert meta['tags'] == ['7']
+    assert (folder / 'note.md').read_bytes() == data
+    assert Catalog(vault).run('check')['status'] == 'valid'
+
+
+def test_versioned_note_with_inline_style_gets_sidecar_without_losing_comments(vault):
+    source = vault / 'library/index.md'
+    data = (b'---\nfrontmatter_schema_version: 1\ndocument_revision: 7\ntitle: Note\n'
+            b'original_frontmatter: {prior: true}\n'
+            b'type: note\ntags: [evidence] # retain this comment\n---\nBody')
+    source.write_bytes(data)
+    catalog = Catalog(vault)
+    catalog.run('migrate')
+    assert source.read_bytes() == data
+    meta, _ = frontmatter((vault / 'catalog/metadata/index.md.md').read_bytes())
+    assert meta['tags'] == ['evidence']
+    assert meta['document_revision'] == 1
+    assert meta['original_frontmatter']['document_revision'] == 7
+    assert meta['original_frontmatter']['original_frontmatter'] == {'prior': True}
+    assert catalog.run('check')['status'] == 'valid'
+
+
+def test_generated_header_preserves_required_yaml_quotes(vault):
+    data = b'---\ncustom: {"yes": "value"}\n---\nBody'
+    (vault / 'library/note.md').write_bytes(data)
+    catalog = Catalog(vault)
+    catalog.run('migrate')
+    assert catalog.run('check')['status'] == 'valid'
+    meta, _ = frontmatter((vault / 'catalog/metadata/note.md.md').read_bytes())
+    assert meta['custom'] == {'yes': 'value'}
+    assert (vault / 'library/note.md').read_bytes() == data
+
+
+def test_protected_header_stays_fileable_when_evidence_exceeds_limit(vault):
+    folder = vault / 'library/originals'
+    folder.mkdir()
+    data = (b'---\nfrontmatter_schema_version: 1\ndocument_revision: 1\ntitle: Source\n'
+            b'type: report\nextra: {}\nkind: 42\nsummary: ' + b'x' * 9216 + b'\n---\nBody')
+    (folder / 'note.md').write_bytes(data)
+    catalog = Catalog(vault)
+    catalog.run('migrate')
+    assert catalog.run('check')['status'] == 'valid'
+    assert (folder / 'note.md').read_bytes() == data
+    meta, _ = frontmatter((vault / 'catalog/metadata/originals/note.md.md').read_bytes())
+    assert meta['original_frontmatter']['kind'] == 42
+    assert meta['original_frontmatter']['summary'] == 'x' * 9216
+
+
+def test_compact_sidecar_omits_discarded_date_notices(vault):
+    folder = vault / 'library/originals'
+    folder.mkdir()
+    data = (b'---\n'
+            b'type: report\ncreated: 2026-04-15T23:30:00-07:00\nsummary: ' + b'x' * 9216 + b'\n---\nBody')
+    (folder / 'note.md').write_bytes(data)
+    catalog = Catalog(vault)
+    catalog.run('migrate')
+    assert catalog.run('check')['status'] == 'valid'
+    assert (folder / 'note.md').read_bytes() == data
+    meta, wrapper = frontmatter((vault / 'catalog/metadata/originals/note.md.md').read_bytes())
+    assert b'source_date_diagnostics' not in wrapper
+    assert meta['original_frontmatter']['summary'] == 'x' * 9216
