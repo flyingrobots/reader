@@ -48,6 +48,9 @@ export function parseEdition(json, route, doc) {
   if (
     !e ||
     !strings([e.title, e.date, e.headline, e.summary]) ||
+    [e.intro, e.rulingTitle, e.nextStep].some(
+      (field) => field !== undefined && typeof field !== "string",
+    ) ||
     !Array.isArray(e.items) ||
     !e.items.every(validItem) ||
     !strings(e.identities) ||

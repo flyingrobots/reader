@@ -627,6 +627,8 @@ function drawDebate(model,article){
     if(!report){toggleChat();return;}
     closeContext();openChat(report.path,edition.title+' · Council report',state.prefs.participant);
   }
+  article.classList.add('[&_.document-title]:text-[clamp(28px,3vw,40px)]!','[&_.document-title]:max-w-full!','[&_.document-title]:text-balance');
+  article.closest('.document-shell')?.classList.add('pt-10!');
   mountDebate(host,{edition,item,go,toggle,hidden,mask,chat});
   const dates=[];
   for(const [label,value] of [['Published',item.written],['Added',item.added]]){
