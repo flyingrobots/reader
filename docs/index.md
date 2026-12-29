@@ -20,6 +20,7 @@ This corpus describes how Reader works: its architecture, contracts, capabilitie
 - [ADR 0005: Vault resolution order](decisions/0005-vault-resolution-order.md) — `--root`, `READER_ROOT`, a user-level default, then the checkout binding.
 - [ADR 0008 on deterministic inbox filing](decisions/0008-deterministic-intake-classification.md) — when document metadata, excerpts or a local text sample suffice for filing.
 - [ADR 0017 on models by task](decisions/0017-models-by-task.md) — how each model call inherits or overrides a selection.
+- [ADR 0019 on debate editions](decisions/0019-debate-editions.md) — keep the selected article and its receipts in the standard viewer.
 - [Obsidian Reader sidebar](obsidian-plugin.md) — relationships, dates, filtering, library search, read-aloud, installation, and recovery.
 - [Demo vault](demo.md) — `reader demo`: a disposable example vault with public-domain texts, scripted voices and every feature seeded.
 - [`reader doctor`](doctor.md) — what is installed, what each missing part disables and how to repair it; check identifiers and the JSON schema.
