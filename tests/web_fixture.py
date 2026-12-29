@@ -39,6 +39,14 @@ for entry in plan['entries']:
     slug = re.sub('[^a-z0-9-]','-',entry['source'].split('/')[-1].lower())
     from reader_mcp.intake import destination as filing_destination
     destination = filing_destination(dict(entry, decision={'collection': 'filed', 'slug': slug})) + '/originals/'
+    if entry['source'] == 'inbox/loose-note.md':
+        # The transcript opens this note after the runner chooses a real collection.
+        from reader_mcp.intake import model_context, _resolve_arrival_fields, intake_decision
+        reading = model_context(root, entry)
+        fields, decision, hint = _resolve_arrival_fields(root, entry, reading)
+        options = intake_decision.collection_options(reading['existing_collections'], fields['project'], hint)
+        decision = decision or dict(collection=options[0], slug=fields['slug'])
+        destination = filing_destination(dict(entry, decision=decision)) + '/originals/'
     for row in entry['files']:
         previous = 'library/filed/' + (entry['source'].split('/')[-1] + '/' if entry['is_directory'] else '') + row['path']
         replacements[previous] = destination + row['path']
