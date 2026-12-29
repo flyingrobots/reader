@@ -809,7 +809,10 @@ def test_listening_checks_run_after_the_exchange_in_order_one_at_a_time(tmp_path
     conversations = service(root)
     chat = new_chat(conversations)
     conversations.send(chat['id'], '@claude what is this?', 'You')
-    chat = settle(conversations, chat['id'], 2)
+    # settle checks for idle after reading the chat. Both listening checks
+    # can finish between those operations without changing the message count.
+    settle(conversations, chat['id'], 2)
+    chat = conversations.chats.read(chat['id'])
     checks = listened(root)
     assert [c['argv'][c['argv'].index('--name') + 1] for c in checks] == ['Reader librarian', 'Agy'], 'other enabled voices, registry order'
     # Start order is the call log's append order (each fake call appends as it begins), not wall-clock stamps from separate
@@ -832,7 +835,6 @@ def test_listening_checks_run_after_the_exchange_in_order_one_at_a_time(tmp_path
     # Random choice is not an addressed exchange: no listening checks.
     conversations.send(chat['id'], 'Anything else?', 'You')
     settle(conversations, chat['id'], 4)
-    time.sleep(.3)
     assert len(listened(root)) == 2
 
 
