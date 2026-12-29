@@ -396,7 +396,10 @@ class Chain:
         return names[0]
 
     def loaded(self, client):
-        rows = client.native_models()
+        try:
+            rows = client.native_models()
+        except OSError:
+            return None  # The standard endpoint answered. Native load state is optional.
         return None if rows is None else [m['id'] for m in rows if m.get('state') == 'loaded']
 
     def start_local(self, client, local):
