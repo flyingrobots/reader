@@ -7,6 +7,7 @@ from pathlib import Path
 import sys
 import sqlite3
 
+from . import debate_run
 from .store import Store, Submission
 from .container_process import ProcessError
 
@@ -15,6 +16,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Deliver, search, and read Reader documents")
     parser.add_argument("--root", help="Reader vault path (else READER_ROOT, then `reader config vault`)")
     commands = parser.add_subparsers(dest="command", required=True)
+    debate_run.register(commands.add_parser("debate", help="Run isolated WASI participants"))
     ingest = commands.add_parser("ingest", help="Read a submission JSON file; use - for stdin")
     ingest.add_argument("request")
     annotate = commands.add_parser("annotate", help="Read/write shared passage annotations from JSON; - reads stdin")
@@ -107,6 +109,8 @@ def main(argv=None):
         "vault", help="Print the vault commands use and the rule that selected it; with PATH, make it the default")
     config_vault.add_argument("path", nargs="?", help="Vault to use when --root and READER_ROOT are absent")
     args = parser.parse_args(argv)
+    if args.command == "debate":
+        sys.exit(debate_run.run(args, parser))
     if args.command == 'doctor':  # Runs without a vault, so a missing vault is a reported check, not a usage error.
         from .doctor import main as run_doctor
         sys.exit(run_doctor(args.root, args.json))

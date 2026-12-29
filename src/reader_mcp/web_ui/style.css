@@ -274,7 +274,7 @@ body.two-page .article-art{break-inside:avoid}body.two-page .article-art .art-su
 .art-surface>canvas,.art-surface>img{display:block;width:100%;height:100%;object-fit:cover}
 .article .article-art img{margin:0;max-width:none}
 .art-caption{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:8px;font:600 9px/1.4 var(--font-sans);letter-spacing:.12em;text-transform:uppercase;color:var(--muted-foreground)}
-.art-caption .art-note-toggle{font:inherit;letter-spacing:inherit;text-transform:inherit;color:var(--muted-foreground);padding-inline:0}
+.art-caption .art-focus-toggle,.art-caption .art-note-toggle{font:inherit;letter-spacing:inherit;text-transform:inherit;color:var(--muted-foreground);padding-inline:0}
 .art-caption .art-note-toggle:hover,.art-caption .art-note-toggle[aria-expanded=true]{color:var(--foreground)}
 .art-credit{color:var(--muted-foreground);text-align:right}
 .art-note{margin:12px 0 0;padding:16px 18px;background:var(--card);border-radius:8px;font:400 15px/1.55 var(--font-serif);color:var(--foreground);max-width:68ch}
@@ -289,7 +289,6 @@ body.two-page .article-art{break-inside:avoid}body.two-page .article-art .art-su
 @media(max-width:640px){.cover-art .art-surface{aspect-ratio:16/10}.art-figure{margin-bottom:36px}.art-caption{flex-wrap:wrap}}
 /* The art focus view (#147): one piece full screen, its note and Regenerate this as overlays. */
 html.art-focusing,html.art-focusing body{overflow:hidden}
-.art-caption .art-focus-toggle{font:inherit;letter-spacing:inherit;text-transform:inherit;color:var(--muted-foreground);padding-inline:0}
 .art-caption .art-focus-toggle:hover{color:var(--foreground)}
 .art-focus{position:fixed;inset:0;z-index:80;background:var(--background);color:var(--foreground);display:block}
 .art-focus:focus{outline:none}
@@ -457,3 +456,15 @@ body:not(.two-page) #article{max-width:var(--article-width,65ch)}
 @media(max-width:700px){.document-shell{padding-bottom:calc(172px + env(safe-area-inset-bottom,0px))}.summon{bottom:152px}}
 
 @media(max-width:240px){.statusline{padding-inline:2px}.statusline #mobile-dock{gap:1px}}
+
+/* The marker occupies no space in the source text or page columns. */
+#article [data-named-bookmark]::before {
+  content: "";
+  position: absolute;
+  margin-inline-start: -0.9em;
+  width: 0.55em;
+  height: 0.9em;
+  background: currentColor;
+  clip-path: polygon(0 0,100% 0,100% 100%,50% 75%,0 100%);
+  pointer-events: none;
+}

@@ -35,6 +35,7 @@ import {createKeys,closest as keysClosest} from './keys.mjs';
 import {createTutor} from './tutor.mjs';
 import {installVisual} from './visual.mjs';
 import {installPlace,shownTop} from './place.mjs';
+import {installNamedBookmarks} from './named-bookmarks.mjs';
 import {installLists} from './lists.mjs';
 import {installStatusPriority} from './status-priority.mjs';
 import {SETTINGS,adminHash,adminPath,adminPathFromHash,adminRoute,isAdminPath,libraryReturn} from './admin-routes.mjs';
@@ -118,7 +119,10 @@ for (const type of ['paragraph_open','heading_open','blockquote_open','bullet_li
       const begin = offset + env.lineOffsets[token.map[0]];
       const end = offset + env.lineOffsets[token.map[1]];
       // A table is a place to keep, not a passage to annotate, so it stays out of the source-range lookups.
-      if(type==='table_open')token.attrSet('data-place-start', env.codePoint(begin));
+      if(type==='table_open'){
+        token.attrSet('data-place-start', env.codePoint(begin));
+        token.attrSet('data-place-end', env.codePoint(Math.min(end, env.full.length)));
+      }
       else{token.attrSet('data-source-start', env.codePoint(begin));token.attrSet('data-source-end', env.codePoint(Math.min(end, env.full.length)));}
     }
     return original ? original(tokens, index, options, env, self) : self.renderToken(tokens, index, options);
@@ -796,6 +800,7 @@ async function navigate(path,{thread=null,fragment='',record=true,commit=null,at
     if(doc.preview){if(fragment)article.querySelector('#'+CSS.escape(fragment))?.scrollIntoView({block:'start'});settleFocus();return;}
     if(!historical&&(doc.kind==='.md' || doc.kind==='.markdown'))await secondary('Margins',loadDiscussion);
     if(id!==state.routeId)return;
+    if(!historical)namedBookmarks.load();
     if(!historical)prose.attach(article,doc);  // Prose colors are for the current edition only.
     if(!historical&&!['changed','unavailable'].includes(changes?.status))await secondary('Read mark',()=>markRead(doc,path,title,author));
     if(id!==state.routeId)return;
@@ -1601,7 +1606,7 @@ function position(){
 function restorePlace(spot){
   const size=el=>+el.dataset.sourceEnd-el.dataset.sourceStart;
   const blocks=spot.page?[...document.querySelectorAll(`#article [data-pdf-page="${spot.page}"]`)]:spot.offset!=null?[...[...document.querySelectorAll(`#article [data-source-start="${spot.offset}"]`)].filter(el=>!el.closest('.document-embed')).sort((a,b)=>size(a)-size(b)),...[...document.querySelectorAll(`#article [data-place-start="${spot.offset}"]`)].filter(el=>!el.parentElement.closest('.document-embed'))]:[];
-  const target=blocks[0];if(!target){reading.seek(spot.progress??0,false);return;}
+  const target=spot.block||blocks[0];if(!target){reading.seek(spot.progress??0,false);return;}
   const range=document.createRange();range.selectNode(target);
   if(!reading.reveal(range,false)){const r=target.getBoundingClientRect();scrollToPosition(shown()+r.top+r.height*(spot.fraction||0)-innerHeight*.22,false,target,spot.fraction||0);}
   reading.update();
@@ -1619,7 +1624,8 @@ async function openAt(item){
   if(item.sha256&&item.sha256!==state.doc.sha256){toast('This edition changed since then; showing the start of the document.');return;}
   if(item.start!=null)seekChange(item.start,item.end??item.start);
 }
-({registers,quickfix,marks,jumps,lists:panels}=installLists({showPanel,hidePanel,state,api,notify,openAt,position,goTo,param,onChange:()=>{syncChips();reading?.updateStatus();}}));
+const namedBookmarks=installNamedBookmarks({unavailable:()=>needsReader('namedBookmarks')?NEEDS_READER:null,state,api,reading:()=>reading,panels:()=>panels,restorePlace,navigate,toast,report});
+({registers,quickfix,marks,jumps,lists:panels}=installLists({namedBookmarks,showPanel,hidePanel,state,api,notify,openAt,position,goTo,param,onChange:()=>{syncChips();reading?.updateStatus();}}));
 const focusedLink=()=>{const a=document.activeElement;return a?.matches?.('a[href]')&&article()?.contains(a)?a:null;};
 const linkActions={
   preview:a=>links.preview(a),
@@ -1768,6 +1774,7 @@ keys.map(
   {keys:'?',run:inShell('?',()=>openHelp()),group:R,help:'This map of keys'},
   {keys:':',run:()=>keys.openLine(),group:R,help:'Type a command in the status line (see Command line below)'},
   // Marks, jumps and lists.
+  {keys:'B',run:()=>namedBookmarks.add(),group:M,help:'Bookmark this block'},
   {keys:'m{a-z}',run:({args})=>marks.set(args[0]),group:M,display:'m a–z',help:'Mark your place in this edition'},
   {keys:"'{mark}",run:({args})=>marks.jump(args[0]),group:M,display:"' a–z / ' '",help:'Return to a mark; `\'` `\'` returns to where you were before the last jump'},
   {keys:'<C-o>',run:({count})=>jumps.back(count),group:M,display:'Ctrl o / Ctrl i',help:'Back / forward through the places you jumped from, across documents'},
@@ -1914,6 +1921,9 @@ keys.command({name:'cclose',help:'Hide the location list',run:()=>panels.close()
 keys.command({name:'cnext',aliases:['cn'],help:'Next location',run:()=>quickfix.step(1)});
 keys.command({name:'cprev',aliases:['cp','cprevious'],help:'Previous location',run:()=>quickfix.step(-1)});
 keys.command({name:'cclear',help:'Empty the location list',run:()=>quickfix.clear()});
+keys.command({name:'bookmark',args:'[label]',help:'Bookmark this block',run:label=>namedBookmarks.add(label)});
+keys.command({name:'bookmarkdoc',args:'[label]',help:'Bookmark the whole document',run:label=>namedBookmarks.add(label,true)});
+keys.command({name:'bookmarks',help:'Open, rename or delete a bookmark here',run:()=>namedBookmarks.show()});
 keys.command({name:'marks',help:'Your marks, in this document first',run:()=>panels.open('marks')});
 keys.command({name:'registers',aliases:['reg','display','di'],help:'What you have yanked, with citations',run:()=>panels.open('registers')});
 keys.command({name:'guide',help:'Open the built-in Reader Guide',run:()=>navigate(':guide/index.md')});

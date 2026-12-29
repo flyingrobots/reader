@@ -23,7 +23,7 @@ from . import clock
 from .annotations import Annotations
 from .art import ArtMissing, ArtOwned, Studio
 from .browse import Browse
-from .bookmarks import Bookmarks
+from .bookmarks import Bookmarks, NamedBookmarks
 from .display import shown
 from .companions import Companions, colorful_paths
 from .coding_api import CodingJobs
@@ -1767,6 +1767,16 @@ class WebHandler(BaseHTTPRequestHandler):
                     self.json(library.annotations.dispatch(request))
                 elif parsed.path == '/api/seen':
                     self.json(library.engagement.seen(**request))
+                elif parsed.path == '/api/named-bookmarks':
+                    path = request.get('path')
+                    file = library.path(path)
+                    digest = library.digest(path)
+                    data = None
+                    if file.suffix.lower() in TEXT_TYPES and file.stat().st_size <= MAX_DOCUMENT:
+                        data = file.read_bytes()
+                        if hashlib.sha256(data).hexdigest() != digest:
+                            raise ValueError('Document changed while reading')
+                    self.json(NamedBookmarks(library.root).apply(request, digest, data))
                 elif parsed.path == '/api/bookmark':
                     if library.digest(request.get('path', '')) != request.get('source_sha256'):
                         raise ValueError('Source changed; reopen before saving a reading position')

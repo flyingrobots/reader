@@ -139,7 +139,8 @@ export function installReading({scratchStatus, statusOverride, onStatus, mayCurl
   function capture(){
     // Inbox previews and historical versions are read-only: no reading position is saved for them.
     if(!state.doc||state.doc.preview||state.doc.historical)return null;
-    const blocks=[...document.querySelectorAll('#article [data-source-start], #article [data-pdf-page]')].filter(el=>!el.closest('.document-embed'));
+    const selector='#article [data-source-start], #article [data-pdf-page]';
+    const blocks=[...document.querySelectorAll(book?selector+', #article table[data-place-start][data-place-end]':selector)].filter(el=>!el.closest('.document-embed'));
     let target=null,fraction=0;
     if(book){
       const box=book.viewport.getBoundingClientRect();
@@ -284,7 +285,7 @@ export function installReading({scratchStatus, statusOverride, onStatus, mayCurl
     if(focused){if(book)loadTurner().then(()=>turnerModule?.scheduleWarm(0));return;}
     turner?.finish();turner?.dispose?.();turner=null;turnerLoad=null;
   }
-  return {swapLayout,prepare,restore,leave,save,capture,update,pips,hasBook,paneFocus,progress:()=>clamp(progress()),isTurning:()=>!!book?.animating,placeAtEnd,turn,seek,seekSpread(index,animate){finishReflow();seekSpread(index,animate);},reveal,revealLine,updateStatus,reflow(){measureBook();pips();notify('reflow');},subscribe(listener){listeners.add(listener);return ()=>listeners.delete(listener);},
+  return {finishReflow,swapLayout,prepare,restore,leave,save,capture,update,pips,hasBook,paneFocus,progress:()=>clamp(progress()),isTurning:()=>!!book?.animating,placeAtEnd,turn,seek,seekSpread(index,animate){finishReflow();seekSpread(index,animate);},reveal,revealLine,updateStatus,reflow(){measureBook();pips();notify('reflow');},subscribe(listener){listeners.add(listener);return ()=>listeners.delete(listener);},
     /** Two-page geometry for spread-based consumers; null in continuous reading. */
     geometry(){return book?{viewport:book.viewport,article:book.article,stride:book.stride,columns:book.columns,pages:book.pages,spreads:book.spreads,spread:Math.round(book.viewport.scrollLeft/book.stride)}:null;},toggleZen(){state.prefs.zen=!state.prefs.zen;document.body.classList.toggle('zen',state.prefs.zen);savePrefs();updateStatus();}};
 }
