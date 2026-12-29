@@ -279,14 +279,14 @@ def source_frontmatter(data, *, preserve_date_scalars=False):
     return ({}, body) if raw is None else (_json_value(raw), body)
 
 
-def frontmatter(data, *, owner=None):
+def frontmatter(data, *, owner=None, check_style=True):
     """Shared strict codec for callers that require a complete valid header."""
     raw, body, header = decode_frontmatter(data)
     if raw is None:
         return {}, body
     clean = _json_value(raw)
     explicit = any(key in clean for key in ('frontmatter_schema_version', 'document_revision'))
-    if explicit:
+    if explicit and check_style:
         issues = _style_diagnostics(header)
         if issues:
             issue = issues[0]
@@ -295,7 +295,14 @@ def frontmatter(data, *, owner=None):
                 raise ValueError(f"{owner}: {field}: {issue['message']}")
             raise ValueError(issue['message'])
     if explicit:
-        validate_record(clean, 'envelope' if catalog_record(clean) else 'document')
+        try:
+            validate_record(clean, 'envelope' if catalog_record(clean) else 'document')
+        except ValidationError as exc:
+            if owner is None:
+                raise
+            error = exc.errors(include_input=False, include_url=False)[0]
+            field = '.'.join(map(str, error['loc']))
+            raise ValueError(f"{owner}: $.{ascii(field)[1:-1][:240]}: {error['type']}") from None
     return clean, body
 
 

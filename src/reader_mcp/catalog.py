@@ -27,7 +27,7 @@ MAX_GENERATED_BYTES = 256 * 1024 * 1024
 MAX_SQL_PAGES = 131072  # 512 MiB at the standard page size.
 BLOCK = 1024 * 1024
 from .metadata import (CatalogEnvelope as Metadata,
-                       frontmatter, source_frontmatter, validate_record)
+                       FrontmatterError, frontmatter, source_frontmatter, validate_record)
 from .junk import os_junk
 from .source_dates import project_dates, date_notices
 
@@ -172,7 +172,10 @@ class Catalog:
     def sidecars(self):
         records = {}
         for path, data in self.sidecar_sources().items():
-            original, body = frontmatter(data, owner=path)
+            try:
+                original, body = frontmatter(data, owner=path, check_style=False)
+            except FrontmatterError as exc:
+                raise ValueError(f'{path}: {exc.code}') from None
             meta = validated(original)
             target = meta['document_path']
             if f'![[{target}]]' not in body.decode('utf-8'):
@@ -271,11 +274,13 @@ class Catalog:
                                and not any(key in original for key in (
                                    'schema_version', 'frontmatter_schema_version', 'document_revision', 'document_id')))
                 if markdown and not source_only:
-                    strict_original, body = frontmatter(source, owner=path)
+                    strict_original, body = frontmatter(source, owner=path, check_style=path in protected)
                     if path not in protected:
                         original = strict_original
-            except ValueError:
+            except ValueError as exc:
                 if path not in protected:
+                    if isinstance(exc, FrontmatterError):
+                        raise ValueError(f'{path}: {exc.code}') from None
                     raise
                 # Receipt-protected source headers are evidence, not catalog owners.
                 # Keep their bytes and give an independent sidecar the diagnostics.

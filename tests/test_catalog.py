@@ -233,12 +233,34 @@ def test_same_size_and_mtime_edit_between_plan_and_publish_is_detected(vault, mo
 
 
 @pytest.mark.parametrize('path', ['library/note.md', 'catalog/metadata/book.pdf.md'])
-def test_invalid_block_list_identifies_owner_and_field_before_migration(vault, path):
+def test_catalog_accepts_flow_collections_but_rejects_invalid_values(vault, path):
+    import yaml
+
+    catalog = Catalog(vault)
+    catalog.run('migrate')
+    owner = vault / path
+    record, body = frontmatter(owner.read_bytes())
+
+    def write_tags(tags):
+        header = yaml.safe_dump(dict(record, tags=tags), default_flow_style=True)
+        data = b'---\n' + header.encode() + b'---\n' + body
+        owner.write_bytes(data)
+        return data
+
+    data = write_tags(['evidence'])
+    catalog.prepare(migrate=True)
+    assert owner.read_bytes() == data
+    invalid = write_tags([42])
+    with pytest.raises(ValueError, match=rf'{path}: .*tags'):
+        catalog.prepare(migrate=True)
+    assert owner.read_bytes() == invalid
+
+
+@pytest.mark.parametrize('path', ['library/note.md', 'catalog/metadata/book.pdf.md'])
+def test_broken_yaml_reports_owner_without_echoing_source(vault, path):
     owner = vault / path
     owner.parent.mkdir(parents=True, exist_ok=True)
-    data = b'---\nfrontmatter_schema_version: 1\ntags: [evidence]\n---\nPrivate body.\n'
-    owner.write_bytes(data)
+    owner.write_bytes(b'---\ntags: [private\n---\n')
     with pytest.raises(ValueError) as error:
         Catalog(vault).prepare(migrate=True)
-    assert str(error.value) == f'{path}: $.tags: Use block lists; empty lists may use [].'
-    assert owner.read_bytes() == data
+    assert str(error.value) == f'{path}: invalid_yaml'
