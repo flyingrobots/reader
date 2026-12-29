@@ -176,6 +176,14 @@ are invalid. Invalid output or stale identity cannot authorize filing. Original
 writing namespaces belonging to Reader librarian, Agy and Claude are reserved,
 as are directory names excluded by Browse, such as `assets`, `reading` and `evidence`.
 
+For a delivery whose primary file is a diff (`.diff`), JSON (`.json`) or Zsh
+script (`.zsh`), Reader checks a bounded prefix locally for nonblank UTF-8
+text without NUL bytes. It uses the delivery title, file type and byte count
+to describe the item. A matching project collection permits the usual
+deterministic filing. Reader never runs the script, sends these file bodies
+to the model or uses the receipt itself as reading material. This check
+does not validate the file syntax or add support for displaying the format.
+
 PDFs supply extracted text and embedded title/author fields through the existing
 `pypdf` dependency. Metadata is labelled untrusted and never becomes verified
 authorship or filing authority. Extracted restriction markings remain visible to

@@ -10,7 +10,9 @@ from reader_mcp.portable_links import digest
 from test_intake import vault  # noqa: F401
 
 
-def _write_receipt_bundle(vault: Path, name: str, filename: str, content: str, provenance: dict[str, str]) -> dict:
+def _write_receipt_bundle(
+    vault: Path, name: str, filename: str, content: str, provenance: dict[str, str], *, title: str = '',
+) -> dict:
     bundle = vault / 'inbox' / name
     bundle.mkdir(parents=True, exist_ok=True)
     doc = bundle / filename
@@ -23,6 +25,8 @@ def _write_receipt_bundle(vault: Path, name: str, filename: str, content: str, p
         'provenance': provenance,
         'files': [{'path': filename, 'bytes': len(raw), 'sha256': digest(raw)}],
     }
+    if title:
+        receipt['title'] = title
     (bundle / 'receipt.json').write_text(json.dumps(receipt), encoding='utf-8')
     return intake.snapshot(vault, f'inbox/{name}')
 
@@ -124,6 +128,49 @@ def test_unstructured_markdown_extracts_heading_title_and_prose_summary(vault: P
     assert decision['slug'] == 'quick-observation'
     assert decision['summary'] == 'First paragraph explains the finding clearly.'
     assert decision['collection'] == 'notes'
+
+
+@pytest.mark.parametrize(('filename', 'content'), [
+    ('changes.diff', '--- old/item\n+++ new/item\n@@ -1 +1 @@\n-before\n+after\n'),
+    ('inventory.json', '{"items": ["private example"]}\n'),
+    ('procedure.zsh', '#!/bin/zsh\nexit 44\n'),
+])
+def test_receipted_text_artifact_uses_delivery_title_without_a_model(
+    vault: Path, filename: str, content: str, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    (vault / 'library/example').mkdir()
+    key = '00000000-0000-4000-8000-000000000123'
+    entry = _write_receipt_bundle(vault, key, filename, content, {'project': 'Example'}, title='Review materials')
+    monkeypatch.setattr(intake, 'model_call', lambda *_a, **_kw: pytest.fail('Unexpected model call'))
+
+    decision = intake.classify(vault, vault / '.reader/inbox-runner', entry, 'unused')
+
+    assert decision['disposition'] == 'file'
+    assert decision['collection'] == 'example'
+    assert decision['title'] == 'Review materials'
+    assert decision['author'] == ''
+    assert str(len(content.encode())) in decision['summary']
+    assert content.strip() not in decision['summary']
+    sample, = intake.model_context(vault, entry)['reading']
+    assert sample['path'] == filename
+    assert sample['excerpt'] == ''
+    assert sample['complete'] is False
+    assert intake.validate_decision(decision, entry) == decision
+
+
+@pytest.mark.parametrize(('title', 'content'), [
+    ('Review materials', ' \n'),
+    ('Review materials', 'binary\x00data'),
+    ('', '{"items": []}'),
+])
+def test_text_artifact_needs_readable_text_and_a_delivery_title(vault: Path, title: str, content: str) -> None:
+    (vault / 'library/example').mkdir()
+    entry = _write_receipt_bundle(
+        vault, '00000000-0000-4000-8000-000000000124', 'data.json', content, {'project': 'Example'}, title=title,
+    )
+    context = intake.model_context(vault, entry)
+    _, decision = intake_decision.resolve_deterministic(entry, context, {}, None, 'Example', 'data.json')
+    assert decision is None
 
 
 def test_binary_only_arrival_without_readable_text_calls_model(vault: Path, monkeypatch: pytest.MonkeyPatch) -> None:
