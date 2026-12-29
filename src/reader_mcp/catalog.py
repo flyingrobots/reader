@@ -27,7 +27,7 @@ MAX_GENERATED_BYTES = 256 * 1024 * 1024
 MAX_SQL_PAGES = 131072  # 512 MiB at the standard page size.
 BLOCK = 1024 * 1024
 from .metadata import (CatalogEnvelope as Metadata,
-                       MAX_HEADER, AuthoringStyleError, FrontmatterError, catalog_header_error, frontmatter,
+                       MAX_HEADER, AuthoringStyleError, FrontmatterError, catalog_header_error, catalog_record, frontmatter,
                        source_frontmatter, validate_record, version_error)
 from .junk import os_junk
 from .source_dates import project_dates, date_notices
@@ -336,10 +336,11 @@ class Catalog:
                 direct_owner = (path not in protected and _source_id(original) is not None
                                 and original.get('document_path') == path
                                 and ('schema_version' in original or 'frontmatter_schema_version' in original))
-                # An explicitly reconciled edition retains the complete author header as evidence.
-                reconciled = (isinstance(meta.get('catalog_identity_reason'), str)
-                              and meta['catalog_identity_reason'].strip()
-                              and canonical(meta.get('original_frontmatter')) == canonical(original))
+                # Older wrappers retained partial author identities verbatim.
+                # Complete owners additionally require explicit reconciliation.
+                reason = meta.get('catalog_identity_reason')
+                reconciled = (direct_owner and canonical(meta.get('original_frontmatter')) == canonical(original)
+                              and (not catalog_record(original) or (isinstance(reason, str) and reason.strip())))
                 if (direct_owner and not reconciled) or _source_id(original) == UUID(meta['document_id']):
                     raise ValueError(f'Direct metadata and sidecar both claim {path}')
             elif path not in protected and 'document_id' in original and ('schema_version' in original or 'frontmatter_schema_version' in original):

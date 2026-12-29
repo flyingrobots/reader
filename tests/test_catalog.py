@@ -383,6 +383,12 @@ def test_conflicting_inline_direct_and_sidecar_owners(vault, missing_date):
     with pytest.raises(ValueError, match='both claim'):
         catalog.prepare(migrate=True)
     assert (vault / path).read_bytes() == direct
+    if missing_date:
+        # Older wrappers retained incomplete author headers as exact evidence.
+        sidecar.write_bytes(emit(dict(record, document_id=str(uuid4()),
+                                      original_frontmatter=frontmatter(direct, check_style=False)[0]), f'![[{path}]]'.encode()))
+        catalog.prepare(migrate=True)
+        sidecar.write_bytes(emit(dict(record, document_id=str(uuid4())), f'![[{path}]]'.encode()))
     (vault / 'library/SHA256SUMS').write_text(hashlib.sha256(direct).hexdigest() + '  note.md\n')
     catalog.prepare(migrate=True)
 
