@@ -742,7 +742,8 @@ class VoiceRunner:
                 self.positions()
             try:
                 # Even a preflight refusal appends a reply to the same chat file.
-                self.wait_for_commits(turn)
+                if not turn.get('task_id'):
+                    self.wait_for_commits(turn)
                 self.run(turn)
             except Exception as exc:  # A turn failure is reported, never raised into the server.
                 if os.environ.get('READER_DEBUG'):

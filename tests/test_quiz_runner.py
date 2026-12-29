@@ -379,3 +379,14 @@ def test_http_generation_and_result_require_token_and_report_reading_log(library
         connection.close()
         server.shutdown()
         server.server_close()
+
+
+def test_article_preflight_can_refuse_while_chat_commit_is_blocked(library):
+    runner = library.conversations.runner
+    chat = library.conversations.create(PATH, 'Reader')['chat']
+    runner.capacity = lambda root: False
+    with runner.quiet:
+        runner.commit_later(chat['id'], 'Pending chat')
+        task = generate(library)
+        job = settle(library, task)
+        assert job['state'] == 'failed' and 'free disk space' in job['error']
