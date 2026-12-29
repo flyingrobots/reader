@@ -392,7 +392,7 @@ class Chain:
             return local['model']
         names = [m for m in client.models() if not re.search(r'embed|bge|minilm|e5-', m, re.I)]
         if not names:
-            raise ModelFailure('unavailable', 'lists no text model')
+            raise ModelFailure('unavailable', 'lists no text model. Load a text model or set local.model to an installed model ID')
         return names[0]
 
     def loaded(self, client):
@@ -406,7 +406,10 @@ class Chain:
             reachable = True
         except (OSError, ValueError):
             reachable = False
-        missing = bool(local['model'] and reachable and local['model'] not in (self.loaded(client) or [local['model']]))
+        # A reachable LM Studio can report zero loaded models. Only None means
+        # the server cannot tell us its load state.
+        loaded = self.loaded(client) if reachable and local['model'] else None
+        missing = loaded is not None and local['model'] not in loaded
         if reachable and not missing:
             return
         how = local['start']

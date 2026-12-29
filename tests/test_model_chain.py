@@ -64,6 +64,7 @@ class FakeCLI:
 
     def load(self, key):
         self.calls.append(('load', key))
+        self.client.loaded_models.append(key)
 
 
 def nullgpu(note):
@@ -229,6 +230,36 @@ def test_reader_starts_lm_studio_when_it_is_down_and_loads_the_chosen_model(setu
     assert fake.calls == [('start', 1234), ('load', 'big-model')]
     assert client.asked[0][0] == 'big-model'
     assert ('local', 'starting') in states(runtime)
+
+
+class LoadedOnlyClient(FakeClient):
+    """LM Studio with just-in-time loading disabled."""
+
+    def models(self, timeout: float = 1.5) -> list[str]:
+        return self.loaded_models.copy()
+
+
+def test_empty_model_list_explains_how_to_recover(setup) -> None:
+    root, runtime, _, make = setup
+    write_config(root, {'order': ['local']})
+    client = LoadedOnlyClient()
+    fake = FakeCLI(client)
+    with pytest.raises(model_chain.NoModelAnswered, match=r'Load a text model or set local\.model'):
+        decide(make(client=client, cli=fake), runtime)
+    assert fake.calls == []
+    assert client.asked == []
+
+
+def test_reachable_empty_lm_studio_loads_the_configured_model(setup) -> None:
+    root, runtime, _, make = setup
+    write_config(root, {'order': ['local'], 'local': {'model': 'small-model'}})
+    client = LoadedOnlyClient()
+    fake = FakeCLI(client)
+
+    assert decide(make(client=client, cli=fake), runtime) == (ANSWER, 'local')
+    assert fake.calls == [('load', 'small-model')]
+    assert client.models() == ['small-model']
+    assert client.asked[0][0] == 'small-model'
 
 
 def test_local_start_uses_real_client_port(setup, tmp_path: Path,

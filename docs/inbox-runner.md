@@ -102,7 +102,10 @@ with that reason; `lmstudio` (the default) runs `lms server start` and loads
 an absolute program path, run without a shell, with a 5-minute limit. Only a browser
 on the vault machine can see or change it, since it names a program to run there.
 Shell aliases are not available: name the script itself. An empty `local.model` uses
-the first text model the server lists. `READER_MODEL_CHAIN=codex,claude` overrides
+the first text model the server lists. When LM Studio has just-in-time loading
+disabled and no text model loaded, set `local.model` to an installed model ID.
+With `local.start` set to `lmstudio`, Reader loads that model even if the server
+is already running with an empty model list. `READER_MODEL_CHAIN=codex,claude` overrides
 the order for one process.
 
 ## Entry points
