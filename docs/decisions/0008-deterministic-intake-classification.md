@@ -20,6 +20,31 @@ Inbox intake previously asked the configured model to produce a full 10-field JS
 3. **Minimal-choice LLM fallback:** When an LLM call is still needed (for example, when `collection` is not yet established or a mixed bundle includes an unreadable PDF), keep the model's task minimal: present the pre-extracted fields and ask the model only to select `choice` from an explicit `enum` of available collection options (plus `defer` with a `reason`), then assemble the full validated decision in Python.
 4. **Oversized context preservation:** Arrivals exceeding the single-call context budget retain the existing bounded map-reduce classification path.
 
+### Extension on 2026-12-28 for delivered diffs, JSON and Zsh scripts
+
+A delivery can identify a useful file even when its contents offer no prose
+summary. A patch or script can also contain private values. For a receipt's
+declared primary document ending in `.diff`, `.json` or `.zsh`, accept the
+following evidence in place of a prose excerpt.
+
+- Reader checks up to the first 16,000 bytes locally. The sample must decode
+  as UTF-8, contain non-whitespace text and have no NUL. A partial character
+  at the sample limit can be left out only when more file bytes remain.
+  The receipt itself and attachments cannot supply this evidence.
+- The cleaned delivery title labels the item. The description gives the
+  format indicated by the extension, the inventoried byte count and the
+  limits of the check. It attributes the title to the receipt. This does
+  not verify syntax, authorship, file contents or the sender's claims.
+- The existing rules still require a title, a description and a matching
+  non-reserved collection for automatic filing. Every inventoried PDF
+  still needs a readable excerpt. A sample cannot override PDF deferral,
+  snapshot checks, decision validation or the oversized context path.
+
+Reader never executes these files or includes their bodies in classification
+prompts, even when a model must choose a collection. Delivery metadata and
+other supported excerpts remain subject to the [inbox provider and privacy
+settings](../inbox-runner.md). This decision grants no new display support.
+
 ## Consequences
 
 - Arrivals with complete provenance/frontmatter and an existing project collection are classified deterministically in Python with no model latency or formatting failures.

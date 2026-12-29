@@ -105,8 +105,11 @@ Shell aliases are not available: name the script itself. An empty `local.model` 
 the first text model the server lists. When LM Studio has just-in-time loading
 disabled and no text model loaded, set `local.model` to an installed model ID.
 With `local.start` set to `lmstudio`, Reader loads that model even if the server
-is already running with an empty model list. `READER_MODEL_CHAIN=codex,claude` overrides
-the order for one process.
+is already running with an empty model list. If the `lms` command is unavailable
+and the running server lists the configured model, Reader lets the server load
+it on the first chat request. Reader holds the GPU lock through startup, model
+loading and inference. `READER_MODEL_CHAIN=codex,claude` overrides the order
+for one process.
 
 ## Entry points
 
@@ -183,6 +186,8 @@ to describe the item. A matching project collection permits the usual
 deterministic filing. Reader never runs the script, sends these file bodies
 to the model or uses the receipt itself as reading material. This check
 does not validate the file syntax or add support for displaying the format.
+See [ADR 0008](decisions/0008-deterministic-intake-classification.md) for the
+sample limits and filing criteria.
 
 PDFs supply extracted text and embedded title/author fields through the existing
 `pypdf` dependency. Metadata is labelled untrusted and never becomes verified

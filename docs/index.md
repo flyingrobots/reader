@@ -17,6 +17,7 @@ This corpus describes how Reader works: its architecture, contracts, capabilitie
 - [ADR 0002: Keyboard feedback](decisions/0002-keyboard-feedback.md) — active sequences, inline completion and temporary command history.
 - [ADR 0004: Unfinished key sequences do not time out](decisions/0004-sequences-do-not-time-out.md) — a started sequence waits for its next key or Escape.
 - [ADR 0005: Vault resolution order](decisions/0005-vault-resolution-order.md) — `--root`, `READER_ROOT`, a user-level default, then the checkout binding.
+- [ADR 0008 on deterministic inbox filing](decisions/0008-deterministic-intake-classification.md) — when document metadata, excerpts or a local text sample suffice for filing.
 - [Obsidian Reader sidebar](obsidian-plugin.md) — relationships, dates, filtering, library search, read-aloud, installation, and recovery.
 - [Demo vault](demo.md) — `reader demo`: a disposable example vault with public-domain texts, scripted voices and every feature seeded.
 - [`reader doctor`](doctor.md) — what is installed, what each missing part disables and how to repair it; check identifiers and the JSON schema.

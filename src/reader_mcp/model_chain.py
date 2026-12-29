@@ -402,9 +402,10 @@ class Chain:
     def start_local(self, client, local):
         """Reach the server, starting it the configured way. Never a shell: the command is the saved argv."""
         try:
-            client.models()
+            listed = client.models()
             reachable = True
         except (OSError, ValueError):
+            listed = []
             reachable = False
         # A reachable LM Studio can report zero loaded models. Only None means
         # the server cannot tell us its load state.
@@ -433,9 +434,14 @@ class Chain:
             if not getattr(client, 'lmstudio', False):
                 raise ModelFailure('off', 'is not running, and Reader only starts LM Studio itself')
             from .local_model import CLI, find_lms
-            cli = self.cli or (CLI(find_lms()) if find_lms() else None)
-            if not cli:
-                raise ModelFailure('missing', 'needs the lms command, which is not installed')
+            cli = self.cli
+            if cli is None:
+                executable = find_lms()
+                if not executable:
+                    if local['model'] in listed:
+                        return  # HTTP-only LM Studio can load an advertised model on demand.
+                    raise ModelFailure('missing', 'needs the lms command, which is not installed')
+                cli = CLI(executable)
             self.say('Starting the local model…', provider='local', state='starting')
             if not reachable:
                 output = cli.server_start(client.port)
@@ -463,9 +469,6 @@ class Chain:
         from .local_model import Client, GPULock, TokenCap
         local = read_config(self.root)['local']
         client = self.local_client()
-        self.start_local(client, local)
-        model = self.local_model_name(client, local)
-        self.say(f'Asking the local model ({model})…', provider='local', state='asking', model=model)
         messages = [{'role': 'user', 'content': request}]
         options = {'max_output': LOCAL_OUTPUT_TOKENS, 'reasoning': LOCAL_REASONING_TOKENS,
                    'response_format': {'type': 'json_schema', 'json_schema': {
@@ -473,6 +476,9 @@ class Chain:
                    }}}
         lock = self.gpu or GPULock(self.root)
         with lock('Reader inbox classification'):
+            self.start_local(client, local)
+            model = self.local_model_name(client, local)
+            self.say(f'Asking the local model ({model})…', provider='local', state='asking', model=model)
             log.write('local-request.json', json.dumps(Client.chat_body(model, messages, **options), indent=2))
             try:
                 answer = client.chat(model, messages, timeout=CALL_TIMEOUT, **options)

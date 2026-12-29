@@ -83,8 +83,8 @@ def setup(tmp_path, monkeypatch):
     environ = {'PATH': str(bin_dir), 'HOME': str(tmp_path)}
     monkeypatch.setattr(model_chain, 'DIRECTORIES', ())
 
-    def make(**options):
-        return Chain(root, runtime, 'run-1', environ=environ, gpu=nullgpu, **options)
+    def make(*, gpu=nullgpu, **options):
+        return Chain(root, runtime, 'run-1', environ=environ, gpu=gpu, **options)
     return root, runtime, bin_dir, make
 
 
@@ -260,6 +260,43 @@ def test_reachable_empty_lm_studio_loads_the_configured_model(setup) -> None:
     assert fake.calls == [('load', 'small-model')]
     assert client.models() == ['small-model']
     assert client.asked[0][0] == 'small-model'
+
+
+def test_http_only_jit_uses_the_advertised_model(setup, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv('READER_LMS', str(tmp_path / 'missing-lms'))
+    root, runtime, _, make = setup
+    write_config(root, {'order': ['local'], 'local': {'model': 'small-model'}})
+    client = FakeClient()
+
+    assert decide(make(client=client), runtime) == (ANSWER, 'local')
+    assert [model for model, *_ in client.asked] == ['small-model']
+
+
+def test_http_only_jit_cannot_start_an_unlisted_model(setup, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv('READER_LMS', str(tmp_path / 'missing-lms'))
+    root, runtime, _, make = setup
+    write_config(root, {'order': ['local'], 'local': {'model': 'small-model'}})
+    client = LoadedOnlyClient()
+
+    with pytest.raises(model_chain.NoModelAnswered, match='needs the lms command'):
+        decide(make(client=client), runtime)
+    assert client.asked == []
+
+
+@pytest.mark.parametrize('reachable', [True, False])
+def test_denied_gpu_prevents_local_startup_and_chat(setup, reachable: bool) -> None:
+    def deny_gpu(note: str) -> None:
+        raise RuntimeError('GPU busy')
+
+    root, runtime, _, make = setup
+    write_config(root, {'order': ['local'], 'local': {'model': 'small-model'}})
+    client = LoadedOnlyClient() if reachable else FakeClient(up=False)
+    fake = FakeCLI(client)
+
+    with pytest.raises(model_chain.NoModelAnswered):
+        decide(make(client=client, cli=fake, gpu=deny_gpu), runtime)
+    assert fake.calls == []
+    assert client.asked == []
 
 
 def test_local_start_uses_real_client_port(setup, tmp_path: Path,
