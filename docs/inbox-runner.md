@@ -109,9 +109,13 @@ server’s native model endpoint reports that it is unloaded, even if the list
 is empty. If the native endpoint is unavailable, the load state is unknown
 and Reader tries chat directly. If the `lms` command is unavailable
 and the running server lists the configured model, Reader lets the server load
-it on the first chat request. Reader holds the GPU lock through startup, model
-loading and inference. For a rejected HTTP request, the status appears in
-the run summary and the call log retains a bounded, key-redacted error.
+it on the first chat request. Startup commands and `lms` apply only to a
+loopback endpoint. A server on another machine manages its own models.
+Reader holds the GPU lock through startup, model loading and inference.
+For HTTP errors reported by model discovery (`/models`) or chat, the run
+summary shows the status and the call log retains a bounded, key-redacted
+error. A missing discovery endpoint (404) counts as an empty model list.
+The optional native endpoint supplies load state only.
 `READER_MODEL_CHAIN=codex,claude` overrides the order
 for one process.
 

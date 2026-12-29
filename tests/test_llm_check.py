@@ -59,6 +59,22 @@ def test_invalid_chat_never_contacts_provider(tmp_path, change):
         check.run(request)
 
 
+def test_sanity_with_missing_cli_uses_advertised_model(tmp_path) -> None:
+    from contextlib import nullcontext
+    from reader_mcp.local_model import CLI, Client
+
+    class Ready(Client):
+        def models(self): return ['chosen']
+        def native_models(self): return []
+        def chat(self, model, messages, **options): return {'text': 'answer from ' + model}
+
+    local = SimpleNamespace(root=tmp_path, provider=lambda: {'model': 'chosen', 'base_url': 'http://localhost:1234'},
+                            client_for=lambda provider: Ready(lmstudio=True), gpu_lock=lambda note: nullcontext(),
+                            cli=CLI(str(tmp_path / 'missing-lms')))
+    result = LLMCheck(local).run({'id': str(uuid4()), **local.provider(), 'messages': [{'role': 'user', 'content': 'Hello'}]})
+    assert result['state'] == 'succeeded' and result['text'] == 'answer from chosen'
+
+
 def test_failed_start_command_keeps_output_and_releases_admission(tmp_path):
     from contextlib import nullcontext
     from reader_mcp.local_model import Client
