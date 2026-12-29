@@ -573,11 +573,17 @@ async function debateFor(doc){
 }
 function maskEditionText(root,mask){
   // Match across inline markup while keeping independent blocks separate.
+  for(const el of [root,...root.querySelectorAll('[aria-label],[title],[alt]')]){
+    for(const key of ['aria-label','title','alt']){
+      const value=el.getAttribute(key);
+      if(value&&mask(value)!==value)el.setAttribute(key,mask(value));
+    }
+  }
   const blocks=new Map(),walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
   while(walker.nextNode()){
     const node=walker.currentNode,parent=node.parentElement;
     if(parent.closest('button,script,style'))continue;
-    const block=parent.closest('p,h1,h2,h3,h4,h5,h6,li,pre,td,th,div,header,blockquote,figcaption,dt,dd')||root;
+    const block=parent.closest('p,h1,h2,h3,h4,h5,h6,li,pre,td,th,div,header,blockquote,figcaption,dt,dd,text,foreignObject,title,desc')||root;
     if(!blocks.has(block))blocks.set(block,[]);
     blocks.get(block).push(node);
   }
@@ -629,13 +635,13 @@ function drawDebate(model,article){
   }
   if(hidden){
     maskEditionText(article,mask);
-    // Deferred embeds insert headers, notes and bodies separately. Mask each
-    // changed embed before paint, without rescanning the whole article.
+    // Embeds and diagrams finish asynchronously. Mask their rendered labels
+    // before paint without changing Mermaid input or rescanning the article.
     const observer=new MutationObserver(records=>{
-      const changed=new Set(records.map(record=>record.target.closest('.document-embed')));
-      for(const embed of changed)if(embed&&article.contains(embed))maskEditionText(embed,mask);
+      const changed=new Set(records.map(record=>record.target.closest('.document-embed,.reader-diagram')));
+      for(const root of changed)if(root&&article.contains(root))maskEditionText(root,mask);
     });
-    observer.observe(article,{subtree:true,childList:true});
+    observer.observe(article,{subtree:true,childList:true,attributeFilter:['aria-label','title','alt']});
     for(const el of article.querySelectorAll('.by'))el.textContent=mask(el.textContent);
   }
 }
