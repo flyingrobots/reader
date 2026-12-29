@@ -114,7 +114,7 @@
     "src/components/ui/toggle.tsx": "039be815aed401e7e652271040fad53286ffa734743381a65f84ac61cb2ea4db",
     "src/components/ui/tooltip.tsx": "f83d5f511812573f4ac98b866d397a46fda0f27eeb0af0ea89af01969eefbc5a",
     "src/components/ui/trace.tsx": "f03ab1824e7312d00623f052a611497372a654cb33f5e6683b19ac53952f93e0",
-    "src/debate.tsx": "e6a1c1285469a558c8c841f590a1cc7b4132d2ef3c387f836435e7d47b81a98a",
+    "src/debate.tsx": "515e6d3e759d3f26ff5279f00d34b7af462846575a6656a7fbf84eb5fab6da6b",
     "src/diagrams.ts": "af346b7d03bfb863e0a6509199f40532217f690107809590a94cc4424cfebc69",
     "src/explorer/article-row.tsx": "1d4f2a4306a3f3f4772f74265222d862e902874e6dd6621b4c02ccee1217c126",
     "src/explorer/explorer-filters.tsx": "2749c3721c31b2931e05e2561b932da8fc4dd95fe83f09a6ab09eeabf90d78a9",
@@ -1004,12 +1004,12 @@
       "sha256": "81af208706838cea41272dc94c876c36a4680e3b692562cb0be12711f5c88dec"
     },
     "reader-controls.css": {
-      "bytes": 215128,
-      "sha256": "23fcc89c6aeea0a7f2a06565a5f937dbdd311dc8233163d0d9841868b51ab645"
+      "bytes": 215235,
+      "sha256": "4cabc0f066342eb032b719ed47bcc8367945fa0617a13df4b9630881975c87de"
     },
     "reader-controls.js": {
-      "bytes": 1485312,
-      "sha256": "80333bd121b21bf391692ab4b583efd1b068711bbdd792712a519907651fffd3"
+      "bytes": 1485357,
+      "sha256": "6e706b3bf1eda58b93c2e3faef632bf8e444bfdc1f7ae2a9e8d3908883ff5522"
     },
     "reader-controls.js.LEGAL.txt": {
       "bytes": 7070,

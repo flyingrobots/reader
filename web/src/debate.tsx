@@ -545,7 +545,7 @@ function Timeline({ edition: e, item, hidden, go, mask }: Props) {
                           key={i.label}
                           variant="outline"
                           aria-pressed={active}
-                          className="relative bg-card rounded-full size-9 sm:size-10 font-mono font-bold px-0"
+                          className="relative rounded-full size-9 sm:size-10 font-mono font-bold px-0 aria-[pressed=false]:bg-card!"
                           style={{
                             gridColumn: [3, 4, 6][(i.round || 1) - 1],
                             gridRow: n + 1,
@@ -574,7 +574,7 @@ function Timeline({ edition: e, item, hidden, go, mask }: Props) {
                   title={mask(i.label)}
                   aria-pressed={i === item}
                   variant={i === item ? "default" : "outline"}
-                  className="relative row-span-full size-9 sm:size-12 bg-card aria-pressed:bg-primary"
+                  className="relative row-span-full size-9 sm:size-12 aria-[pressed=false]:bg-card! aria-pressed:bg-primary!"
                   style={{ gridColumn: [2, 5, 7][n] }}
                   onClick={() => go(i)}
                 >
