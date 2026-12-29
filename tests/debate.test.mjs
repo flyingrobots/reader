@@ -141,3 +141,13 @@ test("mask wrapped aliases without changing source offsets", () => {
     assert.equal(mask(name + "son"), name + "son");
   }
 });
+
+test("overview chat uses the selected source unless a council report exists", async () => {
+  const { editionChatSource } = await import("../src/reader_mcp/web_ui/debate.mjs");
+  const report = { view: "ruling", label: "Council report", path: "library/report.md" };
+  for (const view of ["compare", "ruling"]) {
+    const selected = { ...item, view };
+    assert.equal(editionChatSource([selected], selected), selected);
+    assert.equal(editionChatSource([selected, report], selected), report);
+  }
+});

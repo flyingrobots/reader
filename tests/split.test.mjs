@@ -103,6 +103,7 @@ test('split keeps an item selected through the lead filename',()=>{
  const lead='#read=library%2Fdebates%2Fgarden.md';
  assert.equal(cleanRoute(lead+'&item=2'),lead+'&debate=garden&item=2');
  assert.equal(cleanRoute(lead),lead);
+ for(const view of ['compare','ruling'])assert.equal(cleanRoute(lead+'&full='+view),lead+'&debate=garden&item=0&full='+view);
 });
 
 test('split keeps explicit full articles separate from debate overviews',()=>{

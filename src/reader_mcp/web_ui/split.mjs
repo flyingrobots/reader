@@ -116,7 +116,7 @@ export function cleanRoute(hash){
   if(hash.startsWith('#read=')){
     const [value,...rest]=hash.slice(6).split('&');
     const heading=rest.find(p=>p.startsWith('h='));
-    const route=rest.some(p=>p.startsWith('debate=')||p.startsWith('item='))&&editionRoute(hash,decodeSafe(value));
+    const route=rest.some(p=>p.startsWith('debate=')||p.startsWith('item=')||p==='full=compare'||p==='full=ruling')&&editionRoute(hash,decodeSafe(value));
     const edition=route?'&debate='+route.slug+'&item='+route.index+(route.full?'&full='+route.full:''):'';
     return value?'#read='+value+(heading&&heading.length<=200?'&'+heading:'')+edition:'';
   }

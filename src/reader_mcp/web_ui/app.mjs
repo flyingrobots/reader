@@ -1,4 +1,4 @@
-import {editionRoute,parseEdition,nameMask} from './debate.mjs';
+import {editionChatSource,editionRoute,parseEdition,nameMask} from './debate.mjs';
 import {sectionsForIssue,sectionArticles} from './section-groups.mjs';
 import {bodyOf, codePointIndex, escapeHTML as esc, findFragment, formatDate, localizeLibrary, normalize, scopeOf, slugHeadings, occurrences, plainQuote, plural, projectSource, projectText, rawCodePoints, sourceRangeForQuote, visibleQuote} from './logic.mjs';
 import {installReading} from './reading.mjs';
@@ -622,10 +622,9 @@ function drawDebate(model,article){
     if(hidden)revealedEditions.add(slug);else revealedEditions.delete(slug);
     navigate(item.path,{record:false});
   }
-  const report=edition.items.find(i=>i.view==='ruling'&&i.label==='Council report');
   function chat(){
-    if(!report){toggleChat();return;}
-    closeContext();openChat(report.path,edition.title+' · Council report',state.prefs.participant);
+    const source=editionChatSource(edition.items,item);
+    closeContext();openChat(source.path,edition.title+' · '+mask(source.label),state.prefs.participant);
   }
   mountDebate(host,{edition,slug,item,go,toggle,hidden,mask,chat,full:model.full});
   if(!article)return;

@@ -92,3 +92,7 @@ export function nameMask(names) {
   );
   return (text) => text.replace(pattern, (match) => "•".repeat(match.length));
 }
+
+export function editionChatSource(items, selected) {
+  return items.find((item) => item.view === "ruling" && item.label === "Council report") ?? selected;
+}
