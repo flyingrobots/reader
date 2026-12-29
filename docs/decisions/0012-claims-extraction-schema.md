@@ -57,7 +57,7 @@ Neither option may silently guess a source span or invent a frame without a matc
 
 ### Valid framed `atom` (verified span + inferred label)
 
-Input passage (`library/notes/example.md`, synthetic):
+Input passage (`library/notes/example.md`, UTF-8 without a trailing newline, with an exclusive byte end):
 
 > The specification requires signed commits before release.
 
@@ -65,9 +65,9 @@ Input passage (`library/notes/example.md`, synthetic):
 {
   "verified": {
     "source_path": "library/notes/example.md",
-    "source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+    "source_sha256": "6b33c5a7184aa7121d89eae49cae5e2e2e0a81037b069e8969f910536bec9923",
     "byte_start": 0,
-    "byte_end": 53,
+    "byte_end": 57,
     "quote": "The specification requires signed commits before release.",
     "extractor_version": "claims-schema/0.1",
     "anchor_mode": "exact"
@@ -102,16 +102,16 @@ Input: *"Authors need not push tags directly."*
 
 ### Valid `alternatives` (ambiguous cue tie)
 
-Input: *"The policy states operators should rotate keys quarterly."* (`authority` via `"states"` vs. `obligation` via `"should"`).
+Input: *"The policy specifies operators should rotate keys quarterly."* (`authority` via `"specifies"` vs. `obligation` via `"should"`).
 
 ```json
 {
   "term_kind": "alternatives",
   "candidates": [
-    { "frame": "authority", "cue_text": "states" },
+    { "frame": "authority", "cue_text": "specifies" },
     { "frame": "obligation", "cue_text": "should" }
   ],
-  "verified_quote": "The policy states operators should rotate keys quarterly."
+  "verified_quote": "The policy specifies operators should rotate keys quarterly."
 }
 ```
 
