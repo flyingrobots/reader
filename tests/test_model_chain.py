@@ -263,6 +263,23 @@ def test_task_specific_cli_model_is_one_argument(setup, provider: str) -> None:
     assert decide(chain, runtime) == (ANSWER, 'local')
 
 
+def test_missing_inbox_model_only_disables_that_selection(setup, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv('READER_LMS', str(tmp_path / 'missing-lms'))
+    root, runtime, _, make = setup
+    write_config(root, {'order': ['local'], 'local': {'model': 'small-model'}})
+    (root / '.reader/task-models.json').write_text('{"collection":{"local":"unlisted"}}')
+    client = FakeClient()
+    chain = make(client=client)
+    with pytest.raises(model_chain.NoModelAnswered, match='needs the lms command'):
+        chain.decide('Choose.', SCHEMA, lambda row: row, runtime, only=('local',), task='collection')
+    assert chain.decide('File.', SCHEMA, lambda row: row, runtime, only=('local',)) == (ANSWER, 'local')
+    assert [call[0] for call in client.asked] == ['small-model']
+    client.loaded_models.append('unlisted')
+    with pytest.raises(model_chain.NoModelAnswered, match='needs the lms command'):
+        chain.decide('Choose.', SCHEMA, lambda row: row, runtime, only=('local',), task='collection')
+    assert len(client.asked) == 1
+
+
 def test_private_task_cannot_reach_a_remote_compatible_endpoint(setup) -> None:
     root, runtime, _, make = setup
     write_config(root, {'order': ['local', 'codex']})

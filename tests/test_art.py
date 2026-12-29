@@ -362,6 +362,30 @@ def test_local_art_uses_the_selected_model_for_each_stage(tmp_path: Path) -> Non
         library.close()
 
 
+def test_all_art_stages_can_override_a_blank_provider_model(tmp_path: Path) -> None:
+    class NoDefault(FakeLocal):
+        def provider(self):
+            return {'model': '', 'label': 'LM Studio'}
+
+    root, library = vault(tmp_path)
+    real = library.local_model
+    try:
+        library.local_model = NoDefault((FIXTURES / 'valid/minimal.json').read_text())
+        path = root / '.reader/task-models.json'
+        models = {'art_brief': {'local': 'writer'}, 'art_scene': {'local': 'builder'}}
+        path.write_text(json.dumps(models))
+        with pytest.raises(ValueError, match='cannot make art'):
+            library.art.enqueue('library/essay.md', 'local')
+        assert not library.local_model.client.calls
+        path.write_text(json.dumps({**models, 'art_repair': {'local': 'fixer'}}))
+        done = wait(library.art, library.art.enqueue('library/essay.md', 'local')['id'])
+        assert done['state'] == 'done', done.get('error')
+        assert [call[0] for call in library.local_model.client.calls] == ['writer', 'builder']
+    finally:
+        library.local_model = real
+        library.close()
+
+
 def test_the_local_model_makes_art_under_the_gpu_lock(tmp_path):
     root, library = vault(tmp_path)
     real = library.local_model

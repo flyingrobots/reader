@@ -337,6 +337,7 @@ class Chain:
         self.current = None
         self.reporter = reporter
         self.models = {}
+        self.missing_local_models = {}
 
     # Reporting -----------------------------------------------------------
 
@@ -359,9 +360,14 @@ class Chain:
         print(json.dumps({'type': 'item.completed', 'item': {'type': 'agent_message', 'text': text}}), flush=True)
         self.on_step()
 
+    def skip_reason(self, name):
+        if name == 'local' and self.models.get('local') in self.missing_local_models:
+            return self.missing_local_models[self.models['local']]
+        return self.unusable.get(name)
+
     def next_after(self, name):
         rest = self.order[self.order.index(name) + 1:]
-        return next((n for n in rest if n not in self.unusable), None)
+        return next((n for n in rest if not self.skip_reason(n)), None)
 
     # Providers -----------------------------------------------------------
 
@@ -533,7 +539,10 @@ class Chain:
         `only` limits this decision to those providers, whatever the order says, so a no-cloud document cannot reach a vendor."""
         from . import task_models
         self.models = task_models.read(self.root).get(task, {})
-        self.order = [name for name in read_config(self.root)['order'] if only is None or name in only]
+        config = read_config(self.root)
+        if config['local']['model']:
+            self.models.setdefault('local', config['local']['model'])
+        self.order = [name for name in config['order'] if only is None or name in only]
         first = self.models.get('first')
         if first in self.order and not os.environ.get('READER_MODEL_CHAIN'):
             self.order = [first, *(name for name in self.order if name != first)]
@@ -543,8 +552,8 @@ class Chain:
         failures = []
         for name in self.order:
             label = self.label(name)
-            if name in self.unusable:
-                failures.append(f'{label} {self.unusable[name]}')
+            if skipped := self.skip_reason(name):
+                failures.append(f'{label} {skipped}')
                 continue
             self.current = name
             standing_in = role == 'librarian' and name != LIBRARIAN
@@ -575,7 +584,9 @@ class Chain:
                 self.say(f'{self.sentence(name)} answered.', provider=name, state='answered', seconds=round(time.monotonic() - started, 1))
                 self.close_log(log, 'done', provider=name, output=value, stand_in=standing_in)
                 return value, name
-            if reason in STICKY:
+            if name == 'local' and reason == 'missing' and self.models.get('local'):
+                self.missing_local_models[self.models['local']] = text
+            elif reason in STICKY:
                 self.unusable[name] = text
             failures.append(f'{label} {text}')
             following = self.next_after(name)

@@ -223,7 +223,7 @@ class Studio:
                          'estimate_seconds': self.estimate('voice:' + voice['name'])})
         local = self.local_settings()
         if local:
-            rows.append({'id': 'local', 'kind': 'local', 'label': 'Local model', 'available': bool(local['model']), 'cli': None,
+            rows.append({'id': 'local', 'kind': 'local', 'label': 'Local model', 'available': all(local['models'].values()), 'cli': None,
                          'model': local['model'], 'provider': local['label'], 'estimate_seconds': self.estimate('local')})
         default = next((r['id'] for r in rows if r['available'] and r['kind'] == 'voice'), None) or next((r['id'] for r in rows if r['available']), None)
         return {'producers': rows, 'default': default, 'error': error}
@@ -236,7 +236,11 @@ class Studio:
             provider = model.provider()
         except (ValueError, OSError):
             return None
-        return {'model': provider.get('model') or '', 'label': provider.get('label'), 'preset': provider.get('preset')}
+        selections = task_models.read(self.root)
+        overrides = {key: selections[key]['local'] for key in task_models.ART if 'local' in selections.get(key, {})}
+        models = {key: overrides.get(key, provider.get('model') or '') for key in task_models.ART}
+        return {'model': models['art_brief'], 'models': models, 'overridden': bool(overrides),
+                'label': provider.get('label'), 'preset': provider.get('preset')}
 
     def producer(self, value):
         listed = self.producers()
@@ -246,7 +250,7 @@ class Studio:
             raise ValueError('No art producer named ' + str(value) + '. Choose one in Settings (Art made by).' if value else
                              'No voice or local model can make art. Add a voice to voices.json or set up a local model.')
         if not row['available']:
-            raise ValueError(f'{row["label"]} cannot make art right now: ' + ('its CLI is not installed or it is disabled.' if row['kind'] == 'voice' else 'no local model is configured.'))
+            raise ValueError(f'{row["label"]} cannot make art right now: ' + ('its CLI is not installed or it is disabled.' if row['kind'] == 'voice' else 'set a provider default or choose a model for every art stage in Admin → Models.'))
         return row
 
     def estimate(self, producer):
@@ -873,28 +877,24 @@ class Studio:
 
     def local_asker(self, log):
         model = self.library.local_model
-        settings = self.local_settings() or {}
-        name = settings.get('model')
-        if not name:
-            raise ValueError('No local model is configured (Behind the scenes, Local model)')
+        settings = self.local_settings()
+        if not settings or not all(settings['models'].values()):
+            raise ValueError('Choose a local model for every art stage or set a provider default in Admin → Models.')
         client = model.client
         # The provider by preset and host only (as the local-model worker logs it); never the key.
         scrub = getattr(client, 'scrub', lambda text: text)
         log.update(provider=settings.get('label'), preset=settings.get('preset'), host=getattr(client, 'host', None),
-                   loopback=getattr(client, 'loopback', None), api_key=bool(getattr(client, 'api_key', None)), model=name)
-
-        default_model = name
-        selections = task_models.read(self.root)
+                   loopback=getattr(client, 'loopback', None), api_key=bool(getattr(client, 'api_key', None)), model=settings['model'])
 
         def ask(job, stage, prompt):
-            name = selections.get('art_' + stage, {}).get('local', default_model)
+            name = settings['models']['art_' + stage]
             messages = [{'role': 'system', 'content': ART_RULES}, {'role': 'user', 'content': prompt}]
             log.write(f'{stage}-prompt.txt', prompt)
             guard = model.gpu_lock(f'Reader art: {stage}', lambda: job['cancel'] or self.closed) if client.loopback else nullcontext()
             from .local_model import Cancelled as LocalCancelled
             try:
                 with guard:
-                    if client.loopback and any('local' in selections.get(task, {}) for task in task_models.ART):
+                    if client.loopback and settings['overridden']:
                         from .model_chain import Chain, read_config
                         local = {**read_config(self.root)['local'], 'model': name}
                         Chain(self.root, self.runtime, job['id'], client=client, reporter=lambda _: None).start_local(client, local)
