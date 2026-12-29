@@ -1426,14 +1426,16 @@ class Conversations:
             # A new message drops pending listening checks and expires raised hands.
             self.runner.drop_listening(chat['id'])
             self.expire(chat['id'], lambda m: m['id'] != stored['id'])
+            # A turn waits for earlier commits. Queue this snapshot before a fast
+            # reply can change the chat file that the commit worker will stage.
+            verb = 'you wrote' if not runtime else f'{author} reply pasted'
+            self.runner.commit_later(chat['id'], f'Chat: {chat["title"]} — {verb}')
             for name in chosen:
                 # Addressed exchanges (mention or reply, not random) may be followed by listening checks.
                 turn = self.runner.enqueue(chat['id'], name, stored['id'], stored['id'], 0, how, root=stored['id'],
                                            listen=how in ('mention', 'reply') and not runtime)
                 if turn:
                     turns.append(turn)
-            verb = 'you wrote' if not runtime else f'{author} reply pasted'
-            self.runner.commit_later(chat['id'], f'Chat: {chat["title"]} — {verb}')
         return self.get(chat['id']) | {'message': stored, 'turns': turns}
 
     def send(self, id, body, participant, request_id=None, author=None, reply_to=None):
