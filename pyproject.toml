@@ -14,7 +14,7 @@ dependencies = [
     "markdown-it-py>=4,<5",
     "mcp>=1.28,<2",
     "pydantic>=2,<3",
-    "pypdf>=6,<7",
+    "pypdf>=6,<8",
     "pyyaml>=6,<7",
     "rapidfuzz>=3,<4",
 ]
