@@ -89,6 +89,42 @@ The inbox runner (**You got mail**) needs a signed-in `codex`, the Local model c
 Read aloud needs an AI-TTS daemon and Prose colors needs Colorful Language. The demo shows their
 controls but does not fake them; see [optional connections](../README.md#optional-connections).
 
+## Offline demo image
+
+From the software checkout, use uv and Docker with BuildKit to package the
+[static web demo](#static-web-demo). The build needs Reader's locked dependencies
+and the pinned BusyBox base image. Use a new directory for each build.
+
+```sh
+scratch="$(mktemp -d)" &&
+  uv run --locked python scripts/demo_image.py "$scratch/demo" &&
+  docker build --network=none -t reader-demo:local "$scratch/demo" &&
+  docker run --rm --read-only -p 127.0.0.1:8780:8780 reader-demo:local
+```
+
+Open <http://127.0.0.1:8780/>. The server listens on `0.0.0.0:8780` inside
+the container. Keep the host binding on loopback. Stop with Ctrl+C.
+
+The helper refuses existing directories and ignores the configured vault.
+Only send its fresh output to Docker. No vault mount or model download is
+needed. Scripted chat and edits stay in browser storage. The generated
+directory is disposable after a successful build. If export fails, correct
+the reported error and retry in a new directory.
+
+To check the image offline without publishing a port, verify that the user
+is `65532:65532`, then check the static flag and the module content type.
+
+```sh
+docker image inspect reader-demo:local --format '{{.Config.User}} {{.Size}}'
+docker run -d --rm --read-only --network none --name reader-demo-check reader-demo:local
+docker exec reader-demo-check wget -qO- http://127.0.0.1:8780/ | grep reader-static-demo
+docker exec reader-demo-check wget -SqO /dev/null http://127.0.0.1:8780/assets/app.mjs 2>&1 |
+  grep -i 'content-type: application/javascript'
+docker stop reader-demo-check
+```
+
+See [ADR 0021](decisions/0021-offline-demo-image.md) for the design.
+
 ## Static web demo
 
 `reader demo --export-static DIR [--base-path /reader/] [--site-url https://…/reader/]` writes the demo

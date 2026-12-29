@@ -71,7 +71,7 @@ def test_built_controls_refuse_entries_outside_the_folder(tmp_path):
         check_container.extract_controls(controls_archive('../escape.js'), tmp_path)
 
 
-def capture_worker_start(tmp_path, monkeypatch, stop_at, kind="web", prepare=None):
+def capture_worker_start(tmp_path, monkeypatch, stop_at, kind="web", prepare=None, error="captured boundary"):
     """Capture the real launch/archive boundary with no Docker daemon effects."""
     from types import SimpleNamespace
     root = tmp_path / 'source'
@@ -92,12 +92,15 @@ def capture_worker_start(tmp_path, monkeypatch, stop_at, kind="web", prepare=Non
                 raise RuntimeError('captured boundary')
         if args[:3] == ('exec', check_container.worker_name(kind), 'df'):
             return SimpleNamespace(stdout='Filesystem 1024-blocks Used Available Capacity Mounted\nroot 999999999 0 999999999 0% /\n')
-        if 'input' in kwargs:
+        if stop_at == 'copy' and args[2:3] == ('cp',):
+            captured['copy'] = args[3:]
+            raise RuntimeError('captured boundary')
+        if 'input' in kwargs and stop_at == 'archive':
             captured['archive'] = kwargs['input']
             raise RuntimeError('captured boundary')
         return SimpleNamespace(stdout='')
     monkeypatch.setattr(check_container, 'docker', docker)
-    with pytest.raises(RuntimeError, match='captured boundary'):
+    with pytest.raises(RuntimeError, match=error):
         check_container.main()
     return captured
 
@@ -157,3 +160,38 @@ def test_validation_home_does_not_alias_the_source_tree(tmp_path, monkeypatch):
     argv = capture_worker_start(tmp_path, monkeypatch, 'run')['argv']
     assert 'HOME=/work/validation-home' in argv
     assert 'HOME=/work' not in argv, 'The export privacy guard must not mistake source paths for HOME'
+
+
+@pytest.mark.parametrize('kind', ['web', 'python'])
+def test_worker_receives_guide_sources_and_bounded_web_assets(tmp_path, monkeypatch, kind):
+    def prepare(root):
+        for folder in ('docs/guide', 'docs/images/guide', 'src/reader_mcp/web_ui/controls/guide'):
+            (root / folder).mkdir(parents=True)
+        (root / 'docs/guide/index.md').write_text('# Reader guide')
+        (root / 'docs/images/guide/start.png').write_bytes(b'current')
+        (root / 'src/reader_mcp/web_ui/controls/guide/start.png').write_bytes(b'older')
+        (root / 'src/reader_mcp/web_ui/controls/app.js').write_bytes(b'//# generated asset')
+    data = capture_worker_start(tmp_path, monkeypatch, 'archive', kind=kind, prepare=prepare)['archive']
+    with tarfile.open(fileobj=io.BytesIO(data)) as archive:
+        assert archive.extractfile('docs/guide/index.md').read() == b'# Reader guide'
+        assert archive.extractfile('docs/images/guide/start.png').read() == b'current'
+        assert archive.extractfile('src/reader_mcp/web_ui/controls/guide/start.png').read() == b'older'
+        with tarfile.open(fileobj=archive.extractfile('.reader/web-assets.tar.gz'), mode='r:gz') as assets:
+            assert assets.extractfile('src/reader_mcp/web_ui/controls/app.js').read() == b'//# generated asset'
+
+
+def test_worker_rejects_oversized_web_assets_before_compression(tmp_path, monkeypatch):
+    def prepare(root):
+        folder = root / 'src/reader_mcp/web_ui/vendor'
+        folder.mkdir(parents=True)
+        (folder / 'oversized.js').write_bytes(b'x' * (8 * 1024**2 + 1))
+    capture_worker_start(tmp_path, monkeypatch, 'archive', prepare=prepare, error='Web asset limit')
+
+
+def test_guide_worker_copies_equal_images_without_aliasing(tmp_path, monkeypatch):
+    def prepare(root):
+        for folder in ('docs/images/guide', 'src/reader_mcp/web_ui/controls/guide'):
+            (root / folder).mkdir(parents=True)
+            (root / folder / 'start.png').write_bytes(b'current')
+    copy = capture_worker_start(tmp_path, monkeypatch, 'copy', prepare=prepare)['copy']
+    assert copy == ('--', 'src/reader_mcp/web_ui/controls/guide/start.png', 'docs/images/guide/')

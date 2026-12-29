@@ -6,6 +6,38 @@
     "url": "https://ui.shadcn.com"
   },
   "sources": {
+    "../docs/guide/first-steps.md": "df18c985ad2ef207a37168a4bceedb6a6c71f0936e353ae8d95a98a00739479e",
+    "../docs/guide/inbox.md": "5ea9f0980277953a19e55c070f6503a30b612d04b28d4279cefed6955d214420",
+    "../docs/guide/index.md": "0d7ab10a70e89bd99baa61bf5d654335a000c3a118c7d22282661dbb43aaeebc",
+    "../docs/guide/keyboard.md": "7ecfefb518301cf9b60a1c5a8bd75b207fc61218f658c90ac546cca5cfc1507b",
+    "../docs/guide/margins-and-discussion.md": "0c9d8658c65444eb65b702921bf9f34be0c8d98b9e24b9cd4d58fc192c58e5e4",
+    "../docs/guide/phone.md": "b608f0587540ae780d5f55682de0bc1fe406bd7a42035a95ffb818b8753bee6f",
+    "../docs/guide/queue-and-history.md": "0ac877288889be2fbce8a61a44730f8f2cf339bc0f5e2efd358a5b0dbcc2110c",
+    "../docs/guide/quizzes-and-writing.md": "f8edac46ffdd53a88a393e3025f604f239492593bc2925a04f589d127c4fd935",
+    "../docs/guide/reading-and-layouts.md": "293f741854df8d357b3bcc07c5ee64c1b6ab4886662385d914354a20493e16d6",
+    "../docs/guide/search.md": "4151ef806e9e4bded654fb7a11a360ecc7b6db1f2b6b45d708ee80e20a7838b0",
+    "../docs/guide/themes.md": "bee5ea94f485ffd560885898dc838cd7d2e575be488d8ba7326be05a8bd5f9d8",
+    "../docs/guide/voices-and-chat.md": "3d92e26987bb363cd5973dca048c91204488167db73a0fb30a5c2300aff61632",
+    "../docs/guide/what-changed-and-versions.md": "c111f070320bf5f99e141f88fd7b4d083b54782f952d3875b175058eb335cb50",
+    "../docs/images/guide/chat.png": "ad9f091d079a31b3e2bb4117d90d86e007e47a6d0518db513e01378f8773f70a",
+    "../docs/images/guide/first-steps-article.png": "949bbbc1b261b33f852d8667968d2cf850eff755fb58eb0b7ba132e5063001cb",
+    "../docs/images/guide/first-steps-home.png": "3ff4b0ce6d756916fcfafe5689ba67e744e1d3c774c5e1f94a3b19a78e2e2cd8",
+    "../docs/images/guide/inbox.png": "87ebf5575e4702152573ded96220f54b998db7ad4dc52b1873f10c3121da0425",
+    "../docs/images/guide/keyboard-command-line.png": "d1265795226f711953f8b54c8d6e1c88b66c1bd2fbbd3520cb7528dbbf84a14d",
+    "../docs/images/guide/keyboard-leader.png": "70b49885cd1b59175a0e36c5ac48c1af2fcc912af857183eae4bba60bb5fd4b4",
+    "../docs/images/guide/layouts-pages.png": "813bc4c480bf14ae155ccc8cf7093d785a5165d891647100fd5660ba80b4b7dc",
+    "../docs/images/guide/layouts-split.png": "172cccb5293fef34972ff7a454850ebd501efd604a2fdd5646c6f0941584f85d",
+    "../docs/images/guide/margins-thread.png": "e298c880898ff33ed2d81d4a6f3580df968c335e5d03fba87c38055f1cfbda46",
+    "../docs/images/guide/margins-toolbar.png": "2732a6c5f206c3a5b6d3552f84d9bd87605202d5c90cfe7ff1cfebeb4d6b138c",
+    "../docs/images/guide/phone-article.png": "a72182f710f5530a42689418a3dd28ec80e3c1cbbed840090fbbbc17ee0ff706",
+    "../docs/images/guide/queue-up-next.png": "59fce2b9a0ba2c78c5f9de223916a3f58c6f6470bac43ee36a857dcf014baa87",
+    "../docs/images/guide/scratch-pad.png": "e18a052fc3d09cb7a72804e2a9da4760dec8399e28f78e397155875cec035be6",
+    "../docs/images/guide/search.png": "73bebd808b8666d4bf9b70b308e3fbc425b61669c2c481d63f83b58c976e4a1d",
+    "../docs/images/guide/themes-paper.png": "0fd907bf49f13703c552105c17da1580c3f42c65a2884bc11e7456ace592fdc3",
+    "../docs/images/guide/themes-picker.png": "d6dda4e9cbb3abf2d1789e6cda0b9e1eb25ff39d512caf23529bee131e1be81d",
+    "../docs/images/guide/versions-banner.png": "b7cb347beab39f25d42f0136c704e2cd58e464d18422d5f0cbfcdd31f72713f2",
+    "../docs/images/guide/versions-timeline.png": "01ed751f5a638c16d06429e151278190d1ada3bd17784087a9ce1ede1bf10948",
+    "../docs/images/guide/what-changed.png": "01206fb0291b15f5a350622ab520b47630b5655ab070f1ab2a72cdff60a12167",
     "../docs/topics/artwork.md": "6fbe4ca291650e79053b7a1224a38c32f2f4e38f44d2e254a31b032dfdb7f8f4",
     "../docs/topics/inbox.md": "30073a1c5f8061d649458e3f816e365b850e813cf6e5db63bd29ba5ec125fdda",
     "../docs/topics/indexes.md": "a1412370697e5f1671058ff2929e7a6df0519826cc264f9bd755d4d66c72e358",
@@ -22,7 +54,7 @@
     "../src/reader_mcp/web_ui/art-scene.v1.json": "704fc555d474df965a7c676d9dbe518f532149a1e65132e2c72c1859a3521eb1",
     "../src/reader_mcp/web_ui/famous-themes.json": "8069753f622d2f35e21e64409880729aa9eb19dd13fb50e59af217ad53c92135",
     "../src/reader_mcp/web_ui/theme-tokens.json": "990e49d79056033b9bb8d851081107612407c3add2593543ba643755e1358517",
-    "build.mjs": "20af033bc29e2fe37d821e53c28b341806719e411d15fe4f9e7645ca1a6c6dcb",
+    "build.mjs": "de7a48b39abdf817b74f7f965b59a3b7833d6ab91b039d33965f34c0b6f6cafa",
     "components.json": "6bcabb7870c5c5634cf69e9138a782ca7242f00cfc94e2cc3de981dc84cb6f6b",
     "licenses.mjs": "6d68777363b8fa9c496a32b60fab061ea62145c1a0f033014607a9ace9aa45da",
     "package-lock.json": "a133d7a18b4ed77904853c5ce425681c24248a68cd0a37f9937cfd9c046921e2",
@@ -122,6 +154,7 @@
     "src/explorer/file-explorer.tsx": "1594c675203afb4363cd8f37905b7c48ee25c4c68b7b112889c53dc0a0169f70",
     "src/explorer/model.ts": "e6d4d46c7d7c80b53d63a638353daa44541f5a9b379d78cc08d7cb409d8522a0",
     "src/find-bar.tsx": "de9d37fbd09624d7bd02ed56cf32f44f013043b7ccf539f538c162ea358ba740",
+    "src/guide.tsx": "dceb7e6f41c4dd8b757cef9f176f92de080c0bdfab093583b56c2f5c1c0b4344",
     "src/help-keys.tsx": "cd744a2779a039608d2f6e8000435dd3204860b9192c52e004174fb5140916d8",
     "src/hooks/use-mobile.ts": "ad0936f84f1df79d3697bfbff9c18f8ad58431c1cbaf2359c6a853b0fcc9f28b",
     "src/jobs/admin.tsx": "ca2f88a8964493fb71d8851c92634dd02b33bb5655f57472a982644f7436a412",
@@ -135,7 +168,7 @@
     "src/local-model.tsx": "6f9c56227edf45fab08bf6c582ae5c9b27364af1f42244a40174bb2024d6fdb1",
     "src/log-block.tsx": "514b773a5291e22a958b25a92ffc0e81f48d3caae3507cefefeda57bc0cd3b9a",
     "src/magazine/issue-makeup.tsx": "72d9193dc354c08abe23e9333856134336bd12dcd6279f2452561027063ace3c",
-    "src/magazine/magazine.tsx": "c88277cee096b195e2fa5ad071193d8408bb63a841712140402ff83ca5a50312",
+    "src/magazine/magazine.tsx": "95e2dddfb245e38689c60a02d5a392530bb659d5474d5ba8c3a7efa9e2e6eb7a",
     "src/markdown-editor.ts": "84f6a2f85a3ba2e7b5c387ff6e86378ccf5753672eb0b558151e352653142a20",
     "src/math.ts": "f4ebd1d4e82c2cb58a1e1ff0cc119f39951e422bbb7057abaf51903d92334e21",
     "src/mobile-dock.tsx": "6544b1b9307af8af398cda955fa725d1638f3024ead014dcbc0adef6879ee0a3",
@@ -149,11 +182,11 @@
     "src/plural.ts": "4c0d0698a171b39d5683548f00e2e9a8a7c5ea1af28e4067aaa63612476b5fa2",
     "src/queue-panel.tsx": "7c810f3fae293926bf6bf5e316b3eff239e364ec88f94734c071e716f25d9c59",
     "src/quiz.tsx": "da429b5617a6c905d376cea263c1901325c2e1d43890957e294114492a852cb2",
-    "src/reader-controls.tsx": "aabd1df26cebac92c536c9210be314872955f2c8fb1bc7199b75271668ad5cee",
+    "src/reader-controls.tsx": "78bb1ad46a7aeb9ea7ff6749efe53bde49b6c8d322731bf24a990db0644c5dbc",
     "src/reading-lists.tsx": "863fb9c2b03cd656f7357c84534c417e8e8c1c825223fe23e5a919022c83a662",
     "src/reading-log.tsx": "14444c03ca35dfec913c98f56c4b1a83d5973185ae0480523de6838c89c9b8ed",
     "src/scratch-question.tsx": "ae90d508a8ca52994fb567380d60bef8644475691754a97fd697b323dcb7e7e3",
-    "src/search-page.tsx": "40ec4764a7629a92b0bf697aaedf60abd2a0e08e4bcafe6d26fff2af40d84981",
+    "src/search-page.tsx": "b7f7d4b3a7b4049825ea97a7fca73dde9aad8cc77f821fa73e1af45ab0cf17f8",
     "src/server-card.tsx": "159a5c88ed2e32aeb999984e84fc729227fbe3157cf073f4694413ace53435e2",
     "src/shape/shape.ts": "9fe4b2b1dd21a2869130afa25aed34e2ea482fc8fe05aa2609193aa24c04b50c",
     "src/shell-dialog.tsx": "ef6889ff79a28ecda5e202370d1514a6af9d42e3a3f6750e252452f45341edde",
@@ -627,6 +660,82 @@
       "bytes": 16270,
       "sha256": "b599d5b662aedcb570a350c29e994b789d832654d2679a80207ff29f4839eeb4"
     },
+    "guide/chat.png": {
+      "bytes": 159745,
+      "sha256": "ad9f091d079a31b3e2bb4117d90d86e007e47a6d0518db513e01378f8773f70a"
+    },
+    "guide/first-steps-article.png": {
+      "bytes": 156985,
+      "sha256": "949bbbc1b261b33f852d8667968d2cf850eff755fb58eb0b7ba132e5063001cb"
+    },
+    "guide/first-steps-home.png": {
+      "bytes": 152754,
+      "sha256": "3ff4b0ce6d756916fcfafe5689ba67e744e1d3c774c5e1f94a3b19a78e2e2cd8"
+    },
+    "guide/inbox.png": {
+      "bytes": 103594,
+      "sha256": "87ebf5575e4702152573ded96220f54b998db7ad4dc52b1873f10c3121da0425"
+    },
+    "guide/keyboard-command-line.png": {
+      "bytes": 211618,
+      "sha256": "d1265795226f711953f8b54c8d6e1c88b66c1bd2fbbd3520cb7528dbbf84a14d"
+    },
+    "guide/keyboard-leader.png": {
+      "bytes": 221917,
+      "sha256": "70b49885cd1b59175a0e36c5ac48c1af2fcc912af857183eae4bba60bb5fd4b4"
+    },
+    "guide/layouts-pages.png": {
+      "bytes": 173072,
+      "sha256": "813bc4c480bf14ae155ccc8cf7093d785a5165d891647100fd5660ba80b4b7dc"
+    },
+    "guide/layouts-split.png": {
+      "bytes": 213967,
+      "sha256": "172cccb5293fef34972ff7a454850ebd501efd604a2fdd5646c6f0941584f85d"
+    },
+    "guide/margins-thread.png": {
+      "bytes": 257229,
+      "sha256": "e298c880898ff33ed2d81d4a6f3580df968c335e5d03fba87c38055f1cfbda46"
+    },
+    "guide/margins-toolbar.png": {
+      "bytes": 163374,
+      "sha256": "2732a6c5f206c3a5b6d3552f84d9bd87605202d5c90cfe7ff1cfebeb4d6b138c"
+    },
+    "guide/phone-article.png": {
+      "bytes": 186435,
+      "sha256": "a72182f710f5530a42689418a3dd28ec80e3c1cbbed840090fbbbc17ee0ff706"
+    },
+    "guide/queue-up-next.png": {
+      "bytes": 171402,
+      "sha256": "59fce2b9a0ba2c78c5f9de223916a3f58c6f6470bac43ee36a857dcf014baa87"
+    },
+    "guide/scratch-pad.png": {
+      "bytes": 44948,
+      "sha256": "e18a052fc3d09cb7a72804e2a9da4760dec8399e28f78e397155875cec035be6"
+    },
+    "guide/search.png": {
+      "bytes": 162205,
+      "sha256": "73bebd808b8666d4bf9b70b308e3fbc425b61669c2c481d63f83b58c976e4a1d"
+    },
+    "guide/themes-paper.png": {
+      "bytes": 160255,
+      "sha256": "0fd907bf49f13703c552105c17da1580c3f42c65a2884bc11e7456ace592fdc3"
+    },
+    "guide/themes-picker.png": {
+      "bytes": 174759,
+      "sha256": "d6dda4e9cbb3abf2d1789e6cda0b9e1eb25ff39d512caf23529bee131e1be81d"
+    },
+    "guide/versions-banner.png": {
+      "bytes": 119013,
+      "sha256": "b7cb347beab39f25d42f0136c704e2cd58e464d18422d5f0cbfcdd31f72713f2"
+    },
+    "guide/versions-timeline.png": {
+      "bytes": 158276,
+      "sha256": "01ed751f5a638c16d06429e151278190d1ada3bd17784087a9ce1ede1bf10948"
+    },
+    "guide/what-changed.png": {
+      "bytes": 180041,
+      "sha256": "01206fb0291b15f5a350622ab520b47630b5655ab070f1ab2a72cdff60a12167"
+    },
     "highlight/c-J74LTKHT.js": {
       "bytes": 72111,
       "sha256": "4143019c3e75a0ee51f447eca072e2729d605361a2f414cc3dd4db78c914fcbe"
@@ -1004,12 +1113,12 @@
       "sha256": "81af208706838cea41272dc94c876c36a4680e3b692562cb0be12711f5c88dec"
     },
     "reader-controls.css": {
-      "bytes": 215235,
-      "sha256": "4cabc0f066342eb032b719ed47bcc8367945fa0617a13df4b9630881975c87de"
+      "bytes": 215281,
+      "sha256": "1f0036599344d447911cd59c5f0140cb18bbff2cc69f5c9a8c91f77d9d7a56f8"
     },
     "reader-controls.js": {
-      "bytes": 1486433,
-      "sha256": "dcba6e184ebfd0739d19f6d03210aead49d8b5a7d131455480d222316c93731b"
+      "bytes": 1522089,
+      "sha256": "eda565a2c2d8ee1e2c11c465b7b456f8e1f70a72af1754d845f2d75715166789"
     },
     "reader-controls.js.LEGAL.txt": {
       "bytes": 7070,

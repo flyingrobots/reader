@@ -564,3 +564,5 @@ export function renderCommandSuggestions(container:HTMLElement,model:CommandChoi
 import {Debate,Commentary} from './debate';
 export function mountDebate(container:HTMLElement,props:Parameters<typeof Debate>[0]){mount(container,<Debate {...props}/>);}
 export function mountDebateNote(container:HTMLElement,note:string[]){mount(container,<Commentary note={note}/>);}
+
+export {guideDocument,guideHome,guideRead,guideLink} from './guide';

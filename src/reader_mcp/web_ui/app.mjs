@@ -24,7 +24,7 @@ import {drawable,fetchShape,paintShape} from './shapes.mjs';
 import {artJobs,fetchArt,focusArt,forgetArt,hasArt,paintArt,paintArtThumb,paintPlaceholder} from './art.mjs';
 import {closeArtFocus,focusOpen} from './art-focus.mjs';
 import {mountDiagramZoom} from './diagram-zoom.mjs';
-import {mountDebate,mountDebateNote,renderHelpKeys,getStatus,setStatus,showCommandLine,renderNextReads,showPanel,hidePanel,renderCommandSuggestions,openScratchSave,closeAppDialogs,openAnnotationDialog,openSpeakMenu,openShellDialog,renderVersionsTimeline,renderLinkPreview,renderReadingLog,applyThemes,installControls,mountSkeleton,mountCodeBlocks,decorateCodeBlocks,clearControlsWithin,renderFileExplorer,mountArticleSpeech,mountMagazine,mountSectionPage,mountAdmin,setAdminRoute,mountChangesPanel,mountArtRegenerate,notify as shellNotify,openChat,closeChat,chatOpen,trackSpeech,renderQueuePanel,mountCallouts,mountQuiz,mountWritingPrompt,mountScratchQuestion,startJob,promptCompanion,needsReader,NEEDS_READER,mountPromptCards} from './controls/reader-controls.js';
+import {mountDebate,mountDebateNote,guideDocument,guideHome,guideRead,guideLink,renderHelpKeys,getStatus,setStatus,showCommandLine,renderNextReads,showPanel,hidePanel,renderCommandSuggestions,openScratchSave,closeAppDialogs,openAnnotationDialog,openSpeakMenu,openShellDialog,renderVersionsTimeline,renderLinkPreview,renderReadingLog,applyThemes,installControls,mountSkeleton,mountCodeBlocks,decorateCodeBlocks,clearControlsWithin,renderFileExplorer,mountArticleSpeech,mountMagazine,mountSectionPage,mountAdmin,setAdminRoute,mountChangesPanel,mountArtRegenerate,notify as shellNotify,openChat,closeChat,chatOpen,trackSpeech,renderQueuePanel,mountCallouts,mountQuiz,mountWritingPrompt,mountScratchQuestion,startJob,promptCompanion,needsReader,NEEDS_READER,mountPromptCards} from './controls/reader-controls.js';
 import {promptPlugin,promptMounts} from './prompt-blocks.mjs';
 import {installVersions,chipMarkup,historicalMarkup,splitRef,compareLabel} from './versions.mjs';
 import {installSplit,installPane,cleanRoute} from './split.mjs';
@@ -32,6 +32,7 @@ import {installScratch} from './scratch.mjs';
 import {installQuiz} from './quiz.mjs';
 import {installWritingPrompts} from './writing-prompt.mjs';
 import {createKeys,closest as keysClosest} from './keys.mjs';
+import {createTutor} from './tutor.mjs';
 import {installVisual} from './visual.mjs';
 import {installPlace,shownTop} from './place.mjs';
 import {installLists} from './lists.mjs';
@@ -518,7 +519,7 @@ function wireDocumentLinks(root) {
 }
 
 function closeContext() {
-  quiz?.close();writingPrompts?.close();
+  quiz?.close();writingPrompts?.close();tutor?.close();
   if(visual?.active())visual.exit();panels?.close(false);keys?.closeLine(false);
   closeChat();links?.hide();hideChartTooltip();floatingTip('passage-tooltip').classList.remove('visible');hidePanel('selection-tools');closeThreadPanel();hidePanel('find-bar');versions?.close();
   closeAppDialogs();
@@ -706,14 +707,15 @@ async function navigate(path,{thread=null,fragment='',record=true,commit=null,at
     // take longer than rendering the whole document. A timeline that is already here joins the first
     // layout; otherwise the chip and status twin fill in after the reading position is restored (placeLateChip).
     // Inbox arrivals are unfiled previews: they have no versions or read receipt to compare.
-    const preview=path.startsWith('inbox/')||path.startsWith('private/');
+    const guide=guideDocument(path);
+    const preview=!!guide||path.startsWith('inbox/')||path.startsWith('private/');
     // An article with art opens on it (#145): its art is asked for alongside the document, so the hero costs no extra wait.
     if(heroWanted()&&!atCommit&&!preview&&TEXTUAL.test(path))fetchArt(api,path).catch(()=>{});
     let editions=LATE;
     const pending=preview?Promise.resolve(null):secondary('Versions',()=>api('api/versions?path='+param(path)+'&participant='+param(state.prefs.participant))).then(found=>editions=found??null);
     // Space v pressed before a late timeline arrives waits for it (versions.mjs) instead of reporting a single version.
     state.versionsPending={path,timeline:pending.catch(()=>null)};
-    const [doc,changes]=await Promise.all([atCommit?api('api/version?path='+param(path)+'&commit='+param(atCommit)):api('api/document?path='+param(path)+'&participant='+param(state.prefs.participant)),
+    const [doc,changes]=await Promise.all([guide??(atCommit?api('api/version?path='+param(path)+'&commit='+param(atCommit)):api('api/document?path='+param(path)+'&participant='+param(state.prefs.participant))),
       !atCommit&&!preview&&TEXTUAL.test(path)?api('api/changes?path='+param(path)+'&participant='+param(state.prefs.participant)).catch(()=>null):null]); if(id!==state.routeId)return;
     const debate=editionRoute(location.hash,doc.path)?await secondary('Debate',()=>debateFor(doc)):null;
     if(id!==state.routeId)return;
@@ -732,7 +734,7 @@ async function navigate(path,{thread=null,fragment='',record=true,commit=null,at
     const title=doc.metadata.title || known?.title || doc.title;
     clearControlsWithin($('#main'));
     const chip=doc.preview?'':chipMarkup(state.versions,doc,param);
-    $('#main').innerHTML=`<div class="document-shell resume-pending${historical?' historical':''}"><div class="eyebrow document-kicker">${esc(doc.private?'Encrypted · this machine only':doc.preview?'Inbox preview · not yet filed':known?.projects?.[0] || 'From the library')}</div><h1 class="document-title">${esc(title)}</h1><div class="document-meta">${author?`<span class="by">${esc(author)}</span>`:''}${doc.metadata.created||doc.metadata.added?`<span>${formatDate(doc.metadata.created||doc.metadata.added)}</span>`:''}${doc.metadata.document_revision&&!chip?`<span class="document-edition">Edition ${esc(doc.metadata.document_revision)}</span>`:''}<div id="article-speech" class="article-speech" data-reader-decoration></div>${historical?'':`<a class="document-source" data-button="outline sm" href="${esc(doc.file_url)}" target="_blank" rel="noopener noreferrer" title="Open the raw source file · Space u">Source</a>${doc.text!==null?'<button type="button" class="document-copy" data-button="outline sm" aria-label="Copy raw source" title="Copy the raw source to the clipboard"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></button>':''}`}${historical?'':chip}</div><div class="reading-log" data-reader-decoration aria-live="polite"></div>${historical?historicalMarkup(doc,param):''}${changeMarkup(changes)}<article id="article" class="article"></article><footer class="document-footer">${esc(path)}${historical?` @ ${esc(doc.short)}\nHistorical text from the vault’s git history · <a href="${esc('#read='+param(path))}" data-path="${esc(path)}">Open the current file</a>`:`\nOriginal source preserved · <a href="${esc(doc.file_url)}" target="_blank" rel="noopener noreferrer">Open original</a>${/^library\/notebook\/[^/]+\.md$/.test(path)&&doc.text!==null?' <button type="button" id="edit-scratch" data-button="outline sm" title="Open this piece in the scratch pad; saving writes a new version">Edit in scratch</button>':''}`}</footer></div>`;
+    $('#main').innerHTML=`<div class="document-shell resume-pending${historical?' historical':''}"><div class="eyebrow document-kicker">${guide?'Reader Guide':esc(doc.private?'Encrypted · this machine only':doc.preview?'Inbox preview · not yet filed':known?.projects?.[0] || 'From the library')}</div><h1 class="document-title">${esc(title)}</h1><div class="document-meta">${author?`<span class="by">${esc(author)}</span>`:''}${doc.metadata.created||doc.metadata.added?`<span>${formatDate(doc.metadata.created||doc.metadata.added)}</span>`:''}${doc.metadata.document_revision&&!chip?`<span class="document-edition">Edition ${esc(doc.metadata.document_revision)}</span>`:''}<div id="article-speech" class="article-speech" data-reader-decoration></div>${historical||guide?'':`<a class="document-source" data-button="outline sm" href="${esc(doc.file_url)}" target="_blank" rel="noopener noreferrer" title="Open the raw source file · Space u">Source</a>${doc.text!==null?'<button type="button" class="document-copy" data-button="outline sm" aria-label="Copy raw source" title="Copy the raw source to the clipboard"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></button>':''}`}${historical?'':chip}</div><div class="reading-log" data-reader-decoration aria-live="polite"></div>${historical?historicalMarkup(doc,param):''}${changeMarkup(changes)}<article id="article" class="article"></article>${guide?'':`<footer class="document-footer">${esc(path)}${historical?` @ ${esc(doc.short)}\nHistorical text from the vault’s git history · <a href="${esc('#read='+param(path))}" data-path="${esc(path)}">Open the current file</a>`:`\nOriginal source preserved · <a href="${esc(doc.file_url)}" target="_blank" rel="noopener noreferrer">Open original</a>${/^library\/notebook\/[^/]+\.md$/.test(path)&&doc.text!==null?' <button type="button" id="edit-scratch" data-button="outline sm" title="Open this piece in the scratch pad; saving writes a new version">Edit in scratch</button>':''}`}</footer>`}</div>`;
     // A historical view keeps the reading log of the current file (it never adds you: nothing is marked read).
     if(doc.private_files?.length>1)$('.document-meta').insertAdjacentHTML('afterend',`<nav class="document-meta" data-private-files aria-label="Files in this document">${doc.private_files.map(file=>`<a href="#read=${esc(file.path)}"${file.current?' aria-current="page"':''}>${esc(file.name)}</a>`).join('')}</nav>`);
     const article=$('#article');$('.document-copy')?.addEventListener('click',()=>copySource(doc));$('#edit-scratch')?.addEventListener('click',()=>scratch.editSaved(doc,bodyOf(doc.text).text.replace(/^\r?\n/,'')));if(doc.preview){$('.reading-log')?.remove();$('#speak-article')?.remove();}else loadReadingLog(doc,id);
@@ -760,7 +762,7 @@ async function navigate(path,{thread=null,fragment='',record=true,commit=null,at
       if(heading!==placeholder)placeholder.remove();else heading.dataset.readerDecoration='';
       const kicker=$('.document-kicker'),meta=$('.document-meta');
       kicker.dataset.readerDecoration='';meta.dataset.readerDecoration='';
-      article.prepend(kicker,heading,meta,$('.reading-log'),...$('#main').querySelectorAll('.document-shell>.historical-banner,.document-shell>.change-banner'));
+      article.prepend(kicker,heading,meta,...$('#main').querySelectorAll('.reading-log'),...$('#main').querySelectorAll('.document-shell>.historical-banner,.document-shell>.change-banner'));
     }
     if(id!==state.routeId)return;
     if(debate)drawDebate(debate,article);
@@ -777,13 +779,19 @@ async function navigate(path,{thread=null,fragment='',record=true,commit=null,at
     if(id!==state.routeId)return;
     const artFigure=artData?placeArticleArt(path,heroWanted()&&hasArt(artData)):null;
     mountEditions();wireChanges();
-    reading?.prepare();resetScroll();placeKeeper.watch(reading?.hasBook()||state.pdf?null:article);wireArticleLinks(article,path);await reading?.restore(debate?restoreEdition(doc,article):doc);
+    reading?.prepare();resetScroll();placeKeeper.watch(reading?.hasBook()||state.pdf?null:article);
+    if(guide){
+      article.querySelectorAll('a').forEach(link=>guideLink(link,state.prefs.participant));
+    }else wireArticleLinks(article,path);
+    await reading?.restore(debate?restoreEdition(doc,article):doc);
     rendered=true; // From here on, failures are secondary: keep the article and toast quietly instead.
     if(!inLayout)pending.then(late=>placeLateChip(late,doc,id));
     if(shapeFigure)paintArticleShape(shapeFigure,shape).catch(error=>console.warn('Article shape',error));
     if(artFigure)paintArticleArt(artFigure,artData).catch(error=>console.warn('Article art',error));
     if(id!==state.routeId)return;drawLate(article,id).catch(error=>console.error(error));await outline?.refresh(article);
-    // Inbox previews are plain reading: no discussion, read receipt, recents or Read next.
+    if(id!==state.routeId)return;
+    if(guide)guideRead(state.prefs.participant,path);
+    // Inbox previews and the built-in guide are plain reading: no discussion, read receipt, recents or Read next.
     if(doc.preview){if(fragment)article.querySelector('#'+CSS.escape(fragment))?.scrollIntoView({block:'start'});settleFocus();return;}
     if(!historical&&(doc.kind==='.md' || doc.kind==='.markdown'))await secondary('Margins',loadDiscussion);
     if(id!==state.routeId)return;
@@ -919,10 +927,15 @@ async function renderMarkdown(container,raw,path,depth,{defer=false,range=null,c
   const rendered=md.render(source.text,env);
   const clean=DOMPurify.sanitize(rendered,{USE_PROFILES:{html:true},FORBID_TAGS:['style','form','input','button','textarea','select','iframe'],FORBID_ATTR:['style','srcset']});
   const template=document.createElement('template');template.innerHTML=clean;
-  const images=[];
+  const images=[],isGuide=!!guideDocument(path);
   for(const image of template.content.querySelectorAll('img')){
     const src=image.getAttribute('src') || '';
     if(/^(?:https?:|data:|\/\/)/i.test(src)){image.removeAttribute('src');image.alt=(image.alt || 'External image')+' (not loaded)';continue;}
+    if(isGuide){
+      if(/^\.\.\/images\/guide\/[a-z0-9-]+\.png$/.test(src))image.src='assets/controls/guide/'+src.split('/').pop();
+      else image.removeAttribute('src');
+      continue;
+    }
     images.push(image);
   }
   // Markdown percent-encodes a destination (`my%20pic.png`); an embed's image target is written as is.
@@ -932,7 +945,7 @@ async function renderMarkdown(container,raw,path,depth,{defer=false,range=null,c
   if(prompts&&env.prompts.blocks?.length)mountPromptCards(promptMounts(container,env.prompts),prompts);
   prepareDiagrams(container);
   // Embeds: one /api/embeds request resolves the first few and their nested embeds; the rest load as you read.
-  await embeds.mount(container,path,{depth,chain,children});
+  if(!isGuide)await embeds.mount(container,path,{depth,chain,children});
   container.querySelectorAll('img').forEach(image=>image.addEventListener('load',imageLoaded));
   mountCodeBlocks(container);mountCallouts(container,()=>{refreshScroll();positionPins();});
   // A deferred render leaves diagrams and math to drawLate() after first paint; drawing many waits on the
@@ -1300,6 +1313,7 @@ function toggleChat(){
     if(!doc?.path||!doc.path.startsWith('library/')||doc.historical||doc.preview){toast('Open a filed, current document in this pane to chat about it.');return;}
     closeContext();openChat(doc.path,doc.title||doc.path,state.prefs.participant);return;}
   if(!state.doc){toast('Open a document to chat about it.');return;}
+  if(state.doc.guide){toast('The Reader Guide is read-only.');return;}
   if(state.doc.preview){toast('Inbox arrivals are previews; chat about a document once it is filed.');return;}
   if(state.doc.historical){toast('Chats are about the current file; open it to chat about this document.');return;}
   closeContext();openChat(state.doc.path,String(state.doc.metadata?.title||state.doc.title),state.prefs.participant);
@@ -1323,6 +1337,7 @@ function leaveThreadPanel(){
   (opener?.isConnected&&!opener.closest('[hidden],dialog:not([open])')?opener:$('#main')).focus({preventScroll:true});
 }
 function openThreadList(participant=null){
+  if(state.doc?.guide){toast('The Reader Guide is read-only.');return;}
   queue?.close(false);
   if(!state.doc){toast('Open a document to read its margins.');return;}
   if(!['.md','.markdown'].includes(state.doc.kind)){toast('Passage threads currently support Markdown documents.');return;}
@@ -1360,7 +1375,7 @@ function quoteOccurrence(block,range,quote){
 }
 /** Map the page selection (or VISUAL's range and text) to source coordinates in state.selected. */
 function captureSelection(given=null){
-  const article=$('#article'),selection=getSelection();if(!article||state.doc?.historical||!state.doc?.text)return;
+  const article=$('#article'),selection=getSelection();if(!article||state.doc?.guide||state.doc?.historical||!state.doc?.text)return;
   if(!given&&(!selection?.rangeCount||selection.isCollapsed))return;
   const range=given?.range||selection.getRangeAt(0);
   const parent=range.commonAncestorContainer.nodeType===1?range.commonAncestorContainer:range.commonAncestorContainer.parentElement;
@@ -1383,6 +1398,7 @@ function captureSelection(given=null){
   }catch(error){state.selected=null;hidePanel('selection-tools');if(!error.offline&&captureSelection.failed!==quote)toast(error.message);captureSelection.failed=quote;}
 }
 async function createAnnotation(kind,comment=''){
+  if(tutor?.isOpen()&&kind==='highlight'&&!comment){hidePanel('selection-tools');getSelection()?.removeAllRanges();toast('Practice highlight recorded (nothing saved to your vault).');return;}
   const selected=state.selected;if(!selected||selected.path!==state.doc?.path&&!embeds.doc(selected.path))throw new Error('Select the passage again.');
   const key=JSON.stringify([kind,comment]);selected.requests[key] ||= crypto.randomUUID();
   const thread=await api('api/annotations',{operation:'create',path:selected.path,start:selected.start,end:selected.end,owner:state.prefs.participant,comment,expected_sha256:selected.sha256,request_id:selected.requests[key],kind});
@@ -1898,7 +1914,10 @@ keys.command({name:'cprev',aliases:['cp','cprevious'],help:'Previous location',r
 keys.command({name:'cclear',help:'Empty the location list',run:()=>quickfix.clear()});
 keys.command({name:'marks',help:'Your marks, in this document first',run:()=>panels.open('marks')});
 keys.command({name:'registers',aliases:['reg','display','di'],help:'What you have yanked, with citations',run:()=>panels.open('registers')});
+keys.command({name:'guide',help:'Open the built-in Reader Guide',run:()=>navigate(':guide/index.md')});
 keys.command({name:'help',aliases:['h'],args:'[command]',help:'This map; `:help grep` jumps to a command',complete:typed=>prefixed(keys.commands(),typed),run:topic=>openHelp(topic)});
+const tutor=createTutor({keys,openHelp,hasDoc:()=>!!state.doc});
+keys.command({name:'tutor',help:'Open the interactive keyboard lesson',run:()=>tutor.open()});
 // The key map's surroundings; keys.renderHelp() writes the generated lists into #help-keys.
 const HELP_INTRO='Space is your leader. Comma works too. <kbd>v</kbd> selects from the keyboard and <kbd>:</kbd> takes a command. No commands run while you’re writing.';
 const HELP_NOTE='Hover over or Tab to a library link to preview it; Escape closes the preview. Each article ends with the documents that link to it. Select a passage to highlight, comment, or leave a warning. Click a passage’s margin mark or a pip on the progress rail to open its thread. The footer switches between continuous and two-page reading. On narrow screens, pages appear one at a time. Your place is saved automatically for this participant and edition. PDF text can be selected and searched; passage annotations currently support Markdown.';
@@ -1906,7 +1925,7 @@ function openHelp(topic=''){
   state.smoother?.paused(true);
   openShellDialog({id:'help',title:'A small map.',closeLabel:'Close keyboard help',className:'w-[min(570px,calc(100vw-2rem))] max-w-none p-6 sm:max-w-none',
     bodyId:'help-body',bodyClassName:'flex flex-col gap-3 pr-1',onClosed:dialogClosed,
-    fill:body=>{body.innerHTML=`<p class="text-[13px] leading-snug text-muted-foreground">${HELP_INTRO}</p><div id="help-keys" class="help-keys"></div><p class="quiet">${HELP_NOTE}</p>`;keys.renderHelp();}});
+    fill:body=>{body.innerHTML=`<p class="text-[13px] leading-snug text-muted-foreground">${HELP_INTRO}</p><a data-button="link sm" href="${guideHome}">Reader Guide</a><div id="help-keys" class="help-keys"></div><p class="quiet">${HELP_NOTE}</p>`;body.querySelector('a[href="'+guideHome+'"]').onclick=e=>{e.preventDefault();navigate(':guide/index.md');};keys.renderHelp();}});
   const row=topic&&$(`#help [data-command="${CSS.escape(topic.replace(/^:/,''))}"]`);
   if(row){row.scrollIntoView({block:'center'});row.classList.add('help-target');setTimeout(()=>row.classList.remove('help-target'),1800);}
 }

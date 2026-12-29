@@ -809,6 +809,11 @@ def main():
                     'usage': {'input_tokens': 21000, 'output_tokens': 5200, 'usd': 0.31},
                     'producer': {'id': 'voice:Painter', 'kind': 'voice', 'label': 'Painter', 'model': 'fake-model-1', 'cli': 'art-voice', 'cli_version': None}})
             gitrun('add', '-A'); gitrun('commit', '-q', '-m', 'Synthetic art')
+        if '--guide' in sys.argv:
+            guide = 'library/guide.md'
+            (root / guide).write_text('# Reader Guide\n\nA vault guide.\n')
+            works.append(dict(id=guide, title='Reader Guide', primary=guide, path=guide, authors=['Ada'],
+                              topics=[], projects=[], types=['Note'], date='2026-10-23', primary_format='.md', primary_bytes=31))
         if '--search-page' in sys.argv:
             search_page_fixture(root, works, library)
         server = WebServer(('127.0.0.1', 0), library, 'Browser tester')
