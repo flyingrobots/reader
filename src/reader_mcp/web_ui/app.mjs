@@ -1,4 +1,4 @@
-import {editionRoute,parseEdition,maskNames} from './debate.mjs';
+import {editionRoute,parseEdition,nameMask} from './debate.mjs';
 import {sectionsForIssue,sectionArticles} from './section-groups.mjs';
 import {bodyOf, codePointIndex, escapeHTML as esc, findFragment, formatDate, localizeLibrary, normalize, scopeOf, slugHeadings, occurrences, plainQuote, plural, projectSource, projectText, rawCodePoints, sourceRangeForQuote, visibleQuote} from './logic.mjs';
 import {installReading} from './reading.mjs';
@@ -539,7 +539,7 @@ async function debateFor(doc){
 function drawDebate(model,article){
   const {edition,item,slug}=model;
   const hidden=!revealedEditions.has(slug);
-  const mask=text=>hidden?maskNames(text,edition.identities):text;
+  const mask=hidden?nameMask(edition.identities):text=>text;
   const host=document.createElement('div');
   $('#main').prepend(host);
   function go(next){

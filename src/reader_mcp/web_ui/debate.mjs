@@ -56,6 +56,7 @@ export function parseEdition(json, route, doc) {
     !table(e.cases) ||
     e.cases.some((row) => row.length !== 5) ||
     e.identities.length > 128 ||
+    e.identities.some((name) => name.length > 150) ||
     !Array.isArray(e.questions) ||
     !e.questions.every(
       (q) => q && strings([q.label, q.text]) && strings(q.answers),
@@ -68,16 +69,19 @@ export function parseEdition(json, route, doc) {
   return { edition: e, item, range: editionRange(doc.text, item) };
 }
 /** Visual spoiler control only. Preserve source offsets, saved notes and copied originals. */
-export function maskNames(text, names) {
-  for (const name of names) {
-    if (!name || name.length > 100) continue;
-    text = text.replace(
-      new RegExp(
-        "\\b" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b",
-        "giu",
-      ),
-      (match) => "•".repeat(match.length),
-    );
-  }
-  return text;
+export function nameMask(names) {
+  const aliases = [...new Set(names.filter(Boolean))].sort(
+    (a, b) => b.length - a.length,
+  );
+  if (!aliases.length) return (text) => text;
+  const literals = aliases.map((name) =>
+    name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+  );
+  const pattern = new RegExp(
+    "(?<![\\p{L}\\p{M}\\p{N}])(?:" +
+      literals.join("|") +
+      ")(?![\\p{L}\\p{M}\\p{N}])",
+    "giu",
+  );
+  return (text) => text.replace(pattern, (match) => "•".repeat(match.length));
 }

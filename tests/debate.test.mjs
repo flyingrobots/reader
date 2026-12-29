@@ -4,7 +4,7 @@ import {
   editionRoute,
   editionRange,
   parseEdition,
-  maskNames,
+  nameMask,
 } from "../src/reader_mcp/web_ui/debate.mjs";
 import { installSpeech } from "../src/reader_mcp/web_ui/speech.mjs";
 
@@ -111,7 +111,23 @@ test("from here cannot cross an edition boundary", async () => {
     [...doc.text].slice(sent[0].start, sent[0].end).join(""),
     "The article\n",
   );
+  start = sent[0].start + 4;
+  await speech.send("from");
+  assert.equal(
+    [...doc.text].slice(sent[1].start, sent[1].end).join(""),
+    "article\n",
+  );
   start = sent[0].end;
   await speech.send("from");
-  assert.equal(sent.length, 1);
+  assert.equal(sent.length, 2);
 });
+test("visual masking handles non-ASCII names, punctuation and longer aliases", () => {
+  assert.equal(
+    maskNames("Zoë met 李 and @Fox. Zoëlla stayed.", ["Zoë", "李", "@Fox"]),
+    "••• met • and ••••. Zoëlla stayed.",
+  );
+  assert.equal(maskNames("Green Fox", ["Green", "Green Fox"]), "•••••••••");
+});
+function maskNames(text, names) {
+  return nameMask(names)(text);
+}
