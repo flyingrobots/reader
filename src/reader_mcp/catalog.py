@@ -196,7 +196,7 @@ class Catalog:
         return {p for p, entry in files.items() if entry.sha256.encode() in hashes
                 or 'originals' in PurePosixPath(p).parts or 'snapshot' in PurePosixPath(p).parts}
 
-    def new_record(self, path, original, body, *, markdown, direct):
+    def new_record(self, path, original, body, *, markdown, direct, protected=False):
         """Build and validate the exact metadata owner before admitting its fields."""
         metadata = dict(original) if direct else project_dates(original)
         tags = metadata.get('tags', [])
@@ -211,6 +211,9 @@ class Catalog:
             if any(type(t) not in (str, int, float, bool) for t in values):
                 raise ValueError(f'Tags require manual normalization: {path}')
             metadata['tags'] = [str(t) for t in values]
+        if protected and original.get('kind') is not None and not isinstance(original['kind'], str):
+            metadata['original_frontmatter'] = deepcopy(original)
+            del metadata['kind']
         title = original.get('title')
         if not isinstance(title, str) or not title.strip():
             heading = re.search(rb'^#\s+(.+?)\r?$', body, re.M) if markdown else None
@@ -309,7 +312,7 @@ class Catalog:
                 # An explicitly reconciled edition retains the complete author header as evidence.
                 reconciled = (isinstance(meta.get('catalog_identity_reason'), str)
                               and meta['catalog_identity_reason'].strip()
-                              and meta.get('original_frontmatter') == original)
+                              and canonical(meta.get('original_frontmatter')) == canonical(original))
                 if (direct_owner and not reconciled) or original.get('document_id') == meta['document_id']:
                     raise ValueError(f'Direct metadata and sidecar both claim {path}')
             elif path not in protected and 'document_id' in original and ('schema_version' in original or 'frontmatter_schema_version' in original):
@@ -323,12 +326,8 @@ class Catalog:
                 direct = markdown and path not in protected and self.editable_source(path, original)
                 if markdown and not direct and path not in protected:
                     original, body = source_frontmatter(source, preserve_date_scalars=True, owner=path)
-                # A protected document may define a custom kind outside the envelope schema.
-                if path in protected and original.get('kind') is not None and not isinstance(original['kind'], str):
-                    original = {**original, 'original_frontmatter': dict(original)}
-                    del original['kind']
                 owner, data, meta = recovered_record or self.new_record(
-                    path, original, body, markdown=markdown, direct=direct)
+                    path, original, body, markdown=markdown, direct=direct, protected=path in protected)
                 writes[owner] = data
             if meta['document_path'] != path:
                 raise ValueError(f'Metadata path mismatch: {path}; update document_path after moving')

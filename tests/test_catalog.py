@@ -401,7 +401,11 @@ def test_preserved_edition_sidecar_records_exact_source_metadata(vault):
                     catalog_identity_reason='Distinct editions share an author-supplied ID')
     sidecar.write_bytes(emit(metadata, f'![[{path}]]'.encode()))
     catalog.prepare(migrate=True)
-    metadata['original_frontmatter']['title'] = 'Different edition'
+    metadata['original_frontmatter']['document_revision'] = True
+    sidecar.write_bytes(emit(metadata, f'![[{path}]]'.encode()))
+    with pytest.raises(ValueError, match='both claim'):
+        catalog.prepare(migrate=True)
+    metadata['original_frontmatter'] = dict(deepcopy(record), title='Different edition')
     sidecar.write_bytes(emit(metadata, f'![[{path}]]'.encode()))
     with pytest.raises(ValueError, match='both claim'):
         catalog.prepare(migrate=True)
@@ -420,3 +424,16 @@ def test_protected_custom_kind_is_source_evidence(vault):
     assert meta['original_frontmatter']['extra'] == {}
     assert (folder / 'note.md').read_bytes() == data
     assert catalog.run('check')['status'] == 'valid'
+
+
+def test_protected_kind_and_tags_share_original_evidence(vault):
+    folder = vault / 'library/originals'
+    folder.mkdir()
+    data = b'---\nkind: 42\ntags: [7]\n---\nBody'
+    (folder / 'note.md').write_bytes(data)
+    Catalog(vault).run('migrate')
+    meta, _ = frontmatter((vault / 'catalog/metadata/originals/note.md.md').read_bytes())
+    assert meta['original_frontmatter'] == {'kind': 42, 'tags': [7]}
+    assert meta['tags'] == ['7']
+    assert (folder / 'note.md').read_bytes() == data
+    assert Catalog(vault).run('check')['status'] == 'valid'
