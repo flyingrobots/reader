@@ -207,3 +207,8 @@ test('tutor never displays a fallback binding after it was unregistered',()=>{
   keys.map({keys:'/',help:'Toggle sidebar',run:()=>{}});
   assert.deepEqual(resolveStepKeys(TUTOR_STEPS.find(s=>s.id==='search'),keys.listed()),[]);
 });
+
+test('tutor directs readers out of Pages before practicing scroll',()=>{
+  const step=TUTOR_STEPS.find(s=>s.id==='scroll');
+  assert.match(step.instruction,/Pages.*choose Scroll.*footer/i);
+});

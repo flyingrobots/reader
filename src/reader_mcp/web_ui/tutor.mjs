@@ -12,7 +12,7 @@ export const TUTOR_STEPS=[
   {
     id:'scroll',
     title:'Scroll the page',
-    instruction:'Scroll down or up through the text.',
+    instruction:'In Pages, choose Scroll in the footer and reopen :tutor. Then scroll down or up through the text.',
     findKeys:listed=>listed.filter(e=>e.mode.includes('normal')&&e.runs&&matchesHint(e,/^scroll (down|up)/i)),
     matchEvent:e=>e.kind==='accept'&&e.mode==='normal'&&matchesHint(e,/^scroll (down|up)/i),
   },
