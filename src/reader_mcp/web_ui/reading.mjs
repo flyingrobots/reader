@@ -139,7 +139,8 @@ export function installReading({scratchStatus, statusOverride, onStatus, mayCurl
   function capture(){
     // Inbox previews and historical versions are read-only: no reading position is saved for them.
     if(!state.doc||state.doc.preview||state.doc.historical)return null;
-    const blocks=[...document.querySelectorAll('#article [data-source-start], #article [data-pdf-page]')].filter(el=>!el.closest('.document-embed'));
+    const selector='#article [data-source-start], #article [data-pdf-page]';
+    const blocks=[...document.querySelectorAll(book?selector+', #article table[data-place-start][data-place-end]':selector)].filter(el=>!el.closest('.document-embed'));
     let target=null,fraction=0;
     if(book){
       const box=book.viewport.getBoundingClientRect();

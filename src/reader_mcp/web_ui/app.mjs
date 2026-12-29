@@ -1624,7 +1624,7 @@ async function openAt(item){
   if(item.sha256&&item.sha256!==state.doc.sha256){toast('This edition changed since then; showing the start of the document.');return;}
   if(item.start!=null)seekChange(item.start,item.end??item.start);
 }
-const namedBookmarks=installNamedBookmarks({state,api,reading:()=>reading,panels:()=>panels,restorePlace,navigate,toast,report});
+const namedBookmarks=installNamedBookmarks({unavailable:()=>needsReader('namedBookmarks')?NEEDS_READER:null,state,api,reading:()=>reading,panels:()=>panels,restorePlace,navigate,toast,report});
 ({registers,quickfix,marks,jumps,lists:panels}=installLists({namedBookmarks,showPanel,hidePanel,state,api,notify,openAt,position,goTo,param,onChange:()=>{syncChips();reading?.updateStatus();}}));
 const focusedLink=()=>{const a=document.activeElement;return a?.matches?.('a[href]')&&article()?.contains(a)?a:null;};
 const linkActions={

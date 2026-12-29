@@ -1,5 +1,5 @@
 /** Named bookmarks belong to the participant and the current document. */
-export function installNamedBookmarks({state,api,reading,panels,restorePlace,navigate,toast,report}){
+export function installNamedBookmarks({unavailable,state,api,reading,panels,restorePlace,navigate,toast,report}){
   let revision=0,items=[],owner=null;
   const valid=()=>state.doc?.path.startsWith('library/')&&!state.doc.historical&&!state.doc.preview;
   const targets=()=>[...document.querySelectorAll('#article [data-source-start],#article [data-place-end],#article [data-pdf-page]')]
@@ -7,8 +7,13 @@ export function installNamedBookmarks({state,api,reading,panels,restorePlace,nav
   const start=el=>Number(el.dataset.sourceStart??el.dataset.placeStart);
   const end=el=>Number(el.dataset.sourceEnd??el.dataset.placeEnd);
   function target(location,blocks){
-    return location.page?blocks.find(el=>+el.dataset.pdfPage===location.page):
-      blocks.find(el=>start(el)===location.start&&end(el)===location.end);
+    if(location.page)return blocks.find(el=>+el.dataset.pdfPage===location.page);
+    if(location.status!=='exact'&&location.status!=='relocated')return;
+    // A unique source quote can now sit inside a larger paragraph. Prefer the innermost
+    // source block and refuse an unresolved tie between different rendered containers.
+    const matches=blocks.filter(el=>start(el)<=location.start&&end(el)>=location.end);
+    const inner=matches.filter(el=>!matches.some(other=>other!==el&&el.contains(other)));
+    return inner.length===1?inner[0]:undefined;
   }
   function paint(){
     document.querySelectorAll('[data-named-bookmark]').forEach(el=>el.removeAttribute('data-named-bookmark'));
@@ -27,6 +32,7 @@ export function installNamedBookmarks({state,api,reading,panels,restorePlace,nav
     return {start:start(block),end:end(block)};
   }
   async function request(action,fields={},panel=false){
+    if(unavailable())return panel?toast(unavailable()):undefined;
     if(!valid())return toast('Open a current library document first.');
     const doc=state.doc,participant=state.prefs.participant,id=++revision;
     try{
@@ -87,6 +93,7 @@ export function installNamedBookmarks({state,api,reading,panels,restorePlace,nav
   }
   return {rows,load:()=>request('list'),show:()=>request('list',{},true),
     add(label='',whole=false){
+      if(unavailable())return toast(unavailable());
       if(!valid())return toast('Open a current library document first.');
       try{return request('add',{label,...(whole?{whole}:position())});}catch(error){report(error);}
     }};
