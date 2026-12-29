@@ -1130,4 +1130,6 @@ def test_low_disk_refuses_to_start_a_run_rather_than_drop_its_log(vault):
     reply = settle(conversations, chat['id'], 2)['messages'][1]
     assert reply['turn']['state'] == 'failed' and reply['turn']['failure'] == 'capacity' and 'refuses to start LLM runs' in reply['turn']['error']
     assert calls(vault) == [] and not (vault / 'logs').exists()
+    subjects = subprocess.check_output(["git", "log", "--format=%s", "--", f"chats/{chat['id']}.json"], cwd=vault, text=True).splitlines()
+    assert "Chat: thought — you wrote" in subjects and "Chat: thought — Claude turn failed" in subjects
     conversations.close()

@@ -1,3 +1,4 @@
+import {editionChatSource,editionRoute,parseEdition,nameMask} from './debate.mjs';
 import {sectionsForIssue,sectionArticles} from './section-groups.mjs';
 import {bodyOf, codePointIndex, escapeHTML as esc, findFragment, formatDate, localizeLibrary, normalize, scopeOf, slugHeadings, occurrences, plainQuote, plural, projectSource, projectText, rawCodePoints, sourceRangeForQuote, visibleQuote} from './logic.mjs';
 import {installReading} from './reading.mjs';
@@ -23,7 +24,7 @@ import {drawable,fetchShape,paintShape} from './shapes.mjs';
 import {artJobs,fetchArt,focusArt,forgetArt,hasArt,paintArt,paintArtThumb,paintPlaceholder} from './art.mjs';
 import {closeArtFocus,focusOpen} from './art-focus.mjs';
 import {mountDiagramZoom} from './diagram-zoom.mjs';
-import {guideDocument,guideHome,guideRead,guideLink,renderHelpKeys,getStatus,setStatus,showCommandLine,renderNextReads,showPanel,hidePanel,renderCommandSuggestions,openScratchSave,closeAppDialogs,openAnnotationDialog,openSpeakMenu,openShellDialog,renderVersionsTimeline,renderLinkPreview,renderReadingLog,applyThemes,installControls,mountSkeleton,mountCodeBlocks,decorateCodeBlocks,clearControlsWithin,renderFileExplorer,mountArticleSpeech,mountMagazine,mountSectionPage,mountAdmin,setAdminRoute,mountChangesPanel,mountArtRegenerate,notify as shellNotify,openChat,closeChat,chatOpen,trackSpeech,renderQueuePanel,mountCallouts,mountQuiz,mountWritingPrompt,mountScratchQuestion,startJob,promptCompanion,needsReader,NEEDS_READER,mountPromptCards} from './controls/reader-controls.js';
+import {mountDebate,mountDebateNote,guideDocument,guideHome,guideRead,guideLink,renderHelpKeys,getStatus,setStatus,showCommandLine,renderNextReads,showPanel,hidePanel,renderCommandSuggestions,openScratchSave,closeAppDialogs,openAnnotationDialog,openSpeakMenu,openShellDialog,renderVersionsTimeline,renderLinkPreview,renderReadingLog,applyThemes,installControls,mountSkeleton,mountCodeBlocks,decorateCodeBlocks,clearControlsWithin,renderFileExplorer,mountArticleSpeech,mountMagazine,mountSectionPage,mountAdmin,setAdminRoute,mountChangesPanel,mountArtRegenerate,notify as shellNotify,openChat,closeChat,chatOpen,trackSpeech,renderQueuePanel,mountCallouts,mountQuiz,mountWritingPrompt,mountScratchQuestion,startJob,promptCompanion,needsReader,NEEDS_READER,mountPromptCards} from './controls/reader-controls.js';
 import {promptPlugin,promptMounts} from './prompt-blocks.mjs';
 import {installVersions,chipMarkup,historicalMarkup,splitRef,compareLabel} from './versions.mjs';
 import {installSplit,installPane,cleanRoute} from './split.mjs';
@@ -191,7 +192,7 @@ function resetScroll() {
   state.smoother?.kill(); state.smoother = null;
   window.scrollTo(0, 0);
   // Reader Admin scrolls natively: the reading smoother never runs against its forms and panels.
-  if (motion() && window.ScrollSmoother && !document.body.classList.contains('two-page') && state.view !== 'admin') {
+  if (motion() && !$('#main .debate') && window.ScrollSmoother && !document.body.classList.contains('two-page') && state.view !== 'admin') {
     gsap.registerPlugin(ScrollTrigger, ScrollSmoother);
     state.smoother = ScrollSmoother.create({wrapper:'#smooth-wrapper',content:'#smooth-content',smooth:.8,smoothTouch:0,normalizeScroll:false,effects:false,onUpdate:()=>reading?.update()});
   }
@@ -527,6 +528,140 @@ function closeContext() {
 function renderSectionPage(){
   mountSectionPage($('#main'),{label:state.sectionLabel,articles:sectionArticles(state.data.works,state.sectionLabel),onOpen:path=>navigate(path),onHome:()=>navigate(null)});
 }
+const revealedEditions=new Set();
+// Mask the displayed text, but anchor annotations against exact source text.
+// The mask preserves UTF-16 length, so a DOM range indexes both strings.
+const maskedNodes=new WeakMap();
+function originalText(node){
+  const saved=maskedNodes.get(node);
+  return saved?.visible===node.data?saved.original:node.data;
+}
+function originalSelection(range,quote){
+  if(!quote.includes('•'))return quote;
+  const root=range.commonAncestorContainer;
+  if(root.nodeType===Node.TEXT_NODE)return originalText(root).slice(range.startOffset,range.endOffset);
+  const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+  const replacements=[];
+  let node;
+  while((node=walker.nextNode())){
+    if(!range.intersectsNode(node))continue;
+    const original=originalText(node);
+    const end=node===range.endContainer?range.endOffset:node.length;
+    for(let i=node===range.startContainer?range.startOffset:0;i<end;i++){
+      if(node.data[i]==='•')replacements.push(original[i]);
+    }
+  }
+  // Preserve the browser's paragraph separators and literal bullets.
+  let index=0;
+  const result=quote.replace(/•/g,()=>replacements[index++]??'•');
+  return index===replacements.length?result:quote;
+}
+function restoreEdition(doc,article){
+  const offset=doc.bookmark?.source_offset;
+  if(Number.isSafeInteger(offset)&&article.querySelector('[data-source-start="'+offset+'"],[data-place-start="'+offset+'"]'))return doc;
+  return {...doc,bookmark:null};
+}
+async function debateFor(doc){
+  const route=editionRoute(location.hash,doc.path);
+  if(!route||doc.historical||doc.preview)return null;
+  const file=await api('api/document?path='+param('library/debates/'+route.slug+'.json'));
+  const model=parseEdition(file.text,route,doc);
+  if(model.range){
+    doc.debateRange=model.range;
+    doc.debateOffsets=model.range.map(codePointIndex(doc.text));
+  }
+  return {...model,...route};
+}
+function maskEditionText(root,mask){
+  // Match across inline markup while keeping independent blocks separate.
+  // KaTeX can decompose a name into separate glyphs. Keep the masked
+  // source visible in that case and preserve data-tex for source copying.
+  for(const formula of [root,...root.querySelectorAll('.reader-math[data-tex]')]){
+    if(!formula.matches('.reader-math[data-tex]'))continue;
+    const tex=formula.dataset.tex,visible=mask(tex);
+    if(visible!==tex&&formula.textContent!==visible)formula.textContent=visible;
+  }
+  for(const el of [root,...root.querySelectorAll('[aria-label],[title],[alt]')]){
+    for(const key of ['aria-label','title','alt']){
+      const value=el.getAttribute(key);
+      if(value&&mask(value)!==value)el.setAttribute(key,mask(value));
+    }
+  }
+  const blocks=new Map(),walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+  while(walker.nextNode()){
+    const node=walker.currentNode,parent=node.parentElement;
+    if(parent.closest('button,script,style'))continue;
+    const block=parent.closest('p,h1,h2,h3,h4,h5,h6,li,pre,td,th,div,header,blockquote,figcaption,dt,dd,text,foreignObject,title,desc')||root;
+    if(!blocks.has(block))blocks.set(block,[]);
+    blocks.get(block).push(node);
+  }
+  for(const nodes of blocks.values()){
+    const masked=mask(nodes.map(originalText).join(''));
+    let offset=0;
+    for(const node of nodes){
+      const visible=masked.slice(offset,offset+node.length);
+      offset+=node.length;
+      if(visible===node.data)continue;
+      maskedNodes.set(node,{visible,original:originalText(node)});
+      node.data=visible;
+    }
+  }
+}
+function drawDebate(model,article){
+  const {edition,item,slug}=model;
+  const hidden=!revealedEditions.has(slug);
+  const mask=hidden?nameMask(edition.identities):text=>text;
+  const host=document.createElement('div');
+  $('#main').classList.add('[.two-page_&]:has-[.debate]:flex','[.two-page_&]:has-[.debate]:flex-col','[.two-page_&]:has-[.debate]:h-full','[.two-page_&]:has-[.debate]:[&_.document-shell]:min-h-0','[.two-page_&]:has-[.debate]:[&_.document-shell]:flex-1');
+  if(article)host.className='[.two-page_&]:max-h-[30vh] [.two-page_&]:overflow-auto [.two-page_&]:shrink-0';
+  $('#main').prepend(host);
+  function go(next,full){
+    const hash='#read='+param(next.path)+'&debate='+slug+'&item='+edition.items.indexOf(next)+(full?'&full='+full:'');
+    if(location.hash===hash)resetScroll();else location.hash=hash;
+  }
+  function toggle(){
+    if(hidden)revealedEditions.add(slug);else revealedEditions.delete(slug);
+    navigate(item.path,{record:false});
+  }
+  function chat(){
+    const source=editionChatSource(edition.items,item);
+    closeContext();openChat(source.path,edition.title+' · '+mask(source.label),state.prefs.participant);
+  }
+  mountDebate(host,{edition,slug,item,go,toggle,hidden,mask,chat,full:model.full});
+  if(!article)return;
+  article.classList.add('[&_.document-title]:text-[clamp(28px,3vw,40px)]!','[&_.document-title]:max-w-full!','[&_.document-title]:text-balance');
+  article.closest('.document-shell')?.classList.add('pt-10!');
+  const dates=[];
+  for(const [label,value] of [['Published',item.written],['Added',item.added]]){
+    if(typeof value==='string'&&Number.isFinite(Date.parse(value)))dates.push(label+' '+(value.length===10?value:new Date(value).toLocaleString()));
+  }
+  if(dates.length)article.querySelector('.document-kicker').textContent=dates.join(' · ');
+  if(item.note){
+    const target=[...article.querySelectorAll('p,h1,h2,h3,li')].find(el=>el.textContent.includes(item.note[2]));
+    if(target){
+      const slot=document.createElement('aside');slot.dataset.readerDecoration='';
+      target.before(slot);mountDebateNote(slot,item.note.map(mask));
+    }
+  }
+  if(hidden){
+    maskEditionText(article,mask);
+    // Apply the same spoiler policy to late article content before paint.
+    const observer=new MutationObserver(records=>{
+      const changed=new Set();
+      for(const record of records){
+        const target=record.target.nodeType===Node.TEXT_NODE?record.target.parentElement:record.target;
+        if(!target||!article.contains(target))continue;
+        if(target===article){
+          for(const child of record.addedNodes)if(child.nodeType===Node.ELEMENT_NODE)changed.add(child);
+        }else changed.add(target.closest('.reader-math,.reader-diagram,.document-embed,p,li,pre')||target);
+      }
+      for(const root of changed)if(article.contains(root))maskEditionText(root,mask);
+    });
+    observer.observe(article,{subtree:true,childList:true,characterData:true,attributeFilter:['aria-label','title','alt']});
+    for(const el of article.querySelectorAll('.by'))el.textContent=mask(el.textContent);
+  }
+}
+
 async function navigate(path,{thread=null,fragment='',record=true,commit=null,at=null,jump=true}={}) {
   if(commit&&path)path=path+'@'+commit;
   if(isAdminPath(path)){
@@ -582,6 +717,16 @@ async function navigate(path,{thread=null,fragment='',record=true,commit=null,at
     state.versionsPending={path,timeline:pending.catch(()=>null)};
     const [doc,changes]=await Promise.all([guide??(atCommit?api('api/version?path='+param(path)+'&commit='+param(atCommit)):api('api/document?path='+param(path)+'&participant='+param(state.prefs.participant))),
       !atCommit&&!preview&&TEXTUAL.test(path)?api('api/changes?path='+param(path)+'&participant='+param(state.prefs.participant)).catch(()=>null):null]); if(id!==state.routeId)return;
+    const debate=editionRoute(location.hash,doc.path)?await secondary('Debate',()=>debateFor(doc)):null;
+    if(id!==state.routeId)return;
+    // Browsing a comparison or ruling is not a visit to its first source.
+    if(debate&&!debate.full&&['compare','ruling'].includes(debate.item.view)){
+      state.versionsPending=null;
+      clearControlsWithin($('#main'));$('#main').replaceChildren();
+      state.view='debate';
+      drawDebate(debate,null);resetScroll();reading?.updateStatus();
+      return;
+    }
     const inLayout=editions!==LATE;state.editions=state.versions=inLayout?editions:null;state.changes=changes;const historical=!!doc.historical;
     for(const key of ['file_url','preview_url'])if(/^\/(?!\/)/.test(doc[key]||''))doc[key]=doc[key].slice(1); // The server's URLs are root-absolute; resolve them against the page (#106).
     state.doc=doc;state.threads=[];state.attention=[];state.hostAttention=[];state.embedThreads=new Map();
@@ -595,7 +740,7 @@ async function navigate(path,{thread=null,fragment='',record=true,commit=null,at
     if(doc.private_files?.length>1)$('.document-meta').insertAdjacentHTML('afterend',`<nav class="document-meta" data-private-files aria-label="Files in this document">${doc.private_files.map(file=>`<a href="#read=${esc(file.path)}"${file.current?' aria-current="page"':''}>${esc(file.name)}</a>`).join('')}</nav>`);
     const article=$('#article');$('.document-copy')?.addEventListener('click',()=>copySource(doc));$('#edit-scratch')?.addEventListener('click',()=>scratch.editSaved(doc,bodyOf(doc.text).text.replace(/^\r?\n/,'')));if(doc.preview){$('.reading-log')?.remove();$('#speak-article')?.remove();}else loadReadingLog(doc,id);
     if(doc.kind==='.md' || doc.kind==='.markdown'){
-      await renderMarkdown(article,doc.text,path,0,{defer:true,prompts:promptContext(doc)});
+      await renderMarkdown(article,doc.text,path,0,{defer:true,range:debate?.range,prompts:promptContext(doc)});
     } else if(doc.kind==='.pdf') {
       const controller=await openPDF(article,doc.file_url);if(id!==state.routeId){await controller.destroy();return;}state.pdf=controller;
     } else if(doc.preview_url){
@@ -621,13 +766,14 @@ async function navigate(path,{thread=null,fragment='',record=true,commit=null,at
       article.prepend(kicker,heading,meta,...$('#main').querySelectorAll('.reading-log'),...$('#main').querySelectorAll('.document-shell>.historical-banner,.document-shell>.change-banner'));
     }
     if(id!==state.routeId)return;
+    if(debate)drawDebate(debate,article);
     // Show shape is on for this session: reserve the figure before the reading position is restored.
     const shape=state.showShape&&!historical&&!doc.preview&&TEXTUAL.test(path)?await articleShape(doc,id,false):null;
     if(id!==state.routeId)return;
     const shapeFigure=shape?placeArticleShape(shape):null;
     // An article with art opens on it as a hero (#145), unless Space g hid art for this session; with Show art on, an
     // article without art shows its placeholder. Either goes above everything, reserved before the position is restored.
-    const artOk=state.prefs.art!==false&&!historical&&!doc.preview&&TEXTUAL.test(path)&&state.showArt!==false;
+    const artOk=!debate&&state.prefs.art!==false&&!historical&&!doc.preview&&TEXTUAL.test(path)&&state.showArt!==false;
     let artData=null;
     if(artOk&&heroWanted()){const found=await heroArt(doc,id);if(hasArt(found))artData=found;}
     if(artOk&&!artData&&state.showArt)artData=await articleArt(doc,id,false);
@@ -638,7 +784,7 @@ async function navigate(path,{thread=null,fragment='',record=true,commit=null,at
     if(guide){
       article.querySelectorAll('a').forEach(link=>guideLink(link,state.prefs.participant));
     }else wireArticleLinks(article,path);
-    await reading?.restore(doc);
+    await reading?.restore(debate?restoreEdition(doc,article):doc);
     rendered=true; // From here on, failures are secondary: keep the article and toast quietly instead.
     if(!inLayout)pending.then(late=>placeLateChip(late,doc,id));
     if(shapeFigure)paintArticleShape(shapeFigure,shape).catch(error=>console.warn('Article shape',error));
@@ -660,7 +806,7 @@ async function navigate(path,{thread=null,fragment='',record=true,commit=null,at
     if($('#picker'))updateExplorer();
     settleFocus();
     // Historical versions are read-only views of the past: no Read next or Linked from for them.
-    if(!historical){placeQuizControl();showNextReads(path,id).catch(error=>console.warn('Read next',error));links?.backlinks(path,id)?.catch(error=>console.warn('Linked from',error));}
+    if(!historical&&!debate){placeQuizControl();showNextReads(path,id).catch(error=>console.warn('Read next',error));links?.backlinks(path,id)?.catch(error=>console.warn('Linked from',error));}
   } catch(error){if(id!==state.routeId)return;if(rendered&&state.doc?.path===path){console.warn(error);notify(error.message || String(error));return;}outline?.clear();clearControlsWithin($('#main'));
     // A missing document gets one clear message on the page, with a way to look for it, instead of a toast.
     if(error.status===404&&!state.doc){$('#main').innerHTML=`<div class="loading-state"><h2>Link target not found</h2><p>No document at <code>${esc(path)}</code>. It may have moved or been renamed.</p><p><button type="button" data-button="outline sm" id="missing-find">Find a document</button></p></div>`;$('#missing-find').onclick=()=>openPicker('all');console.warn(error.message);return;}
@@ -936,7 +1082,12 @@ function wireArticleLinks(root,path){
     // The header is prepended into the article, but its links (Source) are UI, not document links.
     if(link.closest('.document-meta'))return;
     const href=link.getAttribute('href');if(!href)return;
-    if(href.startsWith('#')){event.preventDefault();const heading=decode(href.slice(1));if(showHeading(root,heading)&&root.id==='article')history.replaceState(history.state,'',routeHash(path,null,heading));return;}
+    if(href.startsWith('#')){event.preventDefault();const heading=decode(href.slice(1));if(showHeading(root,heading)&&root.id==='article'){
+      const selection=editionRoute(location.hash,path);
+      const hash=routeHash(path,null,heading)+(selection?'&debate='+selection.slug+'&item='+selection.index+(selection.full?'&full='+selection.full:''):'');
+      history.replaceState(history.state,'',hash);
+      if(selection)state.visits[state.cursor]=hash;
+    }return;}
     if(/^(https?:|mailto:)/i.test(href)){link.target='_blank';link.rel='noopener noreferrer';return;}
     event.preventDefault();
     try{const resolved=await api('api/resolve?from='+param(path)+'&target='+param(decodeURI(href)));
@@ -1029,11 +1180,11 @@ function learningEvidenceRange(anchor){
 }
 /** Visible text of root, for anchoring (its own text: embedded documents excluded) or for find (`embeds`: included).
  *  Exclusions count only inside root, so an embedded fragment projects its own text. */
-function domProjection(root,{embeds=false}={}) {
+function domProjection(root,{embeds=false,original=false}={}) {
   const skip=embeds?'.annotation-pin,[data-reader-decoration],script,style':'.annotation-pin,.document-embed,[data-reader-decoration],script,style';
   const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{acceptNode(node){const hit=node.parentElement?.closest(skip);return hit&&root.contains(hit)?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT;}});
   const nodes=[],bases=[];let raw='',node;
-  while((node=walker.nextNode())){nodes.push(node);bases.push(raw.length);raw+=node.data;}
+  while((node=walker.nextNode())){nodes.push(node);bases.push(raw.length);raw+=original?originalText(node):node.data;}
   const {text,starts,ends}=projectText(raw);
   // The text node holding raw UTF-16 unit i (text nodes are never empty here: an empty one adds no unit).
   const holder=i=>{let lo=0,hi=nodes.length-1;while(lo<hi){const mid=(lo+hi+1)>>1;if(bases[mid]<=i)lo=mid;else hi=mid-1;}return lo;};
@@ -1098,7 +1249,9 @@ function paintAnnotations(){
   article.querySelectorAll('.annotation-pin').forEach(el=>el.remove());state.ranges=[];
   const groups={'reader-own':[],'reader-other':[],'reader-warning':[]};
   // The open document's threads, then each embedded fragment's threads that fall inside it (a thread is pinned once).
-  const targets=state.threads.map(thread=>({thread,scope:null,doc:state.doc})),pinned=new Set();
+  const bounds=state.doc?.debateOffsets;
+  const visibleThreads=bounds?state.threads.filter(({location})=>location?.start>=bounds[0]&&location.end<=bounds[1]):state.threads;
+  const targets=visibleThreads.map(thread=>({thread,scope:null,doc:state.doc})),pinned=new Set();
   for(const scope of embeds.scopes(article)){
     const path=scope.dataset.sourcePath,doc=path===state.doc?.path?state.doc:embeds.doc(path),from=+scope.dataset.embedStart,to=+scope.dataset.embedEnd;
     const threads=path===state.doc?.path?state.threads:state.embedThreads?.get(path)?.threads||[];
@@ -1106,7 +1259,7 @@ function paintAnnotations(){
   }
   for(const {thread,scope,doc} of targets){
     if(!['exact','relocated'].includes(thread.location?.status)||pinned.has(thread.id))continue;
-    const start=thread.location.start,end=thread.location.end,root=sourceBlock(start,end,scope),dom=domProjection(root);
+    const start=thread.location.start,end=thread.location.end,root=sourceBlock(start,end,scope),dom=domProjection(root,{original:true});
     let quote=visibleQuote(projection(doc),start,end);let hits=occurrences(dom.text,quote);
     if(hits.length!==1){quote=normalize(thread.anchor.quote);hits=occurrences(dom.text,quote);}
     if(hits.length!==1)continue;
@@ -1217,7 +1370,7 @@ async function openThread(id){
 }
 /** Which repeat of the quote the range starts at, counted within the block's visible text. */
 function quoteOccurrence(block,range,quote){
-  const dom=domProjection(block),at=dom.indexOf(range),needle=normalize(quote);let count=0,before=0,index=0;
+  const dom=domProjection(block,{original:true}),at=dom.indexOf(range),needle=normalize(quote);let count=0,before=0,index=0;
   while(needle&&(index=dom.text.indexOf(needle,index))>=0){count++;if(index<at)before++;index++;}
   return {occurrence:before,count};
 }
@@ -1232,7 +1385,7 @@ function captureSelection(given=null){
   const scope=scopeOf(parent),embed=parent.closest('.document-embed');
   if(embed&&(!scope||!embed.contains(scope)))return;
   const doc=scope?embeds.doc(scope.dataset.sourcePath):state.doc;if(!doc?.text)return;
-  const quote=given?.quote??selection.toString();if(!quote.trim())return;
+  const quote=originalSelection(range,given?.quote??selection.toString());if(!quote.trim())return;
   const found=parent.closest('[data-source-start]'),block=found&&scopeOf(found)===scope?found:null;
   try {
     const bounds=block?{start:+block.dataset.sourceStart,end:+block.dataset.sourceEnd,...quoteOccurrence(block,range,quote)}:scope?{start:+scope.dataset.embedStart,end:+scope.dataset.embedEnd}:null;
@@ -1377,6 +1530,7 @@ async function applyPreferences(prefs){
   await reading?.leave();if(prefs.proseColors!==state.prefs.proseColors)state.proseStyles?.clear();state.prefs={...state.prefs,...prefs};savePrefs();document.documentElement.dataset.theme=state.prefs.theme;applyArticleWidth();
   await loadLibrary();
   if(state.view==='admin'){controls.update({theme:state.prefs.theme,prefs:{...state.prefs},participants:state.data?.participants||[]});notify('Preferences saved.','success');}
+  else if(state.view==='debate')await navigate(routeFromHash(),{record:false});
   else if(state.doc)await navigate(state.doc.path,{record:false});else if(state.view==='section')await navigate(SECTION+state.sectionLabel,{record:false});else await renderHome(state.issuePath);reading?.updateStatus();
 }
 /** Highlight at once, or open the comment / warning dialog for the captured selection. */
@@ -1610,7 +1764,7 @@ keys.map(
   {keys:'N',hint:"Previous match",run:({count})=>{jumps.record();nextFind(-Math.max(1,count));}},
   {keys:'q',run({event}){const offered=event?.target.closest?.('[data-path]');if(offered?.dataset.path?.startsWith('library/'))queue.add(offered.dataset.path);else toast('Press q on a document in a list, or on a Read next item, to queue it.');},group:R,help:'Add the focused document (Read next, files, home lists) to your queue'},
   {keys:'h',hint:"Back in reading history",when:()=>state.cursor>0,run:()=>goBack(),group:R,display:'h l',help:'Reading history; previous / next spread in two-page mode'},
-  {keys:'l',hint:"Forward in reading history",when:()=>state.cursor<state.visits.length-1,run(){state.cursor++;navigate(state.visits[state.cursor],{record:false});history.replaceState({reader:true,path:state.visits[state.cursor]},'',routeHash(state.visits[state.cursor]));}},
+  {keys:'l',hint:"Forward in reading history",when:()=>state.cursor<state.visits.length-1,run(){followVisit(state.visits[++state.cursor]);}},
   {keys:'?',run:inShell('?',()=>openHelp()),group:R,help:'This map of keys'},
   {keys:':',run:()=>keys.openLine(),group:R,help:'Type a command in the status line (see Command line below)'},
   // Marks, jumps and lists.
@@ -1784,13 +1938,14 @@ function followLocation(){
   if(!EMBEDDED&&location.hash.startsWith('#split=')){if(!split.active()){state.view='split';suspendShell().then(()=>split.restore(location.hash));}return;}
   const path=routeFromHash();
   // Forward (or a typed URL) into Admin: remember the view being left (a split layout whole), as navigating there would.
-  if(isAdminPath(path)&&state.view!=='admin')rememberLibrary(split?.active()?split.hash():routeHash(state.visits[state.cursor]??null));
+  if(isAdminPath(path)&&state.view!=='admin')rememberLibrary(split?.active()?split.hash():visitHash(state.visits[state.cursor]??null));
   if(split?.active())split.dismiss();
   // Legacy #backstage (and #admin/overview) is shown as the Overview it opens.
   if(isAdminPath(path)&&!EMBEDDED&&location.hash!==adminHash(path))history.replaceState(history.state,'',location.pathname+location.search+adminHash(path));
   // Back, Forward, a typed URL or a #read= link: keep the h / l visit list in step with where the browser went.
-  if(state.visits[state.cursor-1]===path)state.cursor--;else if(state.visits[state.cursor+1]===path)state.cursor++;
-  else if(state.visits[state.cursor]!==path){state.visits=state.visits.slice(0,state.cursor+1);state.visits.push(path);state.cursor++;}
+  const visit=visitKey(path);
+  if(state.visits[state.cursor-1]===visit)state.cursor--;else if(state.visits[state.cursor+1]===visit)state.cursor++;
+  else if(state.visits[state.cursor]!==visit){state.visits=state.visits.slice(0,state.cursor+1);state.visits.push(visit);state.cursor++;}
   navigate(path,{record:false,at:passageFromHash(),fragment:routeHeading()});
 }
 /** One window key (Ctrl-w v s w W h j k l x = o q f, and scrollbind from :set): a pane forwards it to the shell. */
@@ -1827,7 +1982,7 @@ async function suspendShell(){
 /** The last split closed: the shell becomes that pane's document again. */
 async function resumeShell(route){
   history.replaceState({reader:true},'',location.pathname+location.search+(route||''));
-  const path=route?routeFromHash():null;state.visits=[path];state.cursor=0;state.view=null;
+  const path=route?routeFromHash():null;state.visits=[visitKey(path)];state.cursor=0;state.view=null;
   await navigate(path,{record:false,fragment:routeHeading()});
 }
 /** A pane opens a route the shell sent (an open-in-split target, or a document from the shell's panels). */
@@ -1865,8 +2020,23 @@ function paintSplitStatus(){
     split:{label:`${focused.number}/${focused.count}${focused.bound?' ⇅':''}`,title:`Pane ${focused.number} of ${focused.count}${focused.bound?', scrolling with its neighbor':''}`}});
   return true;
 }
+// Preserve the edition selection even when two tabs point to the same file.
+function visitKey(path){
+  return path&&location.hash.startsWith('#read=')&&editionRoute(location.hash,path)?location.hash:path;
+}
+function visitHash(key){return key?.startsWith('#read=')?key:routeHash(key);}
+function followVisit(key){
+  const hash=visitHash(key);
+  if(key?.startsWith('#read=')){
+    history.replaceState({reader:true},'',hash);
+    navigate(routeFromHash(),{record:false,fragment:routeHeading()});
+  }else{
+    history.replaceState({reader:true,path:key},'',hash);
+    navigate(key,{record:false});
+  }
+}
 function goBack(){
-  if(state.cursor>0){state.cursor--;const path=state.visits[state.cursor];navigate(path,{record:false});history.replaceState({reader:true,path},'',routeHash(path));}
+  if(state.cursor>0){followVisit(state.visits[--state.cursor]);}
   else navigate(null);
 }
 function openSearch(){if(state.view==='search')search.focus();else navigate(SEARCH);}
@@ -1961,6 +2131,6 @@ try{await loadLibrary();
   let path=routeFromHash();
   // A pane never shows Admin (an old layout may name #backstage); a direct Admin load shows its canonical address.
   if(isAdminPath(path)){if(EMBEDDED){history.replaceState(null,'',location.pathname+location.search);path=null;}else history.replaceState(history.state,'',location.pathname+location.search+adminHash(path));}
-  if(path){state.visits=[path];const heading=routeHeading();if(location.hash.startsWith('#read='))history.replaceState(history.state,'',location.pathname+location.search+routeHash(path,passageFromHash(),heading));await navigate(path,{record:false,at:passageFromHash(),fragment:heading});}else {state.view='issue';reading.prepare();await renderHome();}
+  if(path){state.visits=[visitKey(path)];const heading=routeHeading();if(location.hash.startsWith('#read=')&&!editionRoute(location.hash,path))history.replaceState(history.state,'',location.pathname+location.search+routeHash(path,passageFromHash(),heading));await navigate(path,{record:false,at:passageFromHash(),fragment:heading});}else {state.view='issue';reading.prepare();await renderHome();}
   if(state.pickerAfterBoot){state.pickerAfterBoot=false;openPicker();}}
 catch(error){if(error!==SPLIT){clearControlsWithin($('#main'));$('#main').innerHTML='<div class="loading-state"><span class="brand-mark">r.</span><h2>The stacks couldn’t open.</h2><p id="load-error"></p></div>';$('#load-error').textContent=error.message;}}

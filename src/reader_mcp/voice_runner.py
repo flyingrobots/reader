@@ -741,6 +741,9 @@ class VoiceRunner:
                 self.active = turn['id']
                 self.positions()
             try:
+                # Even a preflight refusal appends a reply to the same chat file.
+                if not turn.get('task_id'):
+                    self.wait_for_commits(turn)
                 self.run(turn)
             except Exception as exc:  # A turn failure is reported, never raised into the server.
                 if os.environ.get('READER_DEBUG'):
@@ -911,6 +914,11 @@ class VoiceRunner:
             argv.append(item)
         return argv
 
+    def wait_for_commits(self, turn):
+        deadline = time.monotonic() + 300
+        while self.commits.unfinished_tasks and time.monotonic() < deadline and not turn['cancel']:
+            time.sleep(.05)
+
     def run(self, turn):
         registry = self.registry.load()
         voice = next((v for v in registry['voices'] if v['name'] == turn['voice']), None)
@@ -961,9 +969,7 @@ class VoiceRunner:
             log.write('system.txt', system)
             temp = self.runtime / 'tmp'
             temp.mkdir(parents=True, exist_ok=True)
-            deadline = time.monotonic() + 300
-            while self.commits.unfinished_tasks and time.monotonic() < deadline and not turn['cancel']:
-                time.sleep(.05)  # Earlier chat commits land first.
+            self.wait_for_commits(turn)
             self.quiet.acquire()
             holding[0] = True
             argv = self.expand(voice, system, prompt, log.dir, registry)
@@ -1426,14 +1432,16 @@ class Conversations:
             # A new message drops pending listening checks and expires raised hands.
             self.runner.drop_listening(chat['id'])
             self.expire(chat['id'], lambda m: m['id'] != stored['id'])
+            # A turn waits for earlier commits. Queue this snapshot before a fast
+            # reply can change the chat file that the commit worker will stage.
+            verb = 'you wrote' if not runtime else f'{author} reply pasted'
+            self.runner.commit_later(chat['id'], f'Chat: {chat["title"]} — {verb}')
             for name in chosen:
                 # Addressed exchanges (mention or reply, not random) may be followed by listening checks.
                 turn = self.runner.enqueue(chat['id'], name, stored['id'], stored['id'], 0, how, root=stored['id'],
                                            listen=how in ('mention', 'reply') and not runtime)
                 if turn:
                     turns.append(turn)
-            verb = 'you wrote' if not runtime else f'{author} reply pasted'
-            self.runner.commit_later(chat['id'], f'Chat: {chat["title"]} — {verb}')
         return self.get(chat['id']) | {'message': stored, 'turns': turns}
 
     def send(self, id, body, participant, request_id=None, author=None, reply_to=None):

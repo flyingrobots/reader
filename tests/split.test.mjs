@@ -90,3 +90,27 @@ test('the heading fallback matches text, level and repeat',()=>{
   assert.equal(matchHeading(right,{text:'Notes',level:2,nth:5}),3,'a missing repeat falls back to the first match');
   assert.equal(matchHeading(right,{text:'Absent',level:2,nth:0}),-1);
 });
+
+test('split routes keep the validated edition selection without unrelated fields',()=>{
+ const hash='#read=library%2Fgarden.md&h=irises&debate=spring&item=3';
+ assert.equal(cleanRoute(hash+'&other=ignored'),hash);
+ assert.equal(cleanRoute(hash.replace('item=3','item=-1')),'#read=library%2Fgarden.md&h=irises');
+ const tree={dir:'row',sizes:[.5,.5],children:[{id:1,route:hash},B]};
+ assert.equal(decodeLayout(encodeLayout(tree,1,[1,2]),10).tree.children[0].route,hash);
+});
+
+test('split keeps an item selected through the lead filename',()=>{
+ const lead='#read=library%2Fdebates%2Fgarden.md';
+ assert.equal(cleanRoute(lead+'&item=2'),lead+'&debate=garden&item=2');
+ assert.equal(cleanRoute(lead),lead);
+ for(const view of ['compare','ruling'])assert.equal(cleanRoute(lead+'&full='+view),lead+'&debate=garden&item=0&full='+view);
+});
+
+test('split keeps explicit full articles separate from debate overviews',()=>{
+ const base='#read=library%2Fgarden.md&debate=spring&item=3';
+ for(const view of ['compare','ruling']){
+   const full=base+'&full='+view;
+   assert.equal(cleanRoute(full),full);
+ }
+ assert.equal(cleanRoute(base+'&full=bogus'),base);
+});

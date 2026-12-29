@@ -19,6 +19,10 @@ export function installSpeech({state, api, reading, notify, track, openMenu: sho
   }
   function request(scope) {
     const doc = state.doc, base = {path: doc.path, source_sha256: doc.sha256, scope};
+    if (scope === 'article' && doc.debateRange) {
+      const [start,end]=doc.debateRange.map(offset=>codePointOffset(doc.text,offset));
+      return {...base,scope:'selection',start,end};
+    }
     if (scope === 'selection') {
       const selected = selection(); if (!selected) throw new Error('Select a passage first.');
       return {...base, start: selected.start, end: selected.end};
@@ -28,6 +32,11 @@ export function installSpeech({state, api, reading, notify, track, openMenu: sho
       if (doc.kind === '.pdf') return mark?.pdf_page ? {...base, page: mark.pdf_page} : {...base, page: 1};
       const start = mark?.source_offset ?? plainOffset();
       if (start === null || start === undefined) throw new Error('Couldn’t find your place on this page. Try Whole article.');
+      if(doc.debateRange){
+        const [first,end]=doc.debateRange.map(offset=>codePointOffset(doc.text,offset));
+        if(start>=end)throw new Error('Your position is past this article.');
+        return {...base,scope:'selection',start:Math.max(first,start),end};
+      }
       return {...base, start};
     }
     return base;

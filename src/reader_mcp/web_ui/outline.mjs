@@ -111,6 +111,14 @@ export function installOutline({state,reading,$,controls,scrollToPosition,savePr
   }
   function sync(){
     if(!shown.length)return;
+    if(mode==='rail'){
+      const edition=$('#main .debate');
+      const top=edition?Math.max(96,edition.getBoundingClientRect().bottom+24):96;
+      rail.style.top=edition?top+'px':'';
+      rail.style.visibility=edition&&top>innerHeight-200?'hidden':'';
+      const list=rail.querySelector('.outline-list');
+      list?.classList.add('[scrollbar-color:var(--border)_transparent]');
+    }
     const {index,progress}=locate();
     if(index!==active){
       active=index;
@@ -153,7 +161,10 @@ export function installOutline({state,reading,$,controls,scrollToPosition,savePr
     if(!shown.length){notify(state.pdf?'This PDF has no outline.':'This document has no headings.');return;}
     mode=chooseMode();
     if(mode==='rail'){
-      const visible=railVisible();
+      // An explicit request brings the article and its rail into view together.
+      const covered=rail.style.visibility==='hidden'&&$('#main .debate');
+      if(covered){$('#article')?.scrollIntoView({block:'start',behavior:'instant'});sync();}
+      const visible=!covered&&railVisible();
       state.prefs.outline=!visible;pinned=!visible;savePrefs();rail.hidden=!railVisible();
       if(railVisible())(rail.querySelector('[aria-current]') || rail.querySelector('a'))?.focus({preventScroll:true});
       else if(rail.contains(document.activeElement))$('#main').focus({preventScroll:true});
