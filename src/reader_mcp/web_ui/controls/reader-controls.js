@@ -272,7 +272,9 @@ clears only the selected task. **Cancel** discards all unsaved edits.
 For example, choose **Inbox \u2192 Choose a collection** to use a small local
 model for short routing decisions. Choose **Local model** first and enter
 its ID. Make sure Local model is enabled under **Filing models**. Full
-classification and synthesis keep their own defaults. A process-level
+classification and synthesis keep their own defaults. If Reader cannot
+load one model because \`lms\` is missing, the worker can still use a
+different model for the next task. A process-level
 \`READER_MODEL_CHAIN\` takes precedence. Private intake requires a loopback
 endpoint and can never add a cloud fallback.
 
@@ -283,7 +285,9 @@ and the built-in \`reader_mcp.llm_check\` voice. Custom CLIs can supply
 a literal \`--model\` argument or a standalone \`{model}\` argument with
 a default \`model\` value. Manual voices have no model call to configure.
 
-**Article art** separates the brief, scene and repair. **Coding jobs**
+**Article art** separates the brief, scene and repair. For local art,
+either set a provider default for inherited stages or choose all three
+models, including the one used if a scene needs repair. **Coding jobs**
 separates host and devcontainer agent models. A model selection keeps
 the existing producer, allowed actions and permissions. Use **Tasks**
 for standfirsts, key terms and search embeddings. A new queue selection

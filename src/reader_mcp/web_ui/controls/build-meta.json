@@ -12,7 +12,7 @@
     "../docs/topics/jobs.md": "1890beda2added4976ee97b1ac07da6b6729ccc441c134e31a922ea2795e0ca9",
     "../docs/topics/library.md": "81ed9fe8db0587b087376b3ed78dd4c45ca9e62cf3f204d2d56dcc594db15b59",
     "../docs/topics/logs.md": "cf2d367a13620967bb12e811834c22f23a73ec11f33783bfb287bad858cdc579",
-    "../docs/topics/models.md": "22f271bd70cc6ac2f0310931ba6926d8ab649d6b1edfbf1ac35188f392bc2c50",
+    "../docs/topics/models.md": "20e65eade17e3de34843b1d575b267639ad0b965ecde344aa729332d3dc828a4",
     "../docs/topics/overview.md": "57520a0f5beb71ee8c7440c8b2c23f33b8e05a11cbbc9cc682f6db9779f67dcf",
     "../docs/topics/publish.md": "d92c6c75b26cabf519bfe6d86b27521c0612a2d18c91de4fdd8b18e745207016",
     "../docs/topics/repositories.md": "7496d246523b7c94922c53d2d8cbaad9327d7d355b886ef4df767f3f97542757",
@@ -1007,8 +1007,8 @@
       "sha256": "a1bef10ddb52c53c86d972a4f37ff650f8e06a7674a2b14fa4a4a2d78557b59d"
     },
     "reader-controls.js": {
-      "bytes": 1462360,
-      "sha256": "19ed6644f1cb64165345af3904def0de558109d359588089475e6ca043ac078c"
+      "bytes": 1462624,
+      "sha256": "0d1363356d6697ad695bcdb1d78851baf4b919513ea7798e4f274e24cb6c2dab"
     },
     "reader-controls.js.LEGAL.txt": {
       "bytes": 6705,
