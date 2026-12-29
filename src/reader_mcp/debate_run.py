@@ -74,12 +74,13 @@ def _exchange(
                         raise TurnFailure("output")
     if child.returncode:
         raise TurnFailure("exit")
-    if not output.strip():
-        raise TurnFailure("output")
     try:
-        return output.decode()
+        reply = output.decode()
     except UnicodeDecodeError as exc:
         raise TurnFailure("output") from exc
+    if not reply.strip():
+        raise TurnFailure("output")
+    return reply
 
 
 def _turn(

@@ -44,6 +44,8 @@ with module.with_suffix('.log').open('a') as stream:
 if prompt['round'] == 2:
     if module.stem == 'fail': sys.exit(4)
     if module.stem == 'big': print('x'*1000000)
+    if module.stem == "blank": print(chr(160)); sys.exit(0)
+    if module.stem == "padded": print(chr(160) + "yes "); sys.exit(0)
     if module.stem == 'slow': time.sleep(10)
     if module.stem == 'cancel':
         import signal
@@ -98,7 +100,13 @@ def test_sealed_previous_only(fake, capsys):
 
 @pytest.mark.parametrize(
     "name,reason",
-    [("fail", "exit"), ("big", "output"), ("slow", "timeout"), ("cancel", "cancelled")],
+    [
+        ("fail", "exit"),
+        ("big", "output"),
+        ("blank", "output"),
+        ("slow", "timeout"),
+        ("cancel", "cancelled"),
+    ],
 )
 def test_only_sealed_rounds_survive(fake, capsys, name, reason):
     result = invoke(
@@ -174,3 +182,8 @@ def test_no_native_fallback_without_wasmtime(tmp_path, capsys, monkeypatch):
         )
     assert error.value.code == 2
     assert "requires Wasmtime" in capsys.readouterr().err
+
+
+def test_unicode_padding_is_preserved(fake, capsys):
+    result = invoke(capsys, fake("a"), fake("padded"), rounds=2)
+    assert result["rounds"][1][1]["text"] == "\u00a0yes \n"
