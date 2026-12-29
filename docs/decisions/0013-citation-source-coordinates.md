@@ -72,6 +72,19 @@ For the synthetic source `🌱 A seed grows.`, the following CSL item and Web An
 }
 ```
 
+For a batch, join each annotation to its work by ID even when the two lists
+arrive in different orders. This illustrative Reader evidence record binds
+the two examples to the SHA-256 of the UTF-8 source above, with no trailing
+newline. The example leaves the transport format open.
+
+```json
+{
+  "work_id": "garden",
+  "annotation_id": "https://example.org/annotations/1",
+  "source_sha256": "dce06b7ba100da2db64e1760eb8b04f6600b16357ce965c8d9dc80e07d44c18f"
+}
+```
+
 Keep local paths private. Export only authorized metadata, identifiers, quotations and context. A recipient without the revision and digest can display a bibliographic citation but cannot verify the passage.
 
 ## Consequences and reversibility
