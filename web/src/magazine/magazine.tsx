@@ -1,3 +1,4 @@
+import {guideHome} from '../guide';
 /* The homepage as this week's issue. web_ui/magazine.mjs chooses the pieces and builds the model; this draws the spread.
    The layout follows the issue's column, not the window: the File Explorer can narrow it at any window width. Class names
    such as .issue-cover are hooks for the app, art, prose colors and tests; they carry no style. */
@@ -78,7 +79,7 @@ function MakeArt({path,makeArt}:{path:string;makeArt:IssueActions['makeArt']}){
 function Masthead({model,openIssue}:{model:IssueModel;openIssue:IssueActions['openIssue']}){
   const step=(week:string|null,label:string,key:string,icon:ReactNode)=><Button type="button" variant="ghost" size="icon-xs" data-issue={week||''} disabled={!week} aria-label={`${label} issue`} title={`${label} issue · ${key}`} onClick={event=>{event.preventDefault();if(week)openIssue(week);}}>{icon}</Button>;
   return <header className="issue-masthead grid grid-cols-[minmax(0,1fr)_auto] items-end gap-x-4 gap-y-2.5 border-x-0 border-t-0 border-b-[3px] border-double border-foreground pb-3.5 @min-[641px]/issue:grid-cols-[1fr_auto_1fr] @min-[641px]/issue:gap-6">
-    <div className="issue-dateline grid gap-0.75 text-[11px] tracking-[.08em] uppercase text-muted-foreground lining-nums"><span className="font-[650] text-foreground">Issue {model.number} · {model.year}</span><span>{model.dates}</span></div>
+    <div className="issue-dateline grid gap-0.75 text-[11px] tracking-[.08em] uppercase text-muted-foreground lining-nums"><span className="font-[650] text-foreground">Issue {model.number} · {model.year}</span><span>{model.dates}</span><a className="underline underline-offset-2" href={guideHome}>Reader Guide</a></div>
     <h1 className="issue-flag col-span-full row-start-1 font-serif text-[52px] leading-[.9] font-medium tracking-[-.035em] @min-[641px]/issue:col-span-1 @min-[641px]/issue:col-start-2 @min-[641px]/issue:text-center @min-[641px]/issue:text-[length:clamp(46px,6vw,76px)] @min-[1360px]/issue:text-[length:clamp(76px,4.4vw,116px)]" id="home-title">Reader<span className="text-primary" aria-hidden>.</span><span className="sr-only"> Issue {model.week}</span></h1>
     <nav className="issue-nav flex flex-wrap items-center justify-end gap-0.5 @min-[641px]/issue:gap-1.5" aria-label="Issues">
       {step(model.older,'Previous','[',<ChevronLeftIcon/>)}

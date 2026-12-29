@@ -705,6 +705,28 @@ labelled in pairs, such as **1–2** and **3–4**; a final unpaired page has on
 Narrow screens label individual pages. The active page pair, wheel, Vim keys and
 saved position all use the same reading position.
 
+### Reader Guide
+
+Select **Reader Guide** in the issue masthead or press `?` and follow the
+**Reader Guide** link. You can also type `:guide` and press Enter. After Reader
+loads, this command opens the contents without a network request. Choose a
+chapter to read it in the document view. Use the outline to move between
+headings and Back to return to the contents. Reader serves screenshots with the
+app. Links to the full reference open GitHub and require a connection.
+
+Search (`Space /`) shows the first passage per matching guide page in a
+separate **Reader Guide** group. It looks for the text you type, ignoring case.
+The library filters and search modes apply only to library results. Choose
+**Hide Reader Guide** to collapse this group. The preference applies to this
+browser.
+
+Opening a chapter marks that version **Read** for the current participant in
+this browser. Clear site data to remove local marks and preferences. If browser
+storage is disabled, the guide still opens. Guide pages have no annotations,
+chat, library read receipts or version history. They never enter the vault,
+library counts or weekly issue. A library document with the same title stays
+a separate document. These rules also apply to the static demo.
+
 ### The homepage issue
 
 The homepage is the cover of this week's issue, chosen from the most recent

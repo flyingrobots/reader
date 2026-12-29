@@ -1,3 +1,4 @@
+import {GuideResults} from './guide';
 /* The full search page: a query field, modes, facets and passages grouped by work. State lives in web_ui/search-page.mjs.
    Design sheet: docs/ui-design/search.md. Built from shadcn components (data-ui="shadcn" opts the page into the slot
    preflight); excerpts stay text nodes so matches can be CSS custom highlights. */
@@ -169,6 +170,7 @@ export function SearchPage({model,actions}:{model:SearchModel;actions:SearchActi
     <div className="grid gap-8 lg:grid-cols-[15rem_minmax(0,1fr)]">
       <Card size="sm" role="complementary" className="hidden flex-col gap-4 p-3 lg:flex" aria-label="Filters" data-search-rail=""><FilterPanel scope="rail" model={model} actions={actions}/>{active>0&&<Button variant="ghost" size="xs" className="self-start" data-clear-filters="" onClick={actions.clearFilters}>Clear filters</Button>}</Card>
       <div className="flex min-w-0 flex-col gap-4" ref={results} data-search-results="">
+        <GuideResults query={model.query}/>
         <Notes model={model} actions={actions}/>
         {model.status==='error'?<EmptyState data-state="error" icon={SearchXIcon} title={indexProblem?'The search index isn’t ready.':'Search couldn’t finish.'} description={model.error||undefined}>
             {indexProblem&&<Button variant="outline" size="sm" onClick={actions.backstage}>Open Reader Admin</Button>}</EmptyState>

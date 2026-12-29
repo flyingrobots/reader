@@ -61,6 +61,10 @@ const TYPES={'.html':'text/html; charset=utf-8','.js':'text/javascript','.mjs':'
   const regenerate=page.locator('.art-focus [data-focus-regenerate]');
   assert.equal(await regenerate.isDisabled(),true);assert.equal(await regenerate.getAttribute('title'),'Needs Reader on your computer');
   await page.keyboard.press('Escape');await page.locator('.art-focus').waitFor({state:'detached'});
+  await page.goto(url);
+  await page.locator('.issue-masthead').getByRole('link',{name:'Reader Guide'}).click();
+  await page.locator('#article').getByRole('link',{name:'First steps'}).click();
+  await page.waitForFunction(()=>document.querySelector('#article img')?.naturalWidth>0);
   // A document with margins, its outline rail, Read next and the link graph.
   await open('library/walden/thoreau/where-i-lived.md','Where I Lived');
   await page.waitForFunction(()=>document.querySelectorAll('#article [data-thread]').length>=3);
