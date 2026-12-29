@@ -571,6 +571,28 @@ async function debateFor(doc){
   }
   return {...model,...route};
 }
+function maskEditionText(root,mask){
+  // Match across inline markup while keeping independent blocks separate.
+  const blocks=new Map(),walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+  while(walker.nextNode()){
+    const node=walker.currentNode,parent=node.parentElement;
+    if(parent.closest('button,script,style'))continue;
+    const block=parent.closest('p,h1,h2,h3,h4,h5,h6,li,pre,td,th,div,header,blockquote,figcaption,dt,dd')||root;
+    if(!blocks.has(block))blocks.set(block,[]);
+    blocks.get(block).push(node);
+  }
+  for(const nodes of blocks.values()){
+    const masked=mask(nodes.map(originalText).join(''));
+    let offset=0;
+    for(const node of nodes){
+      const visible=masked.slice(offset,offset+node.length);
+      offset+=node.length;
+      if(visible===node.data)continue;
+      maskedNodes.set(node,{visible,original:originalText(node)});
+      node.data=visible;
+    }
+  }
+}
 function drawDebate(model,article){
   const {edition,item,slug}=model;
   const hidden=!revealedEditions.has(slug);
@@ -606,26 +628,14 @@ function drawDebate(model,article){
     }
   }
   if(hidden){
-    // Match across inline markup while keeping independent blocks separate.
-    const blocks=new Map(),walker=document.createTreeWalker(article,NodeFilter.SHOW_TEXT);
-    while(walker.nextNode()){
-      const node=walker.currentNode,parent=node.parentElement;
-      if(parent.closest('button,script,style'))continue;
-      const block=parent.closest('p,h1,h2,h3,h4,h5,h6,li,pre,td,th,div,header,blockquote,figcaption,dt,dd')||article;
-      if(!blocks.has(block))blocks.set(block,[]);
-      blocks.get(block).push(node);
-    }
-    for(const nodes of blocks.values()){
-      const masked=mask(nodes.map(node=>node.data).join(''));
-      let offset=0;
-      for(const node of nodes){
-        const visible=masked.slice(offset,offset+node.length);
-        offset+=node.length;
-        if(visible===node.data)continue;
-        maskedNodes.set(node,{visible,original:node.data});
-        node.data=visible;
-      }
-    }
+    maskEditionText(article,mask);
+    // Deferred embeds insert headers, notes and bodies separately. Mask each
+    // changed embed before paint, without rescanning the whole article.
+    const observer=new MutationObserver(records=>{
+      const changed=new Set(records.map(record=>record.target.closest('.document-embed')));
+      for(const embed of changed)if(embed&&article.contains(embed))maskEditionText(embed,mask);
+    });
+    observer.observe(article,{subtree:true,childList:true});
     for(const el of article.querySelectorAll('.by'))el.textContent=mask(el.textContent);
   }
 }
