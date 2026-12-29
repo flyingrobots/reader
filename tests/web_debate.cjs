@@ -28,7 +28,7 @@ const {chromium}=require(process.env.READER_PLAYWRIGHT||'playwright-core');
   for(const [index,target,open,back] of [[0,0,'Full submission','Back to comparison'],[1,2,'Read challenge','Back to ruling']]){
    const page=await browser.newPage({reducedMotion:'reduce'});
    const seen=[],errors=[];
-   page.on('request',r=>{if(new URL(r.url()).pathname==='/api/seen')seen.push(r.url());});
+   page.on('request',r=>{if(new URL(r.url()).pathname==='/api/seen')seen.push(r);});
    page.on('pageerror',e=>errors.push(e.message));
    await page.route('**/api/document?*',route=>{
     if(new URL(route.request().url()).searchParams.get('path')==='library/debates/garden.json')
@@ -45,19 +45,29 @@ const {chromium}=require(process.env.READER_PLAYWRIGHT||'playwright-core');
    const action=page.locator('.debate').getByRole('button',{name:open}).first();
    await action.waitFor();
    assert.deepEqual(seen,[]);
-   await page.evaluate(()=>window.saveTestPreferences({}));
+   const theme=await page.evaluate(()=>document.documentElement.dataset.theme==='ink'?'paper':'ink');
+   await page.evaluate(theme=>window.saveTestPreferences({theme}),theme);
+   assert.equal(await page.locator('html').getAttribute('data-theme'),theme);
    assert.ok(await action.isVisible(),open+' survives preference changes');
    assert.equal(new URL(page.url()).hash,hash);
    assert.equal(await page.locator('#article').count(),0);
    assert.ok(await page.locator('#statusline').isVisible());
    assert.deepEqual(seen,[]);
-   await action.click();
+   const [receipt]=await Promise.all([
+    page.waitForResponse(response=>new URL(response.url()).pathname==='/api/seen'),
+    action.click(),
+   ]);
+   assert.ok(receipt.ok());
+   assert.equal(receipt.request().method(),'POST');
+   assert.deepEqual(receipt.request().postDataJSON().items,[doc.item]);
+   assert.equal(seen.length,1);
    await page.locator('.document-shell:not(.resume-pending) #article').waitFor();
    assert.equal(new URL(page.url()).hash,'#read='+encodeURIComponent(path)+'&debate=garden&item='+target+'&full='+edition.items[index].view);
    await page.getByRole('button',{name:back}).click();
    await action.waitFor();
    assert.equal(await page.locator('#article').count(),0);
    assert.equal(new URL(page.url()).hash,hash);
+   assert.equal(seen.length,1);
    assert.deepEqual(errors,[]);
    await page.close();
   }
