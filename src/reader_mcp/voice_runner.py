@@ -741,6 +741,8 @@ class VoiceRunner:
                 self.active = turn['id']
                 self.positions()
             try:
+                # Even a preflight refusal appends a reply to the same chat file.
+                self.wait_for_commits(turn)
                 self.run(turn)
             except Exception as exc:  # A turn failure is reported, never raised into the server.
                 if os.environ.get('READER_DEBUG'):
@@ -911,6 +913,11 @@ class VoiceRunner:
             argv.append(item)
         return argv
 
+    def wait_for_commits(self, turn):
+        deadline = time.monotonic() + 300
+        while self.commits.unfinished_tasks and time.monotonic() < deadline and not turn['cancel']:
+            time.sleep(.05)
+
     def run(self, turn):
         registry = self.registry.load()
         voice = next((v for v in registry['voices'] if v['name'] == turn['voice']), None)
@@ -961,9 +968,7 @@ class VoiceRunner:
             log.write('system.txt', system)
             temp = self.runtime / 'tmp'
             temp.mkdir(parents=True, exist_ok=True)
-            deadline = time.monotonic() + 300
-            while self.commits.unfinished_tasks and time.monotonic() < deadline and not turn['cancel']:
-                time.sleep(.05)  # Earlier chat commits land first.
+            self.wait_for_commits(turn)
             self.quiet.acquire()
             holding[0] = True
             argv = self.expand(voice, system, prompt, log.dir, registry)

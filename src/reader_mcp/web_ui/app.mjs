@@ -723,6 +723,7 @@ async function navigate(path,{thread=null,fragment='',record=true,commit=null,at
     if(debate&&!debate.full&&['compare','ruling'].includes(debate.item.view)){
       state.versionsPending=null;
       clearControlsWithin($('#main'));$('#main').replaceChildren();
+      state.view='debate';
       drawDebate(debate,null);resetScroll();reading?.updateStatus();
       return;
     }
@@ -1529,6 +1530,7 @@ async function applyPreferences(prefs){
   await reading?.leave();if(prefs.proseColors!==state.prefs.proseColors)state.proseStyles?.clear();state.prefs={...state.prefs,...prefs};savePrefs();document.documentElement.dataset.theme=state.prefs.theme;applyArticleWidth();
   await loadLibrary();
   if(state.view==='admin'){controls.update({theme:state.prefs.theme,prefs:{...state.prefs},participants:state.data?.participants||[]});notify('Preferences saved.','success');}
+  else if(state.view==='debate')await navigate(routeFromHash(),{record:false});
   else if(state.doc)await navigate(state.doc.path,{record:false});else if(state.view==='section')await navigate(SECTION+state.sectionLabel,{record:false});else await renderHome(state.issuePath);reading?.updateStatus();
 }
 /** Highlight at once, or open the comment / warning dialog for the captured selection. */
