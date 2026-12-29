@@ -104,11 +104,15 @@ on the vault machine can see or change it, since it names a program to run there
 Shell aliases are not available: name the script itself. An empty `local.model` uses
 the first text model the server lists. When LM Studio has just-in-time loading
 disabled and no text model loaded, set `local.model` to an installed model ID.
-With `local.start` set to `lmstudio`, Reader loads that model even if the server
-is already running with an empty model list. If the `lms` command is unavailable
+With `local.start` set to `lmstudio`, Reader loads that model when the running
+server’s native model endpoint reports that it is unloaded, even if the list
+is empty. If the native endpoint is unavailable, the load state is unknown
+and Reader tries chat directly. If the `lms` command is unavailable
 and the running server lists the configured model, Reader lets the server load
 it on the first chat request. Reader holds the GPU lock through startup, model
-loading and inference. `READER_MODEL_CHAIN=codex,claude` overrides the order
+loading and inference. For a rejected HTTP request, the status appears in
+the run summary and the call log retains a bounded, key-redacted error.
+`READER_MODEL_CHAIN=codex,claude` overrides the order
 for one process.
 
 ## Entry points
