@@ -78,11 +78,11 @@ function Comparison({ edition, mask }: Props) {
             aria-pressed={i === index}
             onClick={() => pick(i)}
           >
-            {label}
+            {mask(label)}
           </Button>
         ))}
       </div>
-      <h3>{question.text}</h3>
+      <h3>{mask(question.text)}</h3>
       <div className="debate-pair">
         {pair.map((seat, j) => (
           <section key={j}>
@@ -100,7 +100,7 @@ function Comparison({ edition, mask }: Props) {
                     change(next);
                   }}
                 >
-                  Seat {id}
+                  Seat {mask(id)}
                 </Button>
               ))}
             </div>
@@ -153,7 +153,13 @@ export function Debate(props: Props) {
         <Button
           size="sm"
           variant="ghost"
-          title="Chat about the council report"
+          title={
+            e.items.some(
+              (i) => i.view === "ruling" && i.label === "Council report",
+            )
+              ? "Chat about the council report"
+              : "Chat about this article"
+          }
           onClick={chat}
         >
           <MessageCircle />
@@ -161,15 +167,15 @@ export function Debate(props: Props) {
         </Button>
       </nav>
       <div className="debate-date">
-        Reader · Special edition <span>{e.date}</span>
+        Reader · Special edition <span>{mask(e.date)}</span>
       </div>
       {item.view === "front" ? (
         <>
-          <h1>{e.title}</h1>
+          <h1>{mask(e.title)}</h1>
           <div className="debate-lead">
             <div>
-              <h2>{e.headline}</h2>
-              <p>{e.summary}</p>
+              <h2>{mask(e.headline)}</h2>
+              <p>{mask(e.summary)}</p>
             </div>
             <Engraving />
           </div>
@@ -177,7 +183,7 @@ export function Debate(props: Props) {
         </>
       ) : (
         <h2>
-          {e.title} · {tabs.find((t) => t[0] === item.view)?.[1]}
+          {mask(e.title)} · {tabs.find((t) => t[0] === item.view)?.[1]}
         </h2>
       )}
       {timeline ? (
@@ -187,7 +193,7 @@ export function Debate(props: Props) {
           </div>
           {e.seats.map((s) => (
             <div key={s.id} className="debate-track">
-              <b>{hidden ? "Seat " + s.id : s.name}</b>
+              <b>{hidden ? "Seat " + mask(s.id) : s.name}</b>
               {choices
                 .filter((i) => i.seat === s.id && !i.draft)
                 .map((i) => option(i))}
@@ -220,11 +226,11 @@ export function Debate(props: Props) {
           {e.cases.map(([id, label, code, problem, response]) => (
             <Collapsible key={code + label}>
               <CollapsibleTrigger render={<Button variant="ghost" size="sm" />}>
-                {id} · {label}
+                {mask(id)} · {mask(label)}
               </CollapsibleTrigger>
               <CollapsibleContent>
-                <p>{problem}</p>
-                <strong>{response}</strong>
+                <p>{mask(problem)}</p>
+                <strong>{mask(response)}</strong>
               </CollapsibleContent>
             </Collapsible>
           ))}

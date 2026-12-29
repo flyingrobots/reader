@@ -978,7 +978,12 @@ function wireArticleLinks(root,path){
     // The header is prepended into the article, but its links (Source) are UI, not document links.
     if(link.closest('.document-meta'))return;
     const href=link.getAttribute('href');if(!href)return;
-    if(href.startsWith('#')){event.preventDefault();const heading=decode(href.slice(1));if(showHeading(root,heading)&&root.id==='article')history.replaceState(history.state,'',routeHash(path,null,heading));return;}
+    if(href.startsWith('#')){event.preventDefault();const heading=decode(href.slice(1));if(showHeading(root,heading)&&root.id==='article'){
+      const selection=editionRoute(location.hash,path);
+      const hash=routeHash(path,null,heading)+(selection?'&debate='+selection.slug+'&item='+selection.index:'');
+      history.replaceState(history.state,'',hash);
+      if(selection)state.visits[state.cursor]=hash;
+    }return;}
     if(/^(https?:|mailto:)/i.test(href)){link.target='_blank';link.rel='noopener noreferrer';return;}
     event.preventDefault();
     try{const resolved=await api('api/resolve?from='+param(path)+'&target='+param(decodeURI(href)));
@@ -1649,7 +1654,7 @@ keys.map(
   {keys:'N',hint:"Previous match",run:({count})=>{jumps.record();nextFind(-Math.max(1,count));}},
   {keys:'q',run({event}){const offered=event?.target.closest?.('[data-path]');if(offered?.dataset.path?.startsWith('library/'))queue.add(offered.dataset.path);else toast('Press q on a document in a list, or on a Read next item, to queue it.');},group:R,help:'Add the focused document (Read next, files, home lists) to your queue'},
   {keys:'h',hint:"Back in reading history",when:()=>state.cursor>0,run:()=>goBack(),group:R,display:'h l',help:'Reading history; previous / next spread in two-page mode'},
-  {keys:'l',hint:"Forward in reading history",when:()=>state.cursor<state.visits.length-1,run(){state.cursor++;navigate(state.visits[state.cursor],{record:false});history.replaceState({reader:true,path:state.visits[state.cursor]},'',routeHash(state.visits[state.cursor]));}},
+  {keys:'l',hint:"Forward in reading history",when:()=>state.cursor<state.visits.length-1,run(){followVisit(state.visits[++state.cursor]);}},
   {keys:'?',run:inShell('?',()=>openHelp()),group:R,help:'This map of keys'},
   {keys:':',run:()=>keys.openLine(),group:R,help:'Type a command in the status line (see Command line below)'},
   // Marks, jumps and lists.
@@ -1820,13 +1825,14 @@ function followLocation(){
   if(!EMBEDDED&&location.hash.startsWith('#split=')){if(!split.active()){state.view='split';suspendShell().then(()=>split.restore(location.hash));}return;}
   const path=routeFromHash();
   // Forward (or a typed URL) into Admin: remember the view being left (a split layout whole), as navigating there would.
-  if(isAdminPath(path)&&state.view!=='admin')rememberLibrary(split?.active()?split.hash():routeHash(state.visits[state.cursor]??null));
+  if(isAdminPath(path)&&state.view!=='admin')rememberLibrary(split?.active()?split.hash():visitHash(state.visits[state.cursor]??null));
   if(split?.active())split.dismiss();
   // Legacy #backstage (and #admin/overview) is shown as the Overview it opens.
   if(isAdminPath(path)&&!EMBEDDED&&location.hash!==adminHash(path))history.replaceState(history.state,'',location.pathname+location.search+adminHash(path));
   // Back, Forward, a typed URL or a #read= link: keep the h / l visit list in step with where the browser went.
-  if(state.visits[state.cursor-1]===path)state.cursor--;else if(state.visits[state.cursor+1]===path)state.cursor++;
-  else if(state.visits[state.cursor]!==path){state.visits=state.visits.slice(0,state.cursor+1);state.visits.push(path);state.cursor++;}
+  const visit=visitKey(path);
+  if(state.visits[state.cursor-1]===visit)state.cursor--;else if(state.visits[state.cursor+1]===visit)state.cursor++;
+  else if(state.visits[state.cursor]!==visit){state.visits=state.visits.slice(0,state.cursor+1);state.visits.push(visit);state.cursor++;}
   navigate(path,{record:false,at:passageFromHash(),fragment:routeHeading()});
 }
 /** One window key (Ctrl-w v s w W h j k l x = o q f, and scrollbind from :set): a pane forwards it to the shell. */
@@ -1863,7 +1869,7 @@ async function suspendShell(){
 /** The last split closed: the shell becomes that pane's document again. */
 async function resumeShell(route){
   history.replaceState({reader:true},'',location.pathname+location.search+(route||''));
-  const path=route?routeFromHash():null;state.visits=[path];state.cursor=0;state.view=null;
+  const path=route?routeFromHash():null;state.visits=[visitKey(path)];state.cursor=0;state.view=null;
   await navigate(path,{record:false,fragment:routeHeading()});
 }
 /** A pane opens a route the shell sent (an open-in-split target, or a document from the shell's panels). */
@@ -1901,8 +1907,23 @@ function paintSplitStatus(){
     split:{label:`${focused.number}/${focused.count}${focused.bound?' ⇅':''}`,title:`Pane ${focused.number} of ${focused.count}${focused.bound?', scrolling with its neighbor':''}`}});
   return true;
 }
+// Preserve the edition selection even when two tabs point to the same file.
+function visitKey(path){
+  return path&&location.hash.startsWith('#read=')&&editionRoute(location.hash,path)?location.hash:path;
+}
+function visitHash(key){return key?.startsWith('#read=')?key:routeHash(key);}
+function followVisit(key){
+  const hash=visitHash(key);
+  if(key?.startsWith('#read=')){
+    history.replaceState({reader:true},'',hash);
+    navigate(routeFromHash(),{record:false,fragment:routeHeading()});
+  }else{
+    history.replaceState({reader:true,path:key},'',hash);
+    navigate(key,{record:false});
+  }
+}
 function goBack(){
-  if(state.cursor>0){state.cursor--;const path=state.visits[state.cursor];navigate(path,{record:false});history.replaceState({reader:true,path},'',routeHash(path));}
+  if(state.cursor>0){followVisit(state.visits[--state.cursor]);}
   else navigate(null);
 }
 function openSearch(){if(state.view==='search')search.focus();else navigate(SEARCH);}
@@ -1997,6 +2018,6 @@ try{await loadLibrary();
   let path=routeFromHash();
   // A pane never shows Admin (an old layout may name #backstage); a direct Admin load shows its canonical address.
   if(isAdminPath(path)){if(EMBEDDED){history.replaceState(null,'',location.pathname+location.search);path=null;}else history.replaceState(history.state,'',location.pathname+location.search+adminHash(path));}
-  if(path){state.visits=[path];const heading=routeHeading();if(location.hash.startsWith('#read=')&&!editionRoute(location.hash,path))history.replaceState(history.state,'',location.pathname+location.search+routeHash(path,passageFromHash(),heading));await navigate(path,{record:false,at:passageFromHash(),fragment:heading});}else {state.view='issue';reading.prepare();await renderHome();}
+  if(path){state.visits=[visitKey(path)];const heading=routeHeading();if(location.hash.startsWith('#read=')&&!editionRoute(location.hash,path))history.replaceState(history.state,'',location.pathname+location.search+routeHash(path,passageFromHash(),heading));await navigate(path,{record:false,at:passageFromHash(),fragment:heading});}else {state.view='issue';reading.prepare();await renderHome();}
   if(state.pickerAfterBoot){state.pickerAfterBoot=false;openPicker();}}
 catch(error){if(error!==SPLIT){clearControlsWithin($('#main'));$('#main').innerHTML='<div class="loading-state"><span class="brand-mark">r.</span><h2>The stacks couldn’t open.</h2><p id="load-error"></p></div>';$('#load-error').textContent=error.message;}}

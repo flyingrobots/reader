@@ -32,6 +32,11 @@ export function installSpeech({state, api, reading, notify, track, openMenu: sho
       if (doc.kind === '.pdf') return mark?.pdf_page ? {...base, page: mark.pdf_page} : {...base, page: 1};
       const start = mark?.source_offset ?? plainOffset();
       if (start === null || start === undefined) throw new Error('Couldn’t find your place on this page. Try Whole article.');
+      if(doc.debateRange){
+        const [first,end]=doc.debateRange.map(offset=>codePointOffset(doc.text,offset));
+        if(start>=end)throw new Error('Your position is past this article.');
+        return {...base,scope:'selection',start:Math.max(first,start),end};
+      }
       return {...base, start};
     }
     return base;

@@ -92,3 +92,26 @@ test("read aloud sends just the article, converting UTF-16 to code points", asyn
   );
   assert.equal(sent.source_sha256, sha);
 });
+test("from here cannot cross an edition boundary", async () => {
+  const sent = [];
+  let start = 4;
+  const speech = installSpeech({
+    state: { doc: { ...doc, debateRange: editionRange(doc.text, item) } },
+    reading: { capture: () => ({ source_offset: start }) },
+    api: async (_, body) => {
+      sent.push(body);
+      return { id: "1" };
+    },
+    notify() {},
+    track() {},
+  });
+  await speech.send("from");
+  assert.equal(sent[0].scope, "selection");
+  assert.equal(
+    [...doc.text].slice(sent[0].start, sent[0].end).join(""),
+    "The article\n",
+  );
+  start = sent[0].end;
+  await speech.send("from");
+  assert.equal(sent.length, 1);
+});

@@ -39,7 +39,7 @@ function validItem(x) {
       (k) => x[k] === undefined || typeof x[k] === "string",
     ) &&
     (!x.note || (strings(x.note) && x.note.length === 3)) &&
-    (!x.arc || (table(x.arc) && x.arc.every(row=>row.length===2))) &&
+    (!x.arc || (table(x.arc) && x.arc.every((row) => row.length === 2))) &&
     (x.round === undefined || Number.isInteger(x.round))
   );
 }
@@ -53,7 +53,9 @@ export function parseEdition(json, route, doc) {
     !strings(e.identities) ||
     !Array.isArray(e.seats) ||
     !e.seats.every((s) => s && strings([s.id, s.name, s.model])) ||
-    !table(e.cases) || e.cases.some(row=>row.length!==5) || e.identities.length>128 ||
+    !table(e.cases) ||
+    e.cases.some((row) => row.length !== 5) ||
+    e.identities.length > 128 ||
     !Array.isArray(e.questions) ||
     !e.questions.every(
       (q) => q && strings([q.label, q.text]) && strings(q.answers),
