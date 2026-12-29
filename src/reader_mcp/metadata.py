@@ -115,7 +115,7 @@ def catalog_record(raw):
     return all(key in raw for key in ('document_id', 'document_path', 'metadata_created'))
 
 
-def validate_record(raw, profile='document', *, allow_legacy=False):
+def validate_record(raw, profile='document', *, allow_legacy=False, owner=None):
     """One field validator for document, curated note, and catalog envelope data."""
     clean = _json_value(raw)
     legacy = not any(key in clean for key in ('frontmatter_schema_version', 'document_revision'))
@@ -127,7 +127,14 @@ def validate_record(raw, profile='document', *, allow_legacy=False):
         clean.update(frontmatter_schema_version=SCHEMA_VERSION, document_revision=1)
     model = {'document': DocumentMetadata, 'catalog': CatalogMetadata,
              'envelope': CatalogEnvelope}[profile]
-    result = model.model_validate(clean).model_dump(exclude_unset=True)
+    try:
+        result = model.model_validate(clean).model_dump(exclude_unset=True)
+    except ValidationError as exc:
+        if owner is None:
+            raise
+        error = exc.errors(include_input=False, include_url=False)[0]
+        field = '.'.join(map(str, error['loc']))
+        raise ValueError(f"{owner}: $.{ascii(field)[1:-1][:240]}: {error['type']}") from None
     if legacy:
         result.pop('frontmatter_schema_version', None)
         result.pop('document_revision', None)
@@ -295,14 +302,7 @@ def frontmatter(data, *, owner=None, check_style=True):
                 raise ValueError(f"{owner}: {field}: {issue['message']}")
             raise ValueError(issue['message'])
     if explicit:
-        try:
-            validate_record(clean, 'envelope' if catalog_record(clean) else 'document')
-        except ValidationError as exc:
-            if owner is None:
-                raise
-            error = exc.errors(include_input=False, include_url=False)[0]
-            field = '.'.join(map(str, error['loc']))
-            raise ValueError(f"{owner}: $.{ascii(field)[1:-1][:240]}: {error['type']}") from None
+        validate_record(clean, 'envelope' if catalog_record(clean) else 'document', owner=owner)
     return clean, body
 
 

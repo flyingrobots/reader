@@ -264,3 +264,28 @@ def test_broken_yaml_reports_owner_without_echoing_source(vault, path):
     with pytest.raises(ValueError) as error:
         Catalog(vault).prepare(migrate=True)
     assert str(error.value) == f'{path}: invalid_yaml'
+
+
+@pytest.mark.parametrize('path', ['library/note.md', 'catalog/metadata/book.pdf.md'])
+@pytest.mark.parametrize('field', ['tags', 'metadata_created'])
+def test_catalog_envelope_errors_hide_input_and_name_owner(vault, path, field):
+    catalog = Catalog(vault)
+    catalog.run('migrate')
+    owner = vault / path
+    record, body = frontmatter(owner.read_bytes())
+    record['title'] = 'Sensitive title'
+    if field == 'tags':
+        del record['frontmatter_schema_version'], record['document_revision']
+        record.update(schema_version=1, tags=['evidence'])
+        owner.write_bytes(emit(record, body))
+        catalog.prepare(migrate=True)
+        record['tags'] = [42]
+    else:
+        del record[field]
+    owner.write_bytes(emit(record, body))
+    with pytest.raises(ValueError) as error:
+        catalog.prepare(migrate=True)
+    assert str(error.value).startswith(f'{path}: $.{field}')
+    assert 'Sensitive title' not in str(error.value)
+    assert 'input_value' not in str(error.value)
+    assert owner.read_bytes() == emit(record, body)

@@ -73,11 +73,11 @@ def canonical(value):
     return json.dumps(value, sort_keys=True, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
 
 
-def validated(data):
+def validated(data, *, owner=None):
     # Old catalog aliases are explicit compatibility records, never invented revisions.
     if 'schema_version' not in data and 'frontmatter_schema_version' not in data:
         raise ValueError('Missing frontmatter_schema_version; use catalog migrate for legacy records')
-    result = validate_record(data, 'envelope', allow_legacy=True)
+    result = validate_record(data, 'envelope', allow_legacy=True, owner=owner)
     canonical(result)
     return result
 
@@ -176,7 +176,7 @@ class Catalog:
                 original, body = frontmatter(data, owner=path, check_style=False)
             except FrontmatterError as exc:
                 raise ValueError(f'{path}: {exc.code}') from None
-            meta = validated(original)
+            meta = validated(original, owner=path)
             target = meta['document_path']
             if f'![[{target}]]' not in body.decode('utf-8'):
                 raise ValueError(f'Missing Obsidian source embed: {path}')
@@ -304,7 +304,7 @@ class Catalog:
                 if original.get('document_id') == meta['document_id']:
                     raise ValueError(f'Direct metadata and sidecar both claim {path}')
             elif path not in protected and 'document_id' in original and ('schema_version' in original or 'frontmatter_schema_version' in original):
-                meta = validated(original)
+                meta = validated(original, owner=path)
                 owner, data = path, source
             elif not migrate:
                 raise ValueError(f'Missing versioned frontmatter: {path}')
