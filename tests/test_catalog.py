@@ -455,3 +455,29 @@ def test_versioned_note_with_inline_style_gets_sidecar_without_losing_comments(v
     meta, _ = frontmatter((vault / 'catalog/metadata/index.md.md').read_bytes())
     assert meta['tags'] == ['evidence']
     assert catalog.run('check')['status'] == 'valid'
+
+
+def test_generated_header_preserves_required_yaml_quotes(vault):
+    data = b'---\ncustom: {"yes": "value"}\n---\nBody'
+    (vault / 'library/note.md').write_bytes(data)
+    catalog = Catalog(vault)
+    catalog.run('migrate')
+    assert catalog.run('check')['status'] == 'valid'
+    meta, _ = frontmatter((vault / 'catalog/metadata/note.md.md').read_bytes())
+    assert meta['custom'] == {'yes': 'value'}
+    assert (vault / 'library/note.md').read_bytes() == data
+
+
+def test_protected_header_stays_fileable_when_evidence_exceeds_limit(vault):
+    folder = vault / 'library/originals'
+    folder.mkdir()
+    data = (b'---\nfrontmatter_schema_version: 1\ndocument_revision: 1\ntitle: Source\n'
+            b'type: report\nextra: {}\nkind: 42\nsummary: ' + b'x' * 9216 + b'\n---\nBody')
+    (folder / 'note.md').write_bytes(data)
+    catalog = Catalog(vault)
+    catalog.run('migrate')
+    assert catalog.run('check')['status'] == 'valid'
+    assert (folder / 'note.md').read_bytes() == data
+    meta, _ = frontmatter((vault / 'catalog/metadata/originals/note.md.md').read_bytes())
+    assert meta['original_frontmatter']['kind'] == 42
+    assert meta['original_frontmatter']['summary'] == 'x' * 9216

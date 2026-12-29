@@ -265,9 +265,10 @@ def _style_diagnostics(header):
                 findings.append({'field': path, 'code': 'yaml_style',
                                  'message': 'Use block mappings and plain property names.'})
             for key, value in item.value:
-                if key.style is not None:
+                # The emitter must quote strings like "yes" to prevent scalar coercion.
+                if key.style is not None and yaml.compose(yaml.safe_dump(key.value)).style is None:
                     findings.append({'field': path, 'code': 'yaml_style',
-                                     'message': 'Property names must be unquoted.'})
+                                     'message': 'Omit unnecessary quotes around property names.'})
                 walk(value, path + '.' + key.value)
         elif isinstance(item, yaml.SequenceNode):
             if item.flow_style and item.value:

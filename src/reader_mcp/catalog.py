@@ -27,7 +27,7 @@ MAX_GENERATED_BYTES = 256 * 1024 * 1024
 MAX_SQL_PAGES = 131072  # 512 MiB at the standard page size.
 BLOCK = 1024 * 1024
 from .metadata import (CatalogEnvelope as Metadata,
-                       AuthoringStyleError, FrontmatterError, catalog_header_error, catalog_record, frontmatter,
+                       MAX_HEADER, AuthoringStyleError, FrontmatterError, catalog_header_error, catalog_record, frontmatter,
                        source_frontmatter, validate_record, version_error)
 from .junk import os_junk
 from .source_dates import project_dates, date_notices
@@ -257,6 +257,19 @@ class Catalog:
             data = emit(meta, wrapper)
         if len(data) > MAX_METADATA_BYTES and owner != path:
             raise ValueError(f'Metadata too large: {owner}')
+        if protected and not direct and len(emit(meta, b'')) > MAX_HEADER:
+            # Keep the source evidence once. If that still does not fit, the
+            # original remains available through the wrapper and its digest.
+            compact = {key: meta[key] for key in (
+                'frontmatter_schema_version', 'document_revision', 'document_id',
+                'document_path', 'metadata_created', 'type')}
+            compact.update(title=Path(path).name, original_metadata_diagnostics=[{
+                'field': '$', 'code': 'projection_too_large',
+                'message': 'Full projection exceeds 16 KiB. Refer to the protected original.',
+            }])
+            evidence = dict(compact, original_frontmatter=original)
+            meta = validated(evidence if len(emit(evidence, b'')) <= MAX_HEADER else compact, owner=owner)
+            data = emit(meta, wrapper)
         # Validate the exact emitted header before any migration writes.
         try:
             frontmatter(data, owner=owner)
