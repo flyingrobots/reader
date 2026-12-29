@@ -314,6 +314,12 @@ class FakeClient:
     def __init__(self, scene):
         self.scene, self.calls = scene, []
 
+    def models(self) -> list[str]:
+        return ['writer', 'builder']
+
+    def native_models(self) -> None:
+        return None
+
     def chat(self, model, messages, **options):
         self.calls.append((model, messages, options))
         text = messages[-1]['content']
@@ -336,6 +342,24 @@ class FakeLocal:
             self.locks.append(note)
             yield
         return held()
+
+
+def test_local_art_uses_the_selected_model_for_each_stage(tmp_path: Path) -> None:
+    root, library = vault(tmp_path)
+    real = library.local_model
+    try:
+        library.local_model = FakeLocal((FIXTURES / 'valid/minimal.json').read_text())
+        (root / '.reader/task-models.json').write_text(json.dumps({
+            'art_brief': {'local': 'writer'}, 'art_scene': {'local': 'builder'},
+        }))
+        done = wait(library.art, library.art.enqueue('library/essay.md', 'local')['id'])
+        assert done['state'] == 'done', done.get('error')
+        assert [call[0] for call in library.local_model.client.calls] == ['writer', 'builder']
+        stages = library.art.art('library/essay.md')['art']['provenance']['stages']
+        assert [stage['model'] for stage in stages] == ['writer', 'builder']
+    finally:
+        library.local_model = real
+        library.close()
 
 
 def test_the_local_model_makes_art_under_the_gpu_lock(tmp_path):

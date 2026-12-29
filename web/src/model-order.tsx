@@ -15,17 +15,17 @@ import {StatusCard} from './theme/organisms/status-card';
 
 type Api=(path:string,payload?:unknown)=>Promise<any>;
 type Provider={name:string;label:string;installed:boolean};
-type Config={order:string[];local:{start:string;command?:string[];model:string};claude?:{model:string}};
-type View={config:Config;can_edit_command:boolean;providers:Provider[]};
+export type FilingConfig={order:string[];local:{start:string;command?:string[];model:string};claude?:{model:string}};
+type View={config:FilingConfig;can_edit_command:boolean;providers:Provider[]};
 type Draft={order:string[];start:string;command:string;model:string;claude:string};
 
 const START=[{value:'lmstudio',label:'Start LM Studio with lms'},{value:'command',label:'Run a command'},{value:'off',label:'Don’t start it'}];
 const mono='font-mono text-xs';
 const draftOf=(view:View):Draft=>({order:view.config.order,start:view.config.local.start,command:(view.config.local.command||[]).join(' '),model:view.config.local.model,claude:view.config.claude?.model||'opus'});
 
-export function ModelOrderCard({api}:{api:Api}){
+export function ModelOrderCard({api,onSettings}:{api:Api;onSettings?:(config:FilingConfig)=>void}){
   const [view,setView]=useState<View|null>(null),[draft,setDraft]=useState<Draft|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null);
-  const accept=(next:View)=>{setView(next);setDraft(draftOf(next));setError(null);};
+  const accept=(next:View)=>{setView(next);onSettings?.(next.config);setDraft(draftOf(next));setError(null);};
   useEffect(()=>{api('api/model-chain').then(accept).catch((e:Error)=>setError(e.message));},[]);
   const changed=!!view&&!!draft&&JSON.stringify(draft)!==JSON.stringify(draftOf(view));
   const save=async()=>{if(!draft||!view)return;setBusy(true);

@@ -267,7 +267,7 @@ def structured_output(stdout):
     return value
 
 
-def call_codex(executable, work, schema, prompt):
+def call_codex(executable, work, schema, prompt, model=''):
     schema_file, output = work / 'schema.json', work / 'decision.json'
     schema_file.write_text(json.dumps(schema))
     output.unlink(missing_ok=True)
@@ -277,6 +277,8 @@ def call_codex(executable, work, schema, prompt):
                '-c', 'suppress_unstable_features_warning=true', '-c', 'project_doc_max_bytes=0', '-c', 'web_search="disabled"',
                '-c', 'approval_policy="never"', '--skip-git-repo-check', '--ephemeral', '--json', '--color', 'never',
                '--output-schema', str(schema_file), '--output-last-message', str(output), '-']
+    if model:
+        command[2:2] = ['--model', model]
     checked_exit(*run_cli(command, stdin_text=prompt, cwd=work, forward=True))
     if output.is_symlink() or not output.is_file() or output.stat().st_size > 32 * 1024:
         raise ModelFailure('invalid', 'returned no bounded answer')
@@ -308,13 +310,15 @@ def workspace_files(place):
     return sorted(p.relative_to(place).as_posix() for p in place.rglob('*') if p.is_file())
 
 
-def call_agy(executable, work, schema, prompt):
+def call_agy(executable, work, schema, prompt, model=''):
     place = agy_workspace(work)
     before = workspace_files(place)
     schema_file = work / 'schema.json'
     schema_file.write_text(json.dumps(schema))
     command = [executable, '-p', prompt, '--output-format', 'json', '--json-schema', str(schema_file),
                '--print-timeout', f'{CALL_TIMEOUT - 10}s']
+    if model:
+        command[1:1] = ['--model', model]
     status, stdout, stderr = run_cli(command, stdin_text='', cwd=place)
     if workspace_files(place) != before:
         raise ModelFailure('invalid', 'changed its workspace, so its answer was discarded')
@@ -332,6 +336,7 @@ class Chain:
         self.unusable, self.attempts, self.logs, self.calls = {}, [], [], 0
         self.current = None
         self.reporter = reporter
+        self.models = {}
 
     # Reporting -----------------------------------------------------------
 
@@ -366,11 +371,11 @@ class Chain:
             raise ModelFailure('missing')
         if name == 'claude':
             return self.call_claude(executable, work, schema, prompt)
-        return {'codex': call_codex, 'agy': call_agy}[name](executable, work, schema, prompt)
+        return {'codex': call_codex, 'agy': call_agy}[name](executable, work, schema, prompt, self.models.get(name, ''))
 
     def call_claude(self, executable, work, schema, prompt):
         """The configured model, falling back once to the default alias when the CLI does not recognize it."""
-        model = read_config(self.root)['claude']['model']
+        model = self.models.get('claude') or read_config(self.root)['claude']['model']
         try:
             return call_claude(executable, work, schema, prompt, model)
         except ModelFailure as exc:
@@ -461,14 +466,18 @@ class Chain:
                     raise ModelFailure('unavailable', 'did not come up after starting') from None
                 time.sleep(1)
 
-    def call_local(self, schema, prompt, validate, log):
+    def call_local(self, schema, prompt, validate, log, *, local_only=False):
         request = (prompt + '\n\nAnswer with one JSON object and nothing else, matching this JSON Schema. '
                    'Every field is required; use an empty string, never null, when one does not apply:\n' + json.dumps(schema))
         if len(request) > LOCAL_PROMPT_CHARS:
             raise ModelFailure('too-large')
         from .local_model import Client, GPULock, TokenCap
         local = read_config(self.root)['local']
+        if 'local' in self.models:
+            local['model'] = self.models['local']
         client = self.local_client()
+        if local_only and not getattr(client, 'loopback', False):
+            raise ModelFailure('unavailable', 'must run on this machine for private intake')
         messages = [{'role': 'user', 'content': request}]
         options = {'max_output': LOCAL_OUTPUT_TOKENS, 'reasoning': LOCAL_REASONING_TOKENS,
                    'response_format': {'type': 'json_schema', 'json_schema': {
@@ -507,14 +516,20 @@ class Chain:
 
     # The walk ------------------------------------------------------------
 
-    def decide(self, prompt, schema, validate, work, role=None, only=None):
+    def decide(self, prompt, schema, validate, work, role=None, only=None, *, task='filing'):
         """(validated value, provider). Raises ValueError, naming each provider's reason, when none can answer.
 
         With role='librarian', any other provider is told it is a stand-in and never handed the librarian's identity.
         `only` limits this decision to those providers, whatever the order says, so a no-cloud document cannot reach a vendor."""
+        from . import task_models
+        self.models = task_models.read(self.root).get(task, {})
         self.order = [name for name in read_config(self.root)['order'] if only is None or name in only]
+        first = self.models.get('first')
+        if first in self.order and not os.environ.get('READER_MODEL_CHAIN'):
+            self.order = [first, *(name for name in self.order if name != first)]
         self.calls += 1
         log = self.open_log(prompt)
+        log.update(task=task, selected_models={name: self.models[name] for name in self.order if name in self.models})
         failures = []
         for name in self.order:
             label = self.label(name)
@@ -531,7 +546,7 @@ class Chain:
             try:
                 request = STAND_IN + prompt if standing_in else prompt
                 if name == 'local':
-                    value = self.call_local(schema, request, validate, log)
+                    value = self.call_local(schema, request, validate, log, local_only=only is not None and set(only) == {'local'})
                 else:
                     value = validate(self.call_cli(name, schema, request, work))
             except ModelFailure as exc:

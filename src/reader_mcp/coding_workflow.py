@@ -250,7 +250,9 @@ class Workflow:
         stdin.write_text(system + self.jobs.prompt_text(run))
         last = scratch / 'last-message.md'
         writable = [run['git']['common_dir'], *([lock['store']] if lock else [])]
-        argv = coding_agents.argv(run['agent'], self.agent_path, self.entry['agent_modes'][run['agent']], worktree, writable, last)
+        from .task_models import selection
+        argv = coding_agents.argv(run['agent'], self.agent_path, self.entry['agent_modes'][run['agent']], worktree, writable, last,
+                                  model=selection(self.root, 'coding', run['agent']))
         run['argv'] = self.private(' '.join(argv))
         stream = coding_agents.STREAMS[run['agent']]
         final = {'text': None}

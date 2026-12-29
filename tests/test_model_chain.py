@@ -35,6 +35,7 @@ def json_result(path, extra=''):
 
 
 class FakeClient:
+    loopback = True
     lmstudio = True
     port = 1234
 
@@ -237,6 +238,53 @@ class LoadedOnlyClient(FakeClient):
 
     def models(self, timeout: float = 1.5) -> list[str]:
         return self.loaded_models.copy()
+
+
+@pytest.mark.parametrize('provider', ['codex', 'claude', 'agy'])
+def test_task_specific_cli_model_is_one_argument(setup, provider: str) -> None:
+    root, runtime, bin_dir, make = setup
+    write_config(root, {'order': ['local', provider]})
+    config = {'metadata': {'first': provider, provider: 'small-1'}}
+    (root / '.reader/task-models.json').write_text(json.dumps(config))
+    record = bin_dir / 'args.json'
+    check = 'pathlib.Path(' + repr(str(record)) + ').write_text(json.dumps(args))\n'
+    if provider == 'codex':
+        cli(bin_dir / provider, check + 'pathlib.Path(args[args.index("--output-last-message")+1]).write_text(' + repr(json.dumps(ANSWER)) + ')\n')
+    else:
+        json_result(bin_dir / provider, check)
+    client = FakeClient()
+    chain = make(client=client)
+    assert chain.decide('Classify.', SCHEMA, lambda row: row, runtime, task='metadata') == (ANSWER, provider)
+    args = json.loads(record.read_text())
+    assert args[args.index('--model') + 1] == 'small-1'
+    assert client.asked == []
+    assert decide(chain, runtime) == (ANSWER, 'local')
+
+
+def test_private_task_cannot_reach_a_remote_compatible_endpoint(setup) -> None:
+    root, runtime, _, make = setup
+    write_config(root, {'order': ['local', 'codex']})
+    (root / '.reader/task-models.json').write_text('{"collection":{"first":"codex","local":"selected"}}')
+    client = FakeClient(loaded=['selected'])
+    client.loopback = False
+    with pytest.raises(model_chain.NoModelAnswered, match='on this machine'):
+        make(client=client).decide('Private', SCHEMA, lambda row: row, runtime, only=('local',), task='collection')
+    assert client.asked == []
+
+
+def test_collection_choice_can_load_its_own_model_without_changing_privacy(setup) -> None:
+    root, runtime, _, make = setup
+    write_config(root, {'order': ['codex', 'local'], 'local': {'model': 'default-model'}})
+    (root / '.reader/task-models.json').write_text(json.dumps({'collection': {'local': 'sorting-model'}}))
+    client = LoadedOnlyClient()
+    fake = FakeCLI(client)
+    chain = make(client=client, cli=fake)
+    value = chain.decide('Classify.', SCHEMA, lambda row: row, runtime, only=('local',), task='collection')
+    assert value == (ANSWER, 'local')
+    assert chain.order == ['local']
+    assert fake.calls == [('load', 'sorting-model')]
+    assert client.asked[0][0] == 'sorting-model'
+    assert read_config(root)['local']['model'] == 'default-model'
 
 
 def test_empty_model_list_explains_how_to_recover(setup) -> None:

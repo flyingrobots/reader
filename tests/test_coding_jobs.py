@@ -72,6 +72,16 @@ def test_a_verified_change_becomes_a_pull_request_and_nothing_else_moves(world):
     assert verify['cwd'] == worktree
 
 
+def test_host_job_selects_its_model_independently_of_container_jobs(world) -> None:
+    w = world()
+    (w.vault / '.reader/task-models.json').write_text('{"coding":{"codex":"host-id"},"container":{"codex":"other"}}')
+    run, _ = w.run()
+    assert run['outcome'] == 'pr_opened', run['message']
+    args = w.calls()[0]['argv']
+    assert args[:3] == ['exec', '--model', 'host-id']
+    assert '--sandbox' in args and 'workspace-write' in args
+
+
 def test_events_are_sequenced_and_the_archive_is_sealed_with_hashes(world):
     w = world()
     run, _ = w.run()

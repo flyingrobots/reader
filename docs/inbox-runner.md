@@ -111,6 +111,15 @@ it on the first chat request. Reader holds the GPU lock through startup, model
 loading and inference. `READER_MODEL_CHAIN=codex,claude` overrides the order
 for one process.
 
+### Choosing a model for each filing step
+
+In [Models by task](topics/models.md#models-by-task), select the collection
+choice, full arrival, metadata, inventory or synthesis task. The preferred
+provider goes first only if already enabled and permitted. Explicit
+`READER_MODEL_CHAIN` order takes precedence. Private intake also checks
+that the local endpoint is on this machine before sending a request.
+Deterministic decisions still skip inference.
+
 ## Entry points
 
 From the installed code checkout, invoke the executable directly:

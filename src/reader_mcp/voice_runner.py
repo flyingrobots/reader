@@ -29,7 +29,7 @@ from .display import shown
 from .chats import Chats, MAX_BODY, chime_ins
 from .resources import has_capacity, minimum_free_bytes
 from .request_fields import require_fields
-from . import llm_logs, process_table
+from . import llm_logs, process_table, task_models
 from . import voices as voice_tools
 
 MAX_OUTPUT = 16 * 1024**2
@@ -916,6 +916,7 @@ class VoiceRunner:
         voice = next((v for v in registry['voices'] if v['name'] == turn['voice']), None)
         if not voice or not voice_tools.runnable(voice):
             raise ValueError(f'{turn["voice"]} is not an enabled voice with an installed CLI')
+        voice = task_models.routed_voice(self.root, voice, turn.get('kind') or 'turn')
         listening = turn.get('kind') == 'listen'
         turn['timeout_seconds'] = min(voice_tools.LISTEN_TIMEOUT, voice['timeout_seconds']) if listening else voice['timeout_seconds']
         if not self.capacity(self.root):

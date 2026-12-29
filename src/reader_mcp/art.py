@@ -41,7 +41,7 @@ import time
 import traceback
 import uuid
 
-from . import art_scene, clock, llm_logs
+from . import art_scene, clock, llm_logs, task_models
 from . import voices as voice_tools
 from .metadata import FrontmatterError, decode_frontmatter
 from .resources import has_capacity, minimum_free_bytes
@@ -742,7 +742,7 @@ class Studio:
                 began = time.monotonic()
                 answer, part, runtime = ask(job, name, prompt)
                 usage = add_usage(usage, part)
-                stages.append({'name': name, 'seconds': round(time.monotonic() - began, 1), 'usage': part})
+                stages.append({'name': name, 'model': runtime.get('model'), 'seconds': round(time.monotonic() - began, 1), 'usage': part})
                 self.update(job, usage=usage)
                 return answer, runtime
 
@@ -825,7 +825,10 @@ class Studio:
                 pass
         log.update(cli=os.path.basename(voice['cli']), cli_version=version, stream=voice['stream'], timeout_seconds=timeout)
 
+        registered = voice
+
         def ask(job, name, prompt):
+            voice = task_models.routed_voice(self.root, registered, 'art_' + name)
             full = prompt if '{persona}' in voice['argv'] else system + '\n\n' + prompt
             last = log.dir / f'{name}-last-message.md'
             values = {'{vault}': str(workspace), '{persona}': system, '{prompt}': full, '{last_message}': str(last)}
@@ -880,13 +883,21 @@ class Studio:
         log.update(provider=settings.get('label'), preset=settings.get('preset'), host=getattr(client, 'host', None),
                    loopback=getattr(client, 'loopback', None), api_key=bool(getattr(client, 'api_key', None)), model=name)
 
+        default_model = name
+        selections = task_models.read(self.root)
+
         def ask(job, stage, prompt):
+            name = selections.get('art_' + stage, {}).get('local', default_model)
             messages = [{'role': 'system', 'content': ART_RULES}, {'role': 'user', 'content': prompt}]
             log.write(f'{stage}-prompt.txt', prompt)
             guard = model.gpu_lock(f'Reader art: {stage}', lambda: job['cancel'] or self.closed) if client.loopback else nullcontext()
             from .local_model import Cancelled as LocalCancelled
             try:
                 with guard:
+                    if client.loopback and any('local' in selections.get(task, {}) for task in task_models.ART):
+                        from .model_chain import Chain, read_config
+                        local = {**read_config(self.root)['local'], 'model': name}
+                        Chain(self.root, self.runtime, job['id'], client=client, reporter=lambda _: None).start_local(client, local)
                     result = client.chat(name, messages, cancelled=lambda: job['cancel'] or self.closed, timeout=self.stage_timeout,
                                          max_output=LOCAL_OUTPUT, reasoning=LOCAL_REASONING)
             except LocalCancelled as exc:

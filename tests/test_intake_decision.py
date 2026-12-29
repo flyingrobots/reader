@@ -77,7 +77,8 @@ def test_unknown_collection_asks_llm_only_to_choose_from_enum_options(
     captured: dict[str, object] = {}
 
     class StubChain:
-        def decide(self, prompt: str, schema: dict[str, object], validate: object, work: Path, role: str | None = None, only: object = None):
+        def decide(self, prompt: str, schema: dict[str, object], validate: object, work: Path, role: str | None = None, only: object = None, *, task: str = 'filing'):
+            assert task == 'collection'
             captured['schema'] = schema
             captured['prompt'] = prompt
             raw = {'choice': 'taskalisk', 'reason': ''}
@@ -117,7 +118,8 @@ def test_unstructured_markdown_extracts_heading_title_and_prose_summary(vault: P
     entry = intake.snapshot(vault, 'inbox/raw.md')
 
     class StubChain:
-        def decide(self, prompt: str, schema: dict[str, object], validate: object, work: Path, role: str | None = None, only: object = None):
+        def decide(self, prompt: str, schema: dict[str, object], validate: object, work: Path, role: str | None = None, only: object = None, *, task: str = 'filing'):
+            assert task == 'collection'
             return validate({'choice': 'notes', 'reason': ''}), 'local'
 
     monkeypatch.setattr(intake, 'model_chain_for', lambda *_args, **_kwargs: StubChain())

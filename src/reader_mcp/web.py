@@ -35,7 +35,7 @@ from . import embeds as embed_tree
 from .engagement import ONE_OFF_RECEIPTS, Engagement
 from .inbox_view import InboxView, RunConflict
 from .writing import NOTEBOOK, Writing, WritingConflict
-from . import delivery_tokens, model_chain, private_store, uploads
+from . import delivery_tokens, model_chain, private_store, task_models, uploads
 from .inbox_paths import physical
 from .local_model import LocalModel
 from .llm_check import LLMCheck
@@ -1832,6 +1832,8 @@ class WebHandler(BaseHTTPRequestHandler):
                     self.json(library.llm_check.run(request))
                 elif parsed.path == '/api/upload-settings':
                     self.json(uploads.settings(library.root, request))
+                elif parsed.path == '/api/task-models':
+                    self.json(task_models.configure(library.root, request))
                 elif parsed.path == '/api/model-chain':
                     self.json(model_chain.configure(library.root, request, self.identity))
                 elif parsed.path == '/api/private':
@@ -1978,6 +1980,8 @@ class WebHandler(BaseHTTPRequestHandler):
                 self.private_read(library, parsed.path, args)
             elif parsed.path == '/api/upload-settings':
                 self.json(uploads.settings(library.root))
+            elif parsed.path == '/api/task-models':
+                self.json(task_models.view(library.root))
             elif parsed.path == '/api/model-chain':
                 self.json(model_chain.settings_view(library.root, self.identity))
             elif parsed.path == '/api/links':

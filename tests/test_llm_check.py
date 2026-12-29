@@ -9,6 +9,23 @@ import pytest
 from reader_mcp.llm_check import LLMCheck
 
 
+def test_sanity_check_uses_a_separate_model_and_rejects_a_stale_request(tmp_path):
+    (tmp_path / '.reader').mkdir()
+    (tmp_path / '.reader/task-models.json').write_text('{"sanity":{"local":"probe"}}')
+    seen = []
+    provider = {'model': 'normal', 'base_url': 'http://localhost:1234'}
+    client = SimpleNamespace(loopback=False, models=lambda: ['probe'], native_models=lambda: None,
+                             scrub=str, chat=lambda model, *a, **kw: seen.append(model) or {'text': 'OK'})
+    local = SimpleNamespace(root=tmp_path, provider=lambda: provider.copy(),
+                            client_for=lambda saved: client if saved == provider else None, cli=None)
+    check = LLMCheck(local)
+    request = {'id': str(uuid4()), **provider, 'messages': [{'role': 'user', 'content': 'Hello'}]}
+    with pytest.raises(ValueError, match='changed'):
+        check.run(request)
+    assert check.run(dict(request, model='probe'))['state'] == 'succeeded'
+    assert seen == ['probe']
+
+
 def test_selected_model_streams_under_gpu_lock(tmp_path):
     held = []
     check_id = str(uuid4())
