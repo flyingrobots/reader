@@ -1,0 +1,93 @@
+/** Named bookmarks belong to the participant and the current document. */
+export function installNamedBookmarks({state,api,reading,panels,restorePlace,navigate,toast,report}){
+  let revision=0,items=[],owner=null;
+  const valid=()=>state.doc?.path.startsWith('library/')&&!state.doc.historical&&!state.doc.preview;
+  const targets=()=>[...document.querySelectorAll('#article [data-source-start],#article [data-place-end],#article [data-pdf-page]')]
+    .filter(el=>!el.closest('.document-embed'));
+  const start=el=>Number(el.dataset.sourceStart??el.dataset.placeStart);
+  const end=el=>Number(el.dataset.sourceEnd??el.dataset.placeEnd);
+  function target(location,blocks){
+    return location.page?blocks.find(el=>+el.dataset.pdfPage===location.page):
+      blocks.find(el=>start(el)===location.start&&end(el)===location.end);
+  }
+  function paint(){
+    document.querySelectorAll('[data-named-bookmark]').forEach(el=>el.removeAttribute('data-named-bookmark'));
+    const blocks=targets();
+    for(const {location} of items){
+      const el=location.status==='document'?document.querySelector('#article .document-title')||blocks[0]:target(location,blocks);
+      if(el)el.dataset.namedBookmark='';
+    }
+  }
+  function position(){
+    const place=reading()?.capture(),blocks=targets();
+    if(place?.pdf_page)return {pdf_page:place.pdf_page};
+    const block=place?.source_offset==null?blocks[0]:
+      blocks.filter(el=>start(el)===place.source_offset).sort((a,b)=>end(a)-end(b))[0];
+    if(!block||!Number.isInteger(end(block)))throw Error('No source block here. Try :bookmarkdoc instead.');
+    return {start:start(block),end:end(block)};
+  }
+  async function request(action,fields={},panel=false){
+    if(!valid())return toast('Open a current library document first.');
+    const doc=state.doc,participant=state.prefs.participant,id=++revision;
+    try{
+      const result=await api('api/named-bookmarks',{participant,path:doc.path,source_sha256:doc.sha256,action,...fields});
+      if(state.doc!==doc||participant!==state.prefs.participant||revision!==id)return;
+      if(result.source_sha256!==doc.sha256)return toast('Source changed. Reopen the document.');
+      owner={doc,participant};items=result.items;paint();
+      if(panel)panels().open('bookmarks');
+      if(action==='add')toast('Bookmark saved. Use :bookmarks to return.');
+    }catch(error){report(error);}
+  }
+  const current=()=>owner?.doc===state.doc&&owner?.participant===state.prefs.participant;
+  async function original(item){
+    const {doc,participant}=owner;
+    try{
+      const versions=await api('api/versions?path='+encodeURIComponent(doc.path)+'&participant='+encodeURIComponent(participant)+'&hashes=1');
+      if(!current()||doc!==state.doc)return;
+      const found=versions.history?.[doc.path]?.find(entry=>entry.sha256===item.source_sha256);
+      if(!found)return toast('Original edition unavailable in vault history.');
+      await navigate(doc.path,{commit:found.commit,jump:false});
+      if(state.doc?.sha256===item.source_sha256&&item.anchor)restorePlace({offset:item.anchor.start});
+    }catch(error){report(error);}
+  }
+  function rows(){
+    if(!current())return [];
+    const blocks=targets();
+    return items.map((item,index)=>{
+      const {location,anchor,label,id}=item,whole=location.status==='document',block=target(location,blocks);
+      const status=whole?'Document':!block?'Not found · Enter for original edition':location.page?'Page '+location.page:'Passage';
+      return {key:String(index+1),small:(label||'Untitled')+' · '+status,quote:anchor?.quote.slice(0,160),
+        async open(){
+          if(!current())return;
+          panels().close();
+          // Closing the dock changes column widths. Finish the pending resize before the jump.
+          await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+          if(!current())return;
+          reading().finishReflow();
+          if(whole){
+            const {doc,participant}=owner;
+            try{
+              const fresh=await api('api/document?path='+encodeURIComponent(doc.path)+'&participant='+encodeURIComponent(participant));
+              if(!current()||state.doc!==doc)return;
+              if(fresh.sha256!==doc.sha256)return toast('Source changed. Reopen the document.');
+              return await reading().restore(fresh);
+            }catch(error){report(error);return;}
+          }
+          if(!block)return original(item);
+          restorePlace({offset:location.start,page:location.page,block});
+        },
+        edit(key){
+          if(!current())return;
+          if(key==='r'){
+            const value=window.prompt('Bookmark label',label);
+            if(value!==null)return request('rename',{id,label:value},true);
+          }else if(window.confirm('Delete this bookmark?'))return request('delete',{id},true);
+        }};
+    });
+  }
+  return {rows,load:()=>request('list'),show:()=>request('list',{},true),
+    add(label='',whole=false){
+      if(!valid())return toast('Open a current library document first.');
+      try{return request('add',{label,...(whole?{whole}:position())});}catch(error){report(error);}
+    }};
+}

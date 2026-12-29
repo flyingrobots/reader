@@ -284,7 +284,7 @@ export function installReading({scratchStatus, statusOverride, onStatus, mayCurl
     if(focused){if(book)loadTurner().then(()=>turnerModule?.scheduleWarm(0));return;}
     turner?.finish();turner?.dispose?.();turner=null;turnerLoad=null;
   }
-  return {swapLayout,prepare,restore,leave,save,capture,update,pips,hasBook,paneFocus,progress:()=>clamp(progress()),isTurning:()=>!!book?.animating,placeAtEnd,turn,seek,seekSpread(index,animate){finishReflow();seekSpread(index,animate);},reveal,revealLine,updateStatus,reflow(){measureBook();pips();notify('reflow');},subscribe(listener){listeners.add(listener);return ()=>listeners.delete(listener);},
+  return {finishReflow,swapLayout,prepare,restore,leave,save,capture,update,pips,hasBook,paneFocus,progress:()=>clamp(progress()),isTurning:()=>!!book?.animating,placeAtEnd,turn,seek,seekSpread(index,animate){finishReflow();seekSpread(index,animate);},reveal,revealLine,updateStatus,reflow(){measureBook();pips();notify('reflow');},subscribe(listener){listeners.add(listener);return ()=>listeners.delete(listener);},
     /** Two-page geometry for spread-based consumers; null in continuous reading. */
     geometry(){return book?{viewport:book.viewport,article:book.article,stride:book.stride,columns:book.columns,pages:book.pages,spreads:book.spreads,spread:Math.round(book.viewport.scrollLeft/book.stride)}:null;},toggleZen(){state.prefs.zen=!state.prefs.zen;document.body.classList.toggle('zen',state.prefs.zen);savePrefs();updateStatus();}};
 }

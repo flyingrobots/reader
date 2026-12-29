@@ -1,9 +1,10 @@
-"""Automatic reading positions, independent of document and discussion receipts."""
+"""Automatic positions and named bookmarks, independent of discussion and receipts."""
 import json
 import math
 import os
 from pathlib import Path
 import tempfile
+import uuid
 
 from .annotations import Annotations, now, sha
 
@@ -52,24 +53,102 @@ class Bookmarks:
                 'block_fraction': block_fraction, 'layout': layout, 'spread_count': spread_count, 'pdf_page': pdf_page, 'updated_at': now()}
         with self.annotations.locked():
             record = self.read(participant)
-            if len(record['items']) >= 10000 and path not in record['items']:
-                raise ValueError('At most 10,000 reading positions per participant')
-            self.folder.mkdir(exist_ok=True)
-            if len(list(self.folder.glob('*.json'))) >= 100 and not (self.folder / (sha(participant.encode()) + '.json')).exists():
-                raise ValueError('At most 100 bookmark participants')
-            record['items'][path] = item
-            data = (json.dumps(record, ensure_ascii=False, indent=2) + '\n').encode()
-            if len(data) > 4 * 1024**2:
-                raise ValueError('Bookmarks exceed 4 MiB')
-            temporary = None
-            try:
-                with tempfile.NamedTemporaryFile(dir=self.folder, prefix='.position-', delete=False) as stream:
-                    temporary = Path(stream.name)
-                    stream.write(data)
-                    stream.flush()
-                    os.fsync(stream.fileno())
-                os.replace(temporary, self.folder / (sha(participant.encode()) + '.json'))
-            finally:
-                if temporary:
-                    temporary.unlink(missing_ok=True)
+            self._write(participant, record, path, item)
         return item
+
+    def _write(self, participant, record, key, item):
+        if len(record['items']) >= 10000 and key not in record['items']:
+            raise ValueError('At most 10,000 reading positions per participant')
+        self.folder.mkdir(exist_ok=True)
+        if len(list(self.folder.glob('*.json'))) >= 100 and not (self.folder / (sha(participant.encode()) + '.json')).exists():
+            raise ValueError('At most 100 bookmark participants')
+        if item is None:
+            del record['items'][key]
+        else:
+            record['items'][key] = item
+        data = (json.dumps(record, ensure_ascii=False, indent=2) + '\n').encode()
+        if len(data) > 4 * 1024**2:
+            raise ValueError('Bookmarks exceed 4 MiB')
+        temporary = None
+        try:
+            with tempfile.NamedTemporaryFile(dir=self.folder, prefix='.position-', delete=False) as stream:
+                temporary = Path(stream.name)
+                stream.write(data)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, self.folder / (sha(participant.encode()) + '.json'))
+        finally:
+            if temporary:
+                temporary.unlink(missing_ok=True)
+
+
+class NamedBookmarks(Bookmarks):
+    """One independent file per participant. Only the label is editable."""
+
+    def __init__(self, root):
+        super().__init__(root)
+        self.folder = self.annotations.root / 'named-bookmarks'
+
+    def apply(self, request, digest, data):
+        participant = self.participant(request.get('participant'))
+        path = request['path']
+        action = request.get('action')
+        text = data.decode('utf-8') if data is not None else None
+        if action != 'list':
+            if request.get('source_sha256') != digest:
+                raise ValueError('Source changed. Reopen the document.')
+            label = request.get('label', '')
+            if not isinstance(label, str) or len(label) > 200:
+                raise ValueError('Expected a label up to 200 characters')
+            with self.annotations.locked():
+                record = self.read(participant)
+                if action == 'add':
+                    key = str(uuid.uuid4())
+                    item = dict(id=key, path=path, source_sha256=digest, created_at=now(),
+                                label=label.strip(), **self._position(request, digest, text))
+                elif action in ('rename', 'delete'):
+                    key = request.get('id')
+                    if not isinstance(key, str) or record['items'].get(key, {}).get('path') != path:
+                        raise ValueError('Unknown bookmark')
+                    item = dict(record['items'][key], label=label.strip()) if action == 'rename' else None
+                else:
+                    raise ValueError('Unknown bookmark action')
+                self._write(participant, record, key, item)
+        else:
+            record = self.read(participant)
+        return dict(source_sha256=digest, items=[
+            dict(item, location=self._location(item, digest, data, text))
+            for item in record['items'].values() if item['path'] == path
+        ])
+
+    @staticmethod
+    def _position(request, digest, text):
+        page = request.get('pdf_page')
+        start, end = request.get('start'), request.get('end')
+        if request.get('whole') is True and start is end is page is None:
+            return dict(anchor=None, pdf_page=None)
+        if page is not None:
+            if (type(page) is not int or not 1 <= page <= 5000 or
+                    not request['path'].lower().endswith('.pdf') or start is not None or end is not None):
+                raise ValueError('Expected a PDF page')
+            return dict(anchor=None, pdf_page=page)
+        if text is None or type(start) is not int or type(end) is not int or not 0 <= start < end <= len(text):
+            raise ValueError('Expected a source block')
+        anchor = dict(start=start, end=end, quote=text[start:end], source_sha256=digest,
+                      prefix=text[max(0, start-64):start], suffix=text[end:end+64])
+        return dict(anchor=anchor, pdf_page=None)
+
+    def _location(self, item, digest, data, text):
+        if item['pdf_page']:
+            if digest != item['source_sha256']:
+                return dict(status='orphaned')
+            return dict(status='exact', page=item['pdf_page'])
+        if item['anchor'] is None:
+            return dict(status='document')
+        if text is None:
+            return dict(status='orphaned')
+        anchor = item['anchor']
+        # The route has already hashed the bytes. Avoid hashing a long document for each saved block.
+        if digest == item['source_sha256'] and text[anchor['start']:anchor['end']] == anchor['quote']:
+            return dict(status='exact', start=anchor['start'], end=anchor['end'])
+        return self.annotations.anchor(item, data, text)

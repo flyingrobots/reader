@@ -1031,3 +1031,50 @@ def test_portable_links_are_read_only_and_bound_to_current_source(web, monkeypat
     fresh = '/api/portable-links?' + urlencode({'path': record['path'], 'sha256': hashlib.sha256(file.read_bytes()).hexdigest()})
     code, result, _ = request(fresh)
     assert code == 200 and result == {'targets': []}
+
+
+def test_named_bookmarks_follow_quotes_and_keep_originals(web):
+    root, _, _, request = web
+    path = 'library/thought.md'
+    source = root / path
+    quote = '> [!note]\n> Saved 🦀'
+    text = 'Heading\n\n' + quote + '\n'
+    source.write_text(text, encoding='utf-8')
+    digest = request('/api/document?path=' + path)[1]['sha256']
+    base = dict(participant='Ada', path=path, source_sha256=digest)
+    endpoint = '/api/named-bookmarks'
+
+    def change(action, **fields):
+        status, data, _ = request(endpoint, {**base, 'action': action, **fields})
+        assert status == 200, data
+        return data['items']
+
+    block = dict(start=text.index(quote), end=len(text)-1)
+    first, = change('add', label='First', **block)
+    assert first['anchor']['quote'] == quote
+    assert first['location']['status'] == 'exact'
+    _, second = change('add', **block)
+    assert first['id'] != second['id']
+    assert change('list', participant='Bob') == []
+    assert change('rename', id=second['id'], label='Next')[1]['label'] == 'Next'
+    assert change('delete', id=second['id']) == [first]
+    assert change('add', whole=True)[1]['anchor'] is None
+    prefix = 'Before 🦀\n\n' * 500
+    source.write_text(prefix + text, encoding='utf-8')
+    assert request(endpoint, {**base, 'action': 'add', **block})[0] == 400
+    moved = change('list')[0]
+    assert moved['location']['start'] == len(prefix) + block['start']
+    assert moved['anchor'] == first['anchor']
+    assert moved['source_sha256'] == digest
+    source.write_text(text * 2, encoding='utf-8')
+    assert change('list')[0]['location']['status'] == 'ambiguous'
+    source.write_text('Gone', encoding='utf-8')
+    lost, whole = change('list')
+    assert lost['location']['status'] == 'orphaned'
+    assert whole['location']['status'] == 'document'
+    assert not (root / 'engagement').exists()
+    assert not (root / 'bookmarks').exists()
+    pdf = 'library/test.pdf'
+    (root / pdf).write_bytes(b'%PDF-1.5')
+    page, = change('add', path=pdf, source_sha256=request('/api/document?path='+pdf)[1]['sha256'], pdf_page=7)
+    assert page['location']['page'] == 7
