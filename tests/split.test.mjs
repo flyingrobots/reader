@@ -90,3 +90,11 @@ test('the heading fallback matches text, level and repeat',()=>{
   assert.equal(matchHeading(right,{text:'Notes',level:2,nth:5}),3,'a missing repeat falls back to the first match');
   assert.equal(matchHeading(right,{text:'Absent',level:2,nth:0}),-1);
 });
+
+test('split routes keep the validated edition selection without unrelated fields',()=>{
+ const hash='#read=library%2Fgarden.md&h=irises&debate=spring&item=3';
+ assert.equal(cleanRoute(hash+'&other=ignored'),hash);
+ assert.equal(cleanRoute(hash.replace('item=3','item=-1')),'#read=library%2Fgarden.md&h=irises');
+ const tree={dir:'row',sizes:[.5,.5],children:[{id:1,route:hash},B]};
+ assert.equal(decodeLayout(encodeLayout(tree,1,[1,2]),10).tree.children[0].route,hash);
+});

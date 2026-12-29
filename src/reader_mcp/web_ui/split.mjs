@@ -4,6 +4,7 @@
  * its own state, #article, highlight registry, reading controller and key target. Pure layout and scroll-map
  * helpers are exported for tests; `installSplit` runs in the shell and `installPane` inside a pane. */
 import {pageWidth} from './dock.mjs';
+import {editionRoute} from './debate.mjs';
 
 export const MAX_PANES=4,MIN_WIDTH=320,MIN_HEIGHT=200,DIVIDER=6,NARROW=700,MESSAGE_LIMIT=64*1024,STAGGER=250;
 const DIRS=['row','col'];  // row: side by side (Ctrl-w v); col: stacked (Ctrl-w s)
@@ -112,7 +113,13 @@ export function neighbor(rects,id,key){
  *  `#backstage`) is the window's own layout, never a pane's: those routes become the homepage. */
 export function cleanRoute(hash){
   hash=String(hash||'');
-  if(hash.startsWith('#read=')){const [value,...rest]=hash.slice(6).split('&');const heading=rest.find(p=>p.startsWith('h='));return value?'#read='+value+(heading&&heading.length<=200?'&'+heading:''):'';}
+  if(hash.startsWith('#read=')){
+    const [value,...rest]=hash.slice(6).split('&');
+    const heading=rest.find(p=>p.startsWith('h='));
+    const route=rest.some(p=>p.startsWith('debate='))&&editionRoute(hash,decodeSafe(value));
+    const edition=route?'&debate='+route.slug+'&item='+route.index:'';
+    return value?'#read='+value+(heading&&heading.length<=200?'&'+heading:'')+edition:'';
+  }
   if(/^#scratch(=[0-9a-f-]{36})?$/.test(hash))return hash;
   if(hash.startsWith('#section=')&&hash.length<=2048)return hash;
   if(hash.startsWith('#search'))return '#search';

@@ -528,6 +528,38 @@ function renderSectionPage(){
   mountSectionPage($('#main'),{label:state.sectionLabel,articles:sectionArticles(state.data.works,state.sectionLabel),onOpen:path=>navigate(path),onHome:()=>navigate(null)});
 }
 const revealedEditions=new Set();
+// Mask the displayed text, but anchor annotations against exact source text.
+// The mask preserves UTF-16 length, so a DOM range indexes both strings.
+const maskedNodes=new WeakMap();
+function originalText(node){
+  const saved=maskedNodes.get(node);
+  return saved?.visible===node.data?saved.original:node.data;
+}
+function originalSelection(range,quote){
+  if(!quote.includes('•'))return quote;
+  const root=range.commonAncestorContainer;
+  if(root.nodeType===Node.TEXT_NODE)return originalText(root).slice(range.startOffset,range.endOffset);
+  const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+  const replacements=[];
+  let node;
+  while((node=walker.nextNode())){
+    if(!range.intersectsNode(node))continue;
+    const original=originalText(node);
+    const end=node===range.endContainer?range.endOffset:node.length;
+    for(let i=node===range.startContainer?range.startOffset:0;i<end;i++){
+      if(node.data[i]==='•')replacements.push(original[i]);
+    }
+  }
+  // Preserve the browser's paragraph separators and literal bullets.
+  let index=0;
+  const result=quote.replace(/•/g,()=>replacements[index++]??'•');
+  return index===replacements.length?result:quote;
+}
+function restoreEdition(doc,article){
+  const offset=doc.bookmark?.source_offset;
+  if(Number.isSafeInteger(offset)&&article.querySelector('[data-source-start="'+offset+'"],[data-place-start="'+offset+'"]'))return doc;
+  return {...doc,bookmark:null};
+}
 async function debateFor(doc){
   const route=editionRoute(location.hash,doc.path);
   if(!route||doc.historical||doc.preview)return null;
@@ -574,7 +606,7 @@ function drawDebate(model,article){
     const walker=document.createTreeWalker(article,NodeFilter.SHOW_TEXT);
     while(walker.nextNode()){
       const node=walker.currentNode;
-      if(!node.parentElement.closest('button,script,style')){const masked=mask(node.data);if(masked!==node.data)node.data=masked;}
+      if(!node.parentElement.closest('button,script,style')){const masked=mask(node.data);if(masked!==node.data){maskedNodes.set(node,{visible:masked,original:node.data});node.data=masked;}}
     }
     for(const el of article.querySelectorAll('.by'))el.textContent=mask(el.textContent);
   }
@@ -689,7 +721,7 @@ async function navigate(path,{thread=null,fragment='',record=true,commit=null,at
     if(id!==state.routeId)return;
     const artFigure=artData?placeArticleArt(path,heroWanted()&&hasArt(artData)):null;
     mountEditions();wireChanges();
-    reading?.prepare();resetScroll();placeKeeper.watch(reading?.hasBook()||state.pdf?null:article);wireArticleLinks(article,path);await reading?.restore(debate?{...doc,bookmark:null}:doc);
+    reading?.prepare();resetScroll();placeKeeper.watch(reading?.hasBook()||state.pdf?null:article);wireArticleLinks(article,path);await reading?.restore(debate?restoreEdition(doc,article):doc);
     rendered=true; // From here on, failures are secondary: keep the article and toast quietly instead.
     if(!inLayout)pending.then(late=>placeLateChip(late,doc,id));
     if(shapeFigure)paintArticleShape(shapeFigure,shape).catch(error=>console.warn('Article shape',error));
@@ -1078,11 +1110,11 @@ function learningEvidenceRange(anchor){
 }
 /** Visible text of root, for anchoring (its own text: embedded documents excluded) or for find (`embeds`: included).
  *  Exclusions count only inside root, so an embedded fragment projects its own text. */
-function domProjection(root,{embeds=false}={}) {
+function domProjection(root,{embeds=false,original=false}={}) {
   const skip=embeds?'.annotation-pin,[data-reader-decoration],script,style':'.annotation-pin,.document-embed,[data-reader-decoration],script,style';
   const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{acceptNode(node){const hit=node.parentElement?.closest(skip);return hit&&root.contains(hit)?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT;}});
   const nodes=[],bases=[];let raw='',node;
-  while((node=walker.nextNode())){nodes.push(node);bases.push(raw.length);raw+=node.data;}
+  while((node=walker.nextNode())){nodes.push(node);bases.push(raw.length);raw+=original?originalText(node):node.data;}
   const {text,starts,ends}=projectText(raw);
   // The text node holding raw UTF-16 unit i (text nodes are never empty here: an empty one adds no unit).
   const holder=i=>{let lo=0,hi=nodes.length-1;while(lo<hi){const mid=(lo+hi+1)>>1;if(bases[mid]<=i)lo=mid;else hi=mid-1;}return lo;};
@@ -1155,7 +1187,7 @@ function paintAnnotations(){
   }
   for(const {thread,scope,doc} of targets){
     if(!['exact','relocated'].includes(thread.location?.status)||pinned.has(thread.id))continue;
-    const start=thread.location.start,end=thread.location.end,root=sourceBlock(start,end,scope),dom=domProjection(root);
+    const start=thread.location.start,end=thread.location.end,root=sourceBlock(start,end,scope),dom=domProjection(root,{original:true});
     let quote=visibleQuote(projection(doc),start,end);let hits=occurrences(dom.text,quote);
     if(hits.length!==1){quote=normalize(thread.anchor.quote);hits=occurrences(dom.text,quote);}
     if(hits.length!==1)continue;
@@ -1264,7 +1296,7 @@ async function openThread(id){
 }
 /** Which repeat of the quote the range starts at, counted within the block's visible text. */
 function quoteOccurrence(block,range,quote){
-  const dom=domProjection(block),at=dom.indexOf(range),needle=normalize(quote);let count=0,before=0,index=0;
+  const dom=domProjection(block,{original:true}),at=dom.indexOf(range),needle=normalize(quote);let count=0,before=0,index=0;
   while(needle&&(index=dom.text.indexOf(needle,index))>=0){count++;if(index<at)before++;index++;}
   return {occurrence:before,count};
 }
@@ -1279,7 +1311,7 @@ function captureSelection(given=null){
   const scope=scopeOf(parent),embed=parent.closest('.document-embed');
   if(embed&&(!scope||!embed.contains(scope)))return;
   const doc=scope?embeds.doc(scope.dataset.sourcePath):state.doc;if(!doc?.text)return;
-  const quote=given?.quote??selection.toString();if(!quote.trim())return;
+  const quote=originalSelection(range,given?.quote??selection.toString());if(!quote.trim())return;
   const found=parent.closest('[data-source-start]'),block=found&&scopeOf(found)===scope?found:null;
   try {
     const bounds=block?{start:+block.dataset.sourceStart,end:+block.dataset.sourceEnd,...quoteOccurrence(block,range,quote)}:scope?{start:+scope.dataset.embedStart,end:+scope.dataset.embedEnd}:null;
