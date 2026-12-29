@@ -1,4 +1,4 @@
-# ADR 0017: Interactive `:tutor` keyboard lesson
+# ADR 0018: Interactive `:tutor` keyboard lesson
 
 Date: 2026-12-20
 

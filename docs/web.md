@@ -205,6 +205,17 @@ Copying Monocolor into an editable user theme restores the editor’s normal col
 
 ### Modal keyboard: VISUAL, the command line, registers and lists
 
+#### Practice with the keyboard tutor
+
+Open a Markdown article, type `:tutor`, then press Enter. The **Keyboard tutor**
+panel lists the keys for each step and marks it **Current**, **Pending**, or
+**Complete**. Try the steps in any order. Practice highlights stay out of the
+vault while the tutor is open.
+
+Choose **Close** to leave the lesson. The next time you run `:tutor`, Reader
+shows the progress saved in this browser. Choose **Reset** to start again.
+On a phone without a keyboard, choose **Open the keyboard guide**.
+
 #### Keyboard feedback and completion
 
 The footer shows only the sequence you are entering. Faint keys beside it suggest
