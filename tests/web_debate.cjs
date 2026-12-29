@@ -25,7 +25,7 @@ const {chromium}=require(process.env.READER_PLAYWRIGHT||'playwright-core');
           {...item,view:'timeline',label:'Challenge',round:3}],
    cases:[['A','Seeds','C1','What grew?','Flowers']],questions:[{label:'Q',text:'What grew?',answers:['Flowers','Fruit']}],
   };
-  for(const [index,open,back] of [[0,'Full submission','Back to comparison'],[1,'Read challenge','Back to ruling']]){
+  for(const [index,target,open,back] of [[0,0,'Full submission','Back to comparison'],[1,2,'Read challenge','Back to ruling']]){
    const page=await browser.newPage({reducedMotion:'reduce'});
    const seen=[],errors=[];
    page.on('request',r=>{if(new URL(r.url()).pathname==='/api/seen')seen.push(r.url());});
@@ -53,9 +53,11 @@ const {chromium}=require(process.env.READER_PLAYWRIGHT||'playwright-core');
    assert.deepEqual(seen,[]);
    await action.click();
    await page.locator('.document-shell:not(.resume-pending) #article').waitFor();
+   assert.equal(new URL(page.url()).hash,'#read='+encodeURIComponent(path)+'&debate=garden&item='+target+'&full='+edition.items[index].view);
    await page.getByRole('button',{name:back}).click();
    await action.waitFor();
    assert.equal(await page.locator('#article').count(),0);
+   assert.equal(new URL(page.url()).hash,hash);
    assert.deepEqual(errors,[]);
    await page.close();
   }
