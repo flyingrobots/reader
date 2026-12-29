@@ -495,23 +495,28 @@ class Chain:
                        'name': 'reader_inbox_decision', 'strict': True, 'schema': schema,
                    }}}
         lock = self.gpu or GPULock(self.root)
-        with lock('Reader inbox classification'):
-            try:
+        try:
+            # A remote server manages its own startup. Check it before waiting for the workstation GPU.
+            if not client.loopback:
                 self.start_local(client, local)
                 model = self.local_model_name(client, local)
+            with lock('Reader inbox classification'):
+                if client.loopback:
+                    self.start_local(client, local)
+                    model = self.local_model_name(client, local)
                 self.say(f'Asking the local model ({model})…', provider='local', state='asking', model=model)
                 log.write('local-request.json', json.dumps(Client.chat_body(model, messages, **options), indent=2))
                 answer = client.chat(model, messages, timeout=CALL_TIMEOUT, **options)
-            except TokenCap as exc:
-                log.write('local-response.json', json.dumps(exc.response, indent=2))
-                raise ModelFailure('token-cap') from exc
-            except ServerRejection as exc:
-                log.write('local-response.json', json.dumps({'status': exc.status, 'error': str(exc)}, indent=2))
-                # The server can echo private request content. Keep details in the call log.
-                hint = 'No models loaded. Load the selected model in LM Studio.' if exc.no_models_loaded else 'See the local response in the call log.'
-                raise ModelFailure('unavailable', f'server rejected the request (HTTP {exc.status}). {hint}') from exc
-            response = {key: answer[key] for key in ('text', 'finish_reason', 'usage') if key in answer}
-            log.write('local-response.json', json.dumps(response, indent=2))
+        except TokenCap as exc:
+            log.write('local-response.json', json.dumps(exc.response, indent=2))
+            raise ModelFailure('token-cap') from exc
+        except ServerRejection as exc:
+            log.write('local-response.json', json.dumps({'status': exc.status, 'error': str(exc)}, indent=2))
+            # The server can echo private request content. Keep details in the call log.
+            hint = 'No models loaded. Load the selected model in LM Studio.' if exc.no_models_loaded else 'See the local response in the call log.'
+            raise ModelFailure('unavailable', f'server rejected the request (HTTP {exc.status}). {hint}') from exc
+        response = {key: answer[key] for key in ('text', 'finish_reason', 'usage') if key in answer}
+        log.write('local-response.json', json.dumps(response, indent=2))
         reply = answer['text']
         try:
             # Local servers may return null for a string that does not apply.

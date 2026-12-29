@@ -64,6 +64,7 @@ CLI_TIMEOUT = 60
 PREVIEW_CHARS = 2000
 KEPT_OUTPUT = 4000
 MAX_MODELS = 200
+ERROR_BODY_LIMIT = 4096
 MODEL_ID = re.compile(r'[A-Za-z0-9/][A-Za-z0-9._@:/+-]{0,199}')
 URL_PATH = re.compile(r'(/[A-Za-z0-9._~-]+){0,6}')
 API_KEY = re.compile(r'[\x21-\x7e]{1,1024}')
@@ -235,6 +236,13 @@ class Client:
         message = self.scrub(f'{self.name} answered {status}{hint}: {text}')
         return ServerRejection(status, ' '.join(message.split()))
 
+    def http_failure(self, response):
+        # A clipped body can end in a partial credential that exact-match scrubbing cannot recognize.
+        payload = response.read(ERROR_BODY_LIMIT + 1)
+        if len(payload) > ERROR_BODY_LIMIT:
+            payload = b'Error body omitted because it exceeded the size limit.'
+        return self.failure(response.status, payload)
+
     def request(self, method, path, body=None, timeout=5.0, limit=8 * 1024 ** 2, absolute=False):
         connection = self.connection(timeout)
         target = path if absolute else self.parts['path'] + path
@@ -242,6 +250,10 @@ class Client:
             data = json.dumps(body).encode() if body is not None else None
             connection.request(method, target, data, self.headers(bool(data)))
             response = connection.getresponse()
+            if response.status == 404:
+                return None
+            if response.status >= 400:
+                raise self.http_failure(response)
             payload = response.read(limit + 1)
         except (ConnectionRefusedError, ConnectionResetError, http.client.RemoteDisconnected, socket.gaierror) as exc:
             raise ServerGone(f'{self.name} is not running at {self.url}') from exc
@@ -251,10 +263,6 @@ class Client:
             connection.close()
         if len(payload) > limit:
             raise ValueError(f'{self.name}’s response exceeds its size limit')
-        if response.status == 404:
-            return None
-        if response.status >= 400:
-            raise self.failure(response.status, payload)
         try:
             return json.loads(payload)
         except ValueError as exc:
@@ -372,7 +380,7 @@ class Client:
             except (ConnectionRefusedError, ConnectionResetError, http.client.RemoteDisconnected, socket.gaierror) as exc:
                 raise ServerGone(f'{self.name} is not running at {self.url}') from exc
             if response.status >= 400:
-                raise self.failure(response.status, response.read(4096))
+                raise self.http_failure(response)
             if 'text/event-stream' not in (response.getheader('Content-Type') or ''):
                 # A server that ignores `stream` answers with one JSON completion.
                 if sock:
