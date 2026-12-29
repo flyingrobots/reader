@@ -368,6 +368,25 @@ a location in the current document is revealed in place. The status line shows
 `localStorage` (`reader.quickfix.v1`). Register locations open at their source
 offsets, or at the start of the document with a toast if the edition changed.
 
+**Named bookmarks.** Press `B` to save the block at the reading line, or
+type `:bookmark Chapter three` to give it a label. Use `:bookmarkdoc My reference`
+to save the whole document. Both commands accept an optional label of up to
+200 characters. A flag in the margin shows a saved place.
+
+In that document, type `:bookmarks`. Use the arrow keys or `j` and `k` to select
+a bookmark. Press Enter to return in Scroll or Pages, `r` to change its label,
+or Delete to remove it after confirmation. A whole-document bookmark uses your
+latest automatic position. Your named bookmarks travel with the vault in
+`named-bookmarks/` and are separate for each participant. Saving and opening
+them leaves read receipts, the queue, letter marks and highlights alone.
+
+Reader keeps the original edition and quote. After an edit it uses the
+[annotation matching rules](annotations.md#anchors-and-changes). If the passage
+is missing or ambiguous, the panel says **Not found**. Press Enter to look for
+the original edition in vault history. Reader keeps the bookmark even if the
+edition is unavailable. PDF bookmarks use the page number in the saved edition
+only. Reader cannot open older PDFs from history.
+
 **Marks and jumps.** `m`*a–z* marks the first block in view (its source offset,
 the fraction through it and the progress) for this document and edition;
 `'`*a* returns, with a toast if the edition changed since. Marks for the 200 most

@@ -13,7 +13,7 @@ export function citation(entry){
 }
 const sameSpot=(a,b)=>!!a&&!!b&&a.path===b.path&&a.offset===b.offset&&Math.abs((a.fraction||0)-(b.fraction||0))<.05;
 
-export function installLists({showPanel,hidePanel,state,api,notify,openAt,position,goTo,param=encodeURIComponent,onChange=()=>{}}){
+export function installLists({namedBookmarks,showPanel,hidePanel,state,api,notify,openAt,position,goTo,param=encodeURIComponent,onChange=()=>{}}){
   const $=selector=>document.querySelector(selector);
   const who=()=>state.prefs.participant||'You';
   let opener=null,current=null;
@@ -116,6 +116,7 @@ export function installLists({showPanel,hidePanel,state,api,notify,openAt,positi
 
   // The side panel ----------------------------------------------------------------------------
   function rows(kind){
+    if(kind==='bookmarks')return namedBookmarks.rows();
     if(kind==='quickfix')return qf.items.map((item,index)=>({key:String(index+1),small:`${item.title||item.path}${item.at?.page?' · p. '+item.at.page:item.at?.line?' · line '+item.at.line:''}`,quote:item.label||'',current:index===qf.index,open:()=>quickfix.go(index)}));
     if(kind==='registers')return Object.entries(registers.all()).sort(([a],[b])=>a==='"'?-1:b==='"'?1:a.localeCompare(b)).map(([name,entry])=>({key:name==='"'?'"':'"'+name,small:entry.title,quote:plainQuote(entry.quote).slice(0,280),open:()=>openAt({path:entry.path,sha256:entry.sha256,start:entry.start,end:entry.end})}));
     if(kind==='marks'){
@@ -125,8 +126,8 @@ export function installLists({showPanel,hidePanel,state,api,notify,openAt,positi
     }
     return [];
   }
-  const TITLES={quickfix:()=>qf.title?`Locations · ${qf.title}`:'Locations',registers:()=>'Registers',marks:()=>'Marks'};
-  const EMPTY={quickfix:'No locations yet. :grep <words> fills this list.',registers:'Nothing yanked yet. Select with v, then press y or "ay.',marks:'No marks yet. Press m and a letter to mark your place.'};
+  const TITLES={bookmarks:()=>'Bookmarks · r rename · Delete remove',quickfix:()=>qf.title?`Locations · ${qf.title}`:'Locations',registers:()=>'Registers',marks:()=>'Marks'};
+  const EMPTY={bookmarks:'No bookmarks here. Press B to save a place.',quickfix:'No locations yet. :grep <words> fills this list.',registers:'Nothing yanked yet. Select with v, then press y or "ay.',marks:'No marks yet. Press m and a letter to mark your place.'};
   function render(){
     if(!current)return;const items=rows(current);
     const body=$('#list-body');$('#list-title').textContent=TITLES[current]();$('#list-panel').dataset.mode=current.toUpperCase();
@@ -154,6 +155,9 @@ export function installLists({showPanel,hidePanel,state,api,notify,openAt,positi
   function listKeys(event){
     const items=[...$('#list-body').querySelectorAll('.list-item')],index=items.indexOf(document.activeElement);
     if(index<0||event.ctrlKey||event.metaKey||event.altKey)return;
+    if(current==='bookmarks'&&['r','Delete'].includes(event.key)){
+      event.preventDefault();event.stopPropagation();rows(current)[index]?.edit(event.key);return;
+    }
     if(['j','k','ArrowDown','ArrowUp'].includes(event.key)){event.preventDefault();event.stopPropagation();items[(index+(['j','ArrowDown'].includes(event.key)?1:-1)+items.length)%items.length].focus();}
     else if(event.key==='g'||event.key==='G'||event.key==='Home'||event.key==='End'){event.preventDefault();event.stopPropagation();items[event.key==='g'||event.key==='Home'?0:items.length-1].focus();}
   }

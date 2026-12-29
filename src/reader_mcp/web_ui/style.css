@@ -457,3 +457,15 @@ body:not(.two-page) #article{max-width:var(--article-width,65ch)}
 @media(max-width:700px){.document-shell{padding-bottom:calc(172px + env(safe-area-inset-bottom,0px))}.summon{bottom:152px}}
 
 @media(max-width:240px){.statusline{padding-inline:2px}.statusline #mobile-dock{gap:1px}}
+
+/* The marker occupies no space in the source text or page columns. */
+#article [data-named-bookmark]::before {
+  content: "";
+  position: absolute;
+  margin-inline-start: -0.9em;
+  width: 0.55em;
+  height: 0.9em;
+  background: currentColor;
+  clip-path: polygon(0 0,100% 0,100% 100%,50% 75%,0 100%);
+  pointer-events: none;
+}
