@@ -390,9 +390,12 @@ class Runner:
             except (OSError, ValueError) as exc:
                 run['archive_error'] = f'Sealing the run archive failed: {exc}'
         self.cancels.discard(run['id'])
-        self.save_final(run)
+        # Release before publishing finished, even for readers of the file itself.
+        # Hold the store lock so waiters woken by release load the final record on their next read.
+        with self.store.lock:
+            self.live.release(run['id'])
+            self.save_final(run)
         llm_logs.forget_usage(self.root)
-        self.live.release(run['id'])
         threading.Thread(target=self.commit_log, args=(run,), daemon=True).start()
 
     def save_final(self, run):
