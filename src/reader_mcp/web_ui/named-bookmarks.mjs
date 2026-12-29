@@ -2,7 +2,7 @@
 import {shownTop} from './place.mjs';
 
 export function installNamedBookmarks({unavailable,state,api,reading,panels,restorePlace,navigate,toast,report}){
-  let revision=0,items=[],owner=null;
+  let revision=0,selection=0,items=[],owner=null;
   const valid=()=>state.doc?.path.startsWith('library/')&&!state.doc.historical&&!state.doc.preview;
   const targets=()=>[...document.querySelectorAll('#article [data-source-start],#article [data-place-end],#article [data-pdf-page]')]
     .filter(el=>!el.closest('.document-embed'));
@@ -40,27 +40,34 @@ export function installNamedBookmarks({unavailable,state,api,reading,panels,rest
   async function request(action,fields={},panel=false){
     if(unavailable())return panel?toast(unavailable()):undefined;
     if(!valid())return toast('Open a current library document first.');
-    const doc=state.doc,participant=state.prefs.participant,id=++revision;
+    const doc=state.doc,participant=state.prefs.participant,route=state.routeId,id=++revision;
+    selection++;
     try{
       const result=await api('api/named-bookmarks',{participant,path:doc.path,source_sha256:doc.sha256,action,...fields});
-      if(state.doc!==doc||participant!==state.prefs.participant||revision!==id)return;
+      if(state.routeId!==route||state.doc!==doc||participant!==state.prefs.participant||revision!==id)return;
       if(result.source_sha256!==doc.sha256)return toast('Source changed. Reopen the document.');
-      owner={doc,participant};items=result.items;paint();
-      if(panel)panels().open('bookmarks');
+      owner={doc,participant,route};items=result.items;paint();
+      if(panel&&action==='list')panels().open('bookmarks');
+      else panels().refresh('bookmarks');
       if(action==='add')toast('Bookmark saved. Use :bookmarks to return.');
     }catch(error){report(error);}
   }
-  const current=()=>owner?.doc===state.doc&&owner?.participant===state.prefs.participant;
-  async function original(item){
-    const {doc,participant}=owner;
+  const current=()=>owner!==null&&owner.doc===state.doc&&owner.participant===state.prefs.participant&&owner.route===state.routeId;
+  async function original(item,snapshot,selected){
+    const {doc,participant,route}=snapshot;
+    const active=()=>snapshot===owner&&selection===selected&&state.prefs.participant===participant;
     try{
       const versions=await api('api/versions?path='+encodeURIComponent(doc.path)+'&participant='+encodeURIComponent(participant)+'&hashes=1');
-      if(!current()||doc!==state.doc)return;
+      if(!active()||!current())return;
       const found=versions.history?.[doc.path]?.find(entry=>entry.sha256===item.source_sha256);
       if(!found)return toast('Original edition unavailable in vault history.');
       await navigate(doc.path,{commit:found.commit,jump:false});
-      if(state.doc?.sha256===item.source_sha256&&item.anchor)restorePlace({offset:item.anchor.start});
-    }catch(error){report(error);}
+      // navigate increments the route synchronously, before leaving the old article.
+      const opened=state.doc;
+      if(!active()||state.routeId!==route+1||!opened?.historical||opened.path!==doc.path||
+          opened.commit!==found.commit||opened.sha256!==item.source_sha256)return;
+      if(item.anchor)restorePlace({offset:item.anchor.start});
+    }catch(error){if(active()&&state.routeId===route)report(error);}
   }
   function rows(){
     if(!current())return [];
@@ -69,25 +76,26 @@ export function installNamedBookmarks({unavailable,state,api,reading,panels,rest
       const {location,anchor,label,id}=item,whole=location.status==='document',block=target(location,blocks);
       const missingPdf=item.pdf_page&&!block;
       const status=whole?'Document':missingPdf?'Not found · Older PDFs unavailable':!block?'Not found · Enter for original edition':location.page?'Page '+location.page:'Passage';
-      return {key:String(index+1),small:(label||'Untitled')+' · '+status,quote:anchor?.quote.slice(0,160),
+      return {id,key:String(index+1),small:(label||'Untitled')+' · '+status,quote:anchor?.quote.slice(0,160),
         async open(){
           if(snapshot!==owner||!current())return;
+          const selected=++selection;
           if(missingPdf)return toast('Reader cannot open older PDFs from history.');
           panels().close();
           // Closing the dock changes column widths. Finish the pending resize before the jump.
           await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-          if(snapshot!==owner||!current())return;
+          if(selected!==selection||snapshot!==owner||!current())return;
           reading().finishReflow();
           if(whole){
             const {doc,participant}=owner;
             try{
               const fresh=await api('api/document?path='+encodeURIComponent(doc.path)+'&participant='+encodeURIComponent(participant));
-              if(snapshot!==owner||!current()||state.doc!==doc)return;
+              if(selected!==selection||snapshot!==owner||!current()||state.doc!==doc)return;
               if(fresh.sha256!==doc.sha256)return toast('Source changed. Reopen the document.');
               return await reading().restore(fresh,{resumeHere:true});
             }catch(error){report(error);return;}
           }
-          if(!block)return original(item);
+          if(!block)return original(item,snapshot,selected);
           restorePlace({offset:location.start,page:location.page,block});
         },
         edit(key){

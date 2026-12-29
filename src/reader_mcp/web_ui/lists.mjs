@@ -128,11 +128,16 @@ export function installLists({namedBookmarks,showPanel,hidePanel,state,api,notif
   }
   const TITLES={bookmarks:()=>'Bookmarks · r rename · Delete remove',quickfix:()=>qf.title?`Locations · ${qf.title}`:'Locations',registers:()=>'Registers',marks:()=>'Marks'};
   const EMPTY={bookmarks:'No bookmarks here. Press B to save a place.',quickfix:'No locations yet. :grep <words> fills this list.',registers:'Nothing yanked yet. Select with v, then press y or "ay.',marks:'No marks yet. Press m and a letter to mark your place.'};
+  const rendered=new WeakMap();
   function render(){
     if(!current)return;const items=rows(current);
     const body=$('#list-body');$('#list-title').textContent=TITLES[current]();$('#list-panel').dataset.mode=current.toUpperCase();
     body.innerHTML=items.length?items.map((item,index)=>`<button type="button" class="thread-list-item list-item${item.current?' current':''}" data-list-index="${index}"${item.current?' aria-current="true"':''}><small><kbd>${esc(item.key)}</kbd> ${esc(item.small)}</small>${item.quote?`<blockquote>${esc(item.quote)}</blockquote>`:''}</button>`).join(''):`<p class="empty-note">${esc(EMPTY[current])}</p>`;
-    body.querySelectorAll('[data-list-index]').forEach(button=>button.onclick=()=>items[+button.dataset.listIndex].open());
+    body.querySelectorAll('[data-list-index]').forEach(button=>{
+      const row=items[+button.dataset.listIndex];
+      rendered.set(button,row);
+      button.onclick=()=>button.isConnected&&row.open();
+    });
   }
   const lists={
     /** Show a list in the side panel ('quickfix', 'registers' or 'marks'); focus moves into it. */
@@ -145,7 +150,16 @@ export function installLists({namedBookmarks,showPanel,hidePanel,state,api,notif
     close,
     isOpen:()=>!!$('#list-panel'),
     contains:element=>!!$('#list-panel')?.contains(element),
-    refresh(){if($('#list-panel'))render();},
+    refresh(kind){
+      if(!$('#list-panel')||(kind&&kind!==current))return;
+      const focused=rendered.get(document.activeElement);
+      render();
+      if(focused?.id){
+        const buttons=[...$('#list-body').querySelectorAll('.list-item')];
+        const match=buttons.find(button=>rendered.get(button)?.id===focused.id);
+        (match||$('#list-title')).focus({preventScroll:true});
+      }
+    },
   };
   function close(restore=true){
     if(!$('#list-panel'))return;hidePanel('list-panel');current=null;const back=opener;opener=null;
@@ -156,7 +170,7 @@ export function installLists({namedBookmarks,showPanel,hidePanel,state,api,notif
     const items=[...$('#list-body').querySelectorAll('.list-item')],index=items.indexOf(document.activeElement);
     if(index<0||event.ctrlKey||event.metaKey||event.altKey)return;
     if(current==='bookmarks'&&['r','Delete'].includes(event.key)){
-      event.preventDefault();event.stopPropagation();rows(current)[index]?.edit(event.key);return;
+      event.preventDefault();event.stopPropagation();rendered.get(items[index])?.edit(event.key);return;
     }
     if(['j','k','ArrowDown','ArrowUp'].includes(event.key)){event.preventDefault();event.stopPropagation();items[(index+(['j','ArrowDown'].includes(event.key)?1:-1)+items.length)%items.length].focus();}
     else if(event.key==='g'||event.key==='G'||event.key==='Home'||event.key==='End'){event.preventDefault();event.stopPropagation();items[event.key==='g'||event.key==='Home'?0:items.length-1].focus();}

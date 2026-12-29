@@ -368,8 +368,10 @@ a location in the current document is revealed in place. The status line shows
 `localStorage` (`reader.quickfix.v1`). Register locations open at their source
 offsets, or at the start of the document with a toast if the edition changed.
 
-**Named bookmarks.** This feature requires a running Reader server. Press `B` to save the block at the reading line, or
-type `:bookmark Chapter three` to give it a label. Use `:bookmarkdoc My reference`
+**Named bookmarks.** This feature requires a running Reader server. Press `B` to save a place or
+type `:bookmark Chapter three` to give it a label. Scroll saves the block at
+the reading line. Pages saves the first visible block in the first visible
+column that contains a source block. Use `:bookmarkdoc My reference`
 to save the whole document. Both commands accept an optional label of up to
 200 characters. A flag in the margin shows a saved place.
 
