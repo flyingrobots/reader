@@ -24,14 +24,20 @@ deadline also broke the habit the keymap is modelled on.
 ## Decision
 
 The keymap keeps no time. No deadline cancels an unfinished sequence, and no
-deadline runs one. For a prefix that does not yet name a command, the
-following inputs end the sequence.
+deadline runs one. The table covers a mapped shortcut that does not yet name
+a command, such as the first `g` in `gg`.
+
+The footer can also show a count or register before a shortcut starts. The
+parser reads those separately. For example, in normal mode `"G` is an invalid
+register selection. It does not run the `G` shortcut.
 
 | Input | Result |
 | --- | --- |
-| A key that completes a command | The command runs |
-| A key that cannot continue it but starts another shortcut | The old sequence is **Cancelled** and the new one starts |
-| Any other key that reaches the parser | The whole sequence is **Unrecognized** |
+| A key that extends the sequence without completing a command, as in Space followed by a comma | Reader waits for the next key |
+| A key that completes a command with no longer match | The command runs |
+| A key that completes a command and still allows a longer match | Reader waits as described below |
+| A key that cannot continue the sequence but starts a new shortcut, count or register | The old sequence is **Cancelled** and the new one starts |
+| An unknown key that reaches the parser | The whole sequence is **Unrecognized** |
 | Escape | The sequence is **Cancelled** |
 
 The key handler routes [completion keys](0002-keyboard-feedback.md#completion-at-the-point-of-input)
@@ -75,7 +81,9 @@ rule that rescued a key typed in time but handled after the deadline, and
   Escape clears it.
 - To run the shorter command directly, press Enter or accept the Enter
   completion. You can browse the choices without committing to either command.
-- While a sequence waits, an unknown key is still consumed as part of it.
+- When a prefix does not yet name a command, the parser rejects an unknown
+  key together with the prefix. If the pending keys already name a command,
+  the parser runs that command and handles the unknown key separately.
 - Split panes run their own keymap and follow the same rule.
 
 ## Verification
