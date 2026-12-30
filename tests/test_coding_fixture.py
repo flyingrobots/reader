@@ -36,6 +36,7 @@ def test_inner_close_error_propagates_after_outer_world_cleanup(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def fail_close() -> None:
+        close_inner()
         raise RuntimeError('inner close failed')
 
     previous = partial(repositories.remote_urls)
@@ -44,7 +45,9 @@ def test_inner_close_error_propagates_after_outer_world_cleanup(
         with contextmanager(world_factory)(tmp_path) as build:
             outer = build()
             inner = build()
+            close_inner = inner.jobs.close
             monkeypatch.setattr(inner.jobs, 'close', fail_close)
 
     assert repositories.remote_urls is previous
     assert outer.jobs.closed
+    assert inner.jobs.closed
