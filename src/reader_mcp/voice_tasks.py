@@ -37,10 +37,12 @@ _OLD_JSON_ERROR = re.compile(
     r"|Unexpected UTF-8 BOM \(decode using utf-8-sig\))"
     r": line \d+ column \d+ \(char \d+\)"
 )
-_OLD_REPLY_HELP = (
-    'The voice did not return valid JSON. Quizzes and writing prompts need a real AI voice. '
-    'Check cli and argv in voices.json for an installed, signed-in AI tool.'
+_VOICE_SETUP = (
+    'For a real AI voice, add a complete entry from Reader’s templates/voices.read-only.json '
+    'to voices.json under a new name. Use an installed, signed-in tool. '
+    'Reopen the dialog and select the new voice.'
 )
+_OLD_REPLY_HELP = 'The voice did not return valid JSON. ' + _VOICE_SETUP
 
 
 def _history_records(value: object) -> Iterator[dict[str, object]]:
@@ -75,8 +77,7 @@ def strict_json(text: str, *, cli: str | None = None) -> dict[str, object]:
         result = json.loads(text, object_pairs_hook=pairs, parse_constant=constant)
     except json.JSONDecodeError as exc:
         if cli == 'demo-voice':
-            raise ValueError('Scripted demo voices can’t generate quizzes or writing prompts. '
-                             'To use a real AI voice, set cli and argv in voices.json for an installed, signed-in AI tool.') from exc
+            raise ValueError('Scripted demo voices can’t generate quizzes or writing prompts. ' + _VOICE_SETUP) from exc
         raise ValueError('The voice did not return valid JSON. Check that the tool configured in voices.json '
                          'supports structured replies.') from exc
     if not isinstance(result, dict):

@@ -80,11 +80,17 @@ CLI: use **Paste Wren's reply** in the chat composer.
 The scripted voices cannot generate quizzes or writing prompts. **Generate a quiz** and
 **Write about this** both explain how to set up a real AI voice in `voices.json`.
 
-To talk to a real model, edit the demo's `voices.json` (or copy the read-only starter,
-[`templates/voices.read-only.json`](../templates/voices.read-only.json)) and point a voice's `cli` and `argv` at an
-installed, signed-in agent CLI such as `claude` or `codex`; see the
-[voice registry](web.md#voice-registry). A real voice runs with its normal authority in the demo
-vault.
+To add a real voice, choose a tool you have installed and signed in to. Copy its complete Claude
+or Codex entry from [`templates/voices.read-only.json`](../templates/voices.read-only.json) into
+the `voices` array in the demo's `voices.json`. Use a unique name and unique mentions. Leave the
+scripted entries intact so the new voice does not inherit a scripted model label.
+
+Reopen the dialog. If you see a saved quiz, press **Generate a new quiz** to open its settings.
+Select the new voice. For a quiz, press **Generate a quiz**.
+**Write about this** can request a question as soon as you select the voice. Reopening a failed
+prompt with the same voice does not retry it. If you restart the demo, use `--keep` to retain
+your changes. A real tool runs with its configured permissions and can send material to its
+provider. See the [voice registry](web.md#voice-registry).
 
 ## Not included
 

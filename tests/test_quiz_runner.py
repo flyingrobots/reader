@@ -159,7 +159,10 @@ def test_demo_dialog_explains_how_to_configure_a_real_voice(
     public = view(PATH, 'Reader', task_id=task['id'])['task']
     assert public['state'] == 'failed' and public['attempts'] == attempts, public
     assert 'Scripted demo voices' in public['error'] and 'real AI voice' in public['error'], public['error']
-    assert 'cli and argv in voices.json' in public['error']
+    assert 'complete entry' in public['error'] and 'templates/voices.read-only.json' in public['error']
+    assert 'voices.json' in public['error'] and 'signed-in' in public['error']
+    assert 'new name' in public['error'] and 'select the new voice' in public['error']
+    assert public['rejected'][0]['questions'][0]['reason'] == public['error']
     assert 'line 1 column' not in json.dumps(public)  # Task details also show every rejection.
 
 
@@ -196,6 +199,8 @@ def test_reopened_task_explains_old_parse_errors_without_rewriting_history(
     assert task['id'] == task_id
     assert view(PATH, 'Reader', task_id=task_id)['task'] == task
     assert 'voices.json' in task['error'] and 'real AI voice' in task['error']
+    assert 'complete entry' in task['error'] and 'templates/voices.read-only.json' in task['error']
+    assert 'new name' in task['error'] and 'select the new voice' in task['error']
     assert task['rejected'][0]['questions'] == [dict(reason=task['error']), dict(reason='Missing evidence')]
     assert message not in json.dumps(task)
     assert path.read_bytes() == before
