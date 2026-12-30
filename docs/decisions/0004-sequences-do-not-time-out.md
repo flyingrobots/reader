@@ -75,7 +75,9 @@ rule that rescued a key typed in time but handled after the deadline, and
   Escape clears it.
 - To run the shorter command directly, press Enter or accept the Enter
   completion. You can browse the choices without committing to either command.
-- While a sequence waits, an unknown key is still consumed as part of it.
+- When a prefix does not yet name a command, the parser rejects an unknown
+  key together with the prefix. If the pending keys already name a command,
+  the parser runs that command and handles the unknown key separately.
 - Split panes run their own keymap and follow the same rule.
 
 ## Verification
