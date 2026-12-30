@@ -7,12 +7,15 @@ import hashlib
 import json
 import re
 import subprocess
+import threading
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
 from coding_fixture import REPO, World, git, snapshot
 from reader_mcp import llm_logs
+from reader_mcp.coding_api import CodingJobs
 
 
 @pytest.fixture
@@ -737,6 +740,62 @@ def test_a_stop_during_an_in_flight_pull_request_create_answers_stopping_and_rec
     assert reply['stopping'] is True and reply['stopped'] is False, f'Stop answered {reply.get("stopped")=} {reply.get("stopping")=}'
     assert run['outcome'] == 'pr_opened' and run['pr'] and run['pr_pending'] is None, (run['outcome'], run['message'])
     assert run['pr']['number'] in w.github.pulls, 'The record must name the pull request that GitHub holds'
+
+
+@pytest.fixture
+def active_job(world: Callable[..., World], monkeypatch: pytest.MonkeyPatch) -> tuple[CodingJobs, str]:
+    """Drive settlement directly so the worker cannot clear its active slot before Stop."""
+    w = world()
+    jobs = w.jobs
+    monkeypatch.setattr(jobs, 'work', lambda: None)
+    run_id = jobs.submit(w.request())['id']
+    jobs.active = jobs.queue.popleft()
+    run = jobs.store.load(run_id)
+    run.update(status='running', phase='agent')
+    jobs.store.save(run)
+    return jobs, run_id
+
+
+def test_stop_during_terminal_save_observes_the_finished_run(
+    active_job: tuple[CodingJobs, str], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    jobs, run_id = active_job
+    run = jobs.store.load(run_id)
+    saving = threading.Barrier(2, timeout=5)
+    save = jobs.store.save
+
+    def terminal_save(record: dict[str, object]) -> None:
+        saving.wait()
+        save(record)
+
+    monkeypatch.setattr(jobs.store, 'save', terminal_save)
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        finished = worker.submit(jobs.finish, run, 'already_fixed', 'No change needed.')
+        saving.wait()
+        reply = jobs.stop(run_id)
+        finished.result(timeout=5)
+
+    assert (reply['status'], reply['outcome']) == ('finished', 'already_fixed')
+    assert (reply['stopped'], reply['stopping'], run_id in jobs.cancels) == (False, False, False)
+
+
+def test_stop_at_cancellation_cleanup_cannot_renew_the_request(active_job: tuple[CodingJobs, str]) -> None:
+    jobs, run_id = active_job
+    observations: list[tuple[str, bool, bool, bool]] = []
+
+    class PendingStops(set[str]):
+        def discard(self, key: str) -> None:
+            super().discard(key)
+            # Issue Stop at the first opportunity after cleanup (#432).
+            reply = jobs.stop(key)
+            observations.append((reply['status'], reply['stopped'], reply['stopping'], key in self))
+
+    jobs.cancels = PendingStops()
+    assert jobs.stop(run_id)['stopping'] is True
+    assert run_id in jobs.cancels
+    jobs.finish(jobs.store.load(run_id), 'cancelled', 'Stopped by you.')
+    assert observations == [('finished', False, False, False)]
+    assert run_id not in jobs.cancels
 
 
 def test_stop_of_a_queued_run_answers_stopped_not_stopping(world):
