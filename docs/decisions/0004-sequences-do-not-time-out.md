@@ -24,14 +24,16 @@ deadline also broke the habit the keymap is modelled on.
 ## Decision
 
 The keymap keeps no time. No deadline cancels an unfinished sequence, and no
-deadline runs one. For a prefix that does not yet name a command, the
-following inputs end the sequence.
+deadline runs one. When the pending keys do not yet name a command, the next
+key can extend the sequence or end it.
 
 | Input | Result |
 | --- | --- |
-| A key that completes a command | The command runs |
-| A key that cannot continue it but starts another shortcut | The old sequence is **Cancelled** and the new one starts |
-| Any other key that reaches the parser | The whole sequence is **Unrecognized** |
+| A key that extends the sequence without completing a command, as in Space followed by a comma | Reader waits for the next key |
+| A key that completes a command with no longer match | The command runs |
+| A key that completes a command and still allows a longer match | Reader waits as described below |
+| A key that cannot continue the sequence but starts a new shortcut, count or register | The old sequence is **Cancelled** and the new one starts |
+| An unknown key that reaches the parser | The whole sequence is **Unrecognized** |
 | Escape | The sequence is **Cancelled** |
 
 The key handler routes [completion keys](0002-keyboard-feedback.md#completion-at-the-point-of-input)
