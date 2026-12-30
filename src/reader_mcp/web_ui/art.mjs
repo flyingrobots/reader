@@ -151,7 +151,7 @@ export function paintPlaceholder(figure,{path,job,producer,local=false,generate,
     // The static web demo (local: the reason, from the controls bundle) has no server to run a voice: Generate art is disabled and says so.
     const body=local?'A voice or local model on your computer reads a piece, writes an art brief, then composes a scene for Reader to draw. Run Reader locally to make art: reader demo has a scripted voice that answers art commissions.'
       :producer?`${esc(producer.label)} would read it, write an art brief, then compose a scene for Reader to draw: ${esc(estimate)}.`
-      :'No voice or local model can make art here yet. Add a voice to voices.json or set up a local model; Behind the scenes, Companions, shows which agent command lines Reader found.';
+      :'No voice or local model can make art here yet. Add a voice to voices.json or set up a local model. Open Reader Admin › Voices to see which agent command lines Reader found.';
     const button=local?`<button type="button" data-button="outline sm" data-art-generate disabled data-needs-reader title="${esc(local)}">Generate art</button>`
       :producer?'<button type="button" data-button="outline sm" data-art-generate>Generate art</button>'
       :setup?'<button type="button" data-button="outline sm" data-art-setup>Set up a voice</button>':'';
