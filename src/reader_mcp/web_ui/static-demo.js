@@ -21,8 +21,16 @@
     return cache.get(name);
   };
   const manifest = () => load('manifest.json');
+  // Match the browser's encoded pathname, keeping the exporter's trailing slash as the mount boundary.
+  const basePath = new URL(BASE, location.href).pathname;
   /** The app's URLs are relative to the page (#106): a request under BASE answers as the server route at the root. */
-  const routed = raw => { const url = new URL(raw, location.href); if (url.origin === location.origin && url.pathname.startsWith(BASE)) url.pathname = '/' + url.pathname.slice(BASE.length); return url; };
+  function routed(raw) {
+    const url = new URL(raw, location.href);
+    if (url.origin === location.origin && url.pathname.startsWith(basePath)) {
+      url.pathname = '/' + url.pathname.slice(basePath.length);
+    }
+    return url;
+  }
 
   // Local state: this visitor's highlights, replies, reading positions and chats, in this browser only.
   const blank = () => ({version: 1, threads: {}, replies: {}, resolved: {}, bookmarks: {}, chats: {}});
