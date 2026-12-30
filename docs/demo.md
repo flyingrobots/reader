@@ -87,10 +87,12 @@ scripted entries intact so the new voice does not inherit a scripted model label
 
 Reopen the dialog. If you see a saved quiz, press **Generate a new quiz** to open its settings.
 Select the new voice. For a quiz, press **Generate a quiz**.
-**Write about this** can request a question as soon as you select the voice. Reopening a failed
-prompt with the same voice does not retry it. If you restart the demo, use `--keep` to retain
-your changes. A real tool runs with its configured permissions and can send material to its
-provider. See the [voice registry](web.md#voice-registry).
+Opening **Write about this** or selecting a voice can request a question immediately.
+Even after a failed attempt, reopening the dialog can start a new request if another tab has
+used a different voice for the same article. A real tool runs with its configured permissions
+and can send material to its provider. See the [voice registry](web.md#voice-registry).
+
+If you restart the demo, use `--keep` to retain your changes.
 
 ## Not included
 
