@@ -239,8 +239,9 @@ issue and `]q` goes to the next location when a location list is available.
 With both commands available, Reader offers **Enter** first. Press Enter to
 run `]` even if you highlighted `q`, or accept the highlighted `q` with Tab or
 Right Arrow to run `]q`. If only Enter remains, Up and Down still leave `]`
-pending. If you type an unrelated shortcut, Reader runs `]` first, then handles
-that shortcut.
+pending. If you press `j` while `]` is pending, Reader runs `]` first, then
+handles `j`. F10 is a global shortcut. It cancels the pending command
+and toggles the Theme Editor without changing issues.
 
 History holds up to five entries. Accepted and cancelled entries start fading
 after 1.2 seconds of no shortcut input. Rejected entries start fading after
@@ -266,14 +267,14 @@ command line, then the page's own Escape (panels, find, the search page).
 **One keymap.** `web_ui/keys.mjs` holds the only page keydown listener. Every key
 is a row in its table: `{mode, keys, when, run, help, hint, group, display}`. The
 parser handles counts (`3)`, `5j`), register prefixes (`"a`), multi-key sequences
-(`gg`, `]]`, `gf`) with a 650 ms window, the Space or comma leader with a 1.2 s
-window, `{a-z}` arguments (`ma`, `'a`) and a mode stack. A row whose `when()` is
+(`gg`, `]]`, `gf`), the Space or comma leader, `{a-z}` arguments (`ma`, `'a`) and a
+mode stack. Pending sequences have no deadline. A row whose `when()` is
 false, or whose `run()` returns `false`, lets the next row for the same key (or the
 browser) have it, which is how two-page turns, the homepage and the search page
-share `j`/`k`. An unknown key after the leader is swallowed. `keys.prefix(token,
-{label, ms})` declares another family that behaves like the leader: `Ctrl-w` is one
-(label WINDOW, 1.5 s window), so its hints come from the table too and an unknown
-second key is swallowed. The leader hints in
+share `j`/`k`. Reader consumes an unknown key after the leader.
+`keys.prefix(token, {label})` declares another family that behaves like the
+leader. For example, Ctrl-w shows the WINDOW label and waits for the next
+key without a timeout. The leader hints in
 the status line and the help dialog (`?`) are generated from the table, so they
 cannot drift from the keys; rows without `run()` document keys that a panel
 handles itself. `window.readerKeymap.listed()` returns the table read-only.
@@ -2331,7 +2332,7 @@ section, then the previous heading) move with `reading.reveal()`; `]]` in the la
 section stays put and says it is the last heading: two-page reading
 turns to the spread (curl for one spread, slide otherwise), and continuous reading
 scrolls the heading to the reading line with the smooth-scrolling setting. Both
-keys are two-key sequences with the same 650 ms window as `gg`. In the popover and
+sequences wait for the second key without a timeout, just like `gg`. In the popover and
 sheet, `j`/`k`, arrows, Home and End move between entries, Enter chooses one, and
 Escape closes. The rail is a `<nav aria-label="Document outline">` of links; focus
 reaches it only with Tab or Space o, which focuses the active entry.
