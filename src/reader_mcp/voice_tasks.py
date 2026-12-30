@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import shutil
 import subprocess
@@ -26,6 +27,25 @@ from . import voices
 MAX_JOB = 128 * 1024
 MAX_JOBS = 5000
 TERMINAL = ('done', 'failed', 'cancelled', 'timeout')
+
+# Older jobs stored JSONDecodeError text without the identity of the CLI.
+_OLD_JSON_ERROR = re.compile(
+    r"(?:Expecting (?:value|property name enclosed in double quotes|'[:,]' delimiter)"
+    r"|Extra data|Unterminated string starting at|Invalid control character at"
+    r"|Invalid \\(?:escape|uXXXX escape)|Illegal trailing comma before end of (?:array|object)"
+    r"|Unexpected UTF-8 BOM \(decode using utf-8-sig\))"
+    r": line \d+ column \d+ \(char \d+\)"
+)
+_OLD_REPLY_HELP = (
+    'The voice did not return valid JSON. Quizzes and writing prompts need a real AI voice. '
+    'Check cli and argv in voices.json for an installed, signed-in AI tool.'
+)
+
+
+def _explain_old_error(record: dict[str, object], field: str) -> None:
+    message = record.get(field)
+    if isinstance(message, str) and _OLD_JSON_ERROR.fullmatch(message):
+        record[field] = _OLD_REPLY_HELP
 
 
 def strict_json(text: str, *, cli: str | None = None) -> dict[str, object]:
@@ -48,7 +68,8 @@ def strict_json(text: str, *, cli: str | None = None) -> dict[str, object]:
         if cli == 'demo-voice':
             raise ValueError('Scripted demo voices can’t generate quizzes or writing prompts. '
                              'To use a real AI voice, set cli and argv in voices.json for an installed, signed-in AI tool.') from exc
-        raise ValueError('The voice did not return valid JSON. Try again or choose another voice.') from exc
+        raise ValueError('The voice did not return valid JSON. Check that the tool configured in voices.json '
+                         'supports structured replies.') from exc
     if not isinstance(result, dict):
         raise ValueError('Generated JSON must be an object')
     return result
@@ -107,7 +128,13 @@ class VoiceTasks:
                   'state', 'created_at', 'finished_at', 'attempts', 'rejected', 'result', 'error', 'commit', 'runs', 'changed_paths', 'voice_commits')}
         if self.runner:
             result['pending'] = self.runner.pending(job['id'])
-        return shown(result, self.root)
+        # Only update the display copy. A successful retry can still show an earlier rejection.
+        public = shown(result, self.root)
+        _explain_old_error(public, 'error')
+        for attempt in public.get('rejected') or []:
+            for question in attempt.get('questions', []):
+                _explain_old_error(question, 'reason')
+        return public
 
     def choose(self, path, requested):
         registry = self.runner.registry.load()

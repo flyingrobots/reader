@@ -165,8 +165,55 @@ def test_demo_dialog_explains_how_to_configure_a_real_voice(
 
 @pytest.mark.parametrize('reply', ['Plain text', '{"question":', '{} trailing text'])
 def test_unparseable_voice_reply_has_a_readable_error(reply: str) -> None:
-    with pytest.raises(ValueError, match=r'^The voice did not return valid JSON\. Try again or choose another voice\.$'):
+    with pytest.raises(ValueError) as raised:
         strict_json(reply)
+    assert str(raised.value) == (
+        'The voice did not return valid JSON. Check that the tool configured in voices.json supports structured replies.'
+    )
+
+
+@pytest.mark.parametrize('kind', ['quiz', 'prompt'])
+@pytest.mark.parametrize('message', [
+    'Expecting value: line 1 column 1 (char 0)',
+    'Extra data: line 2 column 1 (char 3)',
+])
+def test_reopened_task_explains_old_parse_errors_without_rewriting_history(
+    library: WebLibrary, kind: str, message: str,
+) -> None:
+    task_id = str(uuid4())
+    # A kept demo can have failed jobs from before the dialog translated JSON errors.
+    with library.voice_tasks.locked():
+        library.voice_tasks.write(dict(
+            schema_version=1, id=task_id, kind=kind, path=PATH, participant='Reader',
+            voice='Claude', source_sha256=library.digest(PATH), state='failed',
+            created_at='2026-01-01T00:00:00Z', attempts=1, error=message,
+            rejected=[dict(attempt=1, questions=[dict(reason=message), dict(reason='Missing evidence')])],
+        ))
+    path = library.voice_tasks.file(task_id)
+    before = path.read_bytes()
+    view = {'quiz': library.quiz, 'prompt': library.prompt}[kind]
+    task = view(PATH, 'Reader')['task']
+    assert task['id'] == task_id
+    assert view(PATH, 'Reader', task_id=task_id)['task'] == task
+    assert 'voices.json' in task['error'] and 'real AI voice' in task['error']
+    assert task['rejected'][0]['questions'] == [dict(reason=task['error']), dict(reason='Missing evidence')]
+    assert message not in json.dumps(task)
+    assert path.read_bytes() == before
+    assert not calls(library.root)
+
+
+def test_successful_quiz_explains_an_old_rejected_attempt_without_changing_other_reasons(library: WebLibrary) -> None:
+    message = 'Expecting value: line 1 column 1 (char 0)'
+    other = 'Missing evidence: line 1 column 1 (char 0)'
+    attempts = [
+        dict(attempt=1, questions=[dict(reason=message)]),
+        dict(attempt=2, questions=[dict(question=2, reason=other)]),
+    ]
+    job = dict(id=str(uuid4()), kind='quiz', state='done', rejected=attempts)
+    task = library.voice_tasks.public(job)
+    assert 'real AI voice' in task['rejected'][0]['questions'][0]['reason']
+    assert task['rejected'][1] == dict(attempt=2, questions=[dict(question=2, reason=other)])
+    assert attempts[0]['questions'][0]['reason'] == message
 
 
 def test_short_answer_review_is_participant_and_edition_bound(library):
