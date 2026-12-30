@@ -9,12 +9,12 @@ from reader_mcp import repositories
 
 
 @pytest.fixture
-def registered(tmp_path):
+def registered(tmp_path, request: pytest.FixtureRequest):
     world = World(tmp_path)
+    request.addfinalizer(world.close)
     store = tmp_path / 'authority.git'
     subprocess.run(['git', 'init', '--bare', str(store)], check=True, capture_output=True)
-    yield world, entry(world, store)
-    world.close()
+    return world, entry(world, store)
 
 
 def test_container_registration_needs_no_checkout_and_never_probes_host_git(registered, monkeypatch):

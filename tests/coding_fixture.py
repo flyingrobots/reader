@@ -194,7 +194,10 @@ class World:
         """WebLibrary(coding_options=…) for a server that runs this fixture's jobs."""
         return {'github': self.github, 'environ': self.environ, 'git_locks': False, 'limits': False, 'capacity': lambda path: True}
 
-    def close(self) -> None:
+    def restore_urls(self) -> None:
         repositories.remote_urls = self._previous_remote_urls
+
+    def close(self) -> None:
+        self.restore_urls()
         if self.jobs:
             self.jobs.close()

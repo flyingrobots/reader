@@ -14,12 +14,15 @@ from reader_mcp.web import WebLibrary, WebServer
 
 
 @pytest.fixture
-def site(tmp_path):
+def site(tmp_path, request: pytest.FixtureRequest):
     world = World(tmp_path)
+    # The library owns the replacement jobs. Restore the URL seam independently.
+    request.addfinalizer(world.restore_urls)
     world.jobs.close()
     library = WebLibrary(world.vault, service_runner=lambda argv: {'installed': False},
                          coding_options={'github': world.github, 'environ': world.environ, 'git_locks': False, 'limits': False,
                                          'capacity': lambda path: True})
+    request.addfinalizer(library.close)
     world.jobs = library.jobs
     from reader_mcp.coding_publish import Job
     world.jobs.job_factory = Job  # Explicit reference-model injection; real default is container-only.
@@ -27,7 +30,7 @@ def site(tmp_path):
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
 
-    def request(path, payload=None, headers=None):
+    def send(path, payload=None, headers=None):
         connection = HTTPConnection('127.0.0.1', server.server_port, timeout=30)
         h = {'Content-Type': 'application/json', 'X-Reader-Token': server.token}
         h.update(headers or {})
@@ -36,10 +39,9 @@ def site(tmp_path):
         body = json.loads(response.read())
         connection.close()
         return response.status, body
-    yield world, server, request
+    yield world, server, send
     server.shutdown()
     server.server_close()
-    library.close()
     thread.join(timeout=5)
 
 
