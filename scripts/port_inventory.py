@@ -390,13 +390,30 @@ def mcp_tools():
     return tools, other
 
 
-def argparse_tree(file, fn_name=None, seed=None):
+def parser_helper(file: Path, scope: ast.FunctionDef, call: ast.Name) -> tuple[Path, str] | None:
+    """Resolve a local relative import of a parser helper without executing the CLI."""
+    for node in reversed(scope.body):
+        if node.lineno >= call.lineno or not isinstance(node, ast.ImportFrom) or node.level != 1 or not node.module:
+            continue
+        for alias in node.names:
+            if (alias.asname or alias.name) == call.id:
+                module = file.parent.joinpath(*node.module.split('.'))
+                source = module / '__init__.py' if module.is_dir() else module.with_suffix('.py')
+                return (source, alias.name) if source.is_file() else None
+    return None
+
+
+def argparse_tree(
+    file: Path, fn_name: str | None = None, *, parent: tuple[str, ...] | None = None,
+) -> list[tuple[tuple[str, ...], str | None, str]]:
     """[(command path, option strings, details)] from argparse calls, in source order."""
     tree = parse(file)
     scopes = [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and (fn_name is None or n.name == fn_name)]
-    rows = []
+    rows: list[tuple[tuple[str, ...], str | None, str]] = []
     for scope in scopes:
-        names = dict(seed or {})
+        names: dict[str | None, tuple[str, ...]] = {}
+        if parent is not None and scope.args.args:
+            names[scope.args.args[0].arg] = parent
         calls = sorted((n for n in ast.walk(scope) if isinstance(n, (ast.Assign, ast.Expr, ast.NamedExpr))), key=lambda n: n.lineno)
         for node in calls:
             value = node.value
@@ -421,7 +438,11 @@ def argparse_tree(file, fn_name=None, seed=None):
                         details.append(f'{kw.arg}={text(kw.value, 60)}')
                 rows.append((names[owner], ', '.join(flags), '; '.join(details)))
             elif isinstance(value.func, ast.Name) and value.args and ast.unparse(value.args[0]) in names and target is None:
-                rows.append((names[ast.unparse(value.args[0])], f'(delegated to {value.func.id}())', ''))
+                path = names[ast.unparse(value.args[0])]
+                # Follow one level of delegation. Keep unresolved calls visible in the inventory.
+                helper = parser_helper(file, scope, value.func) if parent is None else None
+                delegated = argparse_tree(*helper, parent=path) if helper else []
+                rows.extend(delegated or [(path, f'(delegated to {value.func.id}())', '')])
     return rows
 
 
@@ -833,10 +854,6 @@ def render(demo=True):
     w('| Command | Option | Details |')
     w('| - | - | - |')
     for path, flag, details in argparse_tree(SRC / 'cli.py', 'main'):
-        if flag and flag.startswith('(delegated'):
-            for _, f2, d2 in argparse_tree(SRC / 'demo' / '__init__.py', 'add_arguments', {'parser': ()}):
-                w(f"| {' '.join(path)} | `{md(f2)}` | {md(d2)} |")
-            continue
         w(f"| {' '.join(path) or '(global)'} | {('`' + md(flag) + '`') if flag else '—'} | {md(details)} |")
     w('')
     w('### Script and module entry points')

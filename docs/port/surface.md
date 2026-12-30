@@ -51,7 +51,7 @@ owning class. **Existing tests** counts browser suites (`tests/web_*.cjs`, `test
 | POST | `/api/quiz` | expensive (8, refuse 429) | participant | quizzes.dispatch (Quizzes) | — | 1 / 2 | write |
 | POST | `/api/prompt` | expensive (8, refuse 429) | participant | prompts.dispatch (Prompts) | — | 0 / 1 | write |
 | POST | `/api/service` | expensive (8, refuse 429) | action | service.act (Service) | — | 0 / 2 | write |
-| GET | `/api/library` | reads (32, wait 5.0 s then 429) | participant | bootstrap | — | 16 / 4 | read, security |
+| GET | `/api/library` | reads (32, wait 5.0 s then 429) | participant | bootstrap | — | 17 / 4 | read, security |
 | GET | `/api/token` | reads (32, wait 5.0 s then 429) | — | — | — | 1 / 1 | security |
 | GET | `/api/document` | reads (32, wait 5.0 s then 429) | — — when `parsed.path == '/api/document' and args.get('path', '').startswith('private/')` | — | — | 14 / 6 | read, security, vault-files, write |
 | GET | `/api/document` | reads (32, wait 5.0 s then 429) | path, participant | document | — | 14 / 6 | read, security, vault-files, write |
@@ -288,15 +288,11 @@ on stdout; errors print `Reader: <message>` on stderr and exit 1 (`browse --chec
 | queue list | — | Print Now reading, Queued and Suggested |
 | queue list | `--participant` | required=True |
 | container | — | Set up, check or recover a registered coding devcontainer |
-| container | `--dir` |  |
-| container | `--port` | type=int |
-| container | `--open` | action='store_true' |
-| container | `--keep` | action='store_true' |
-| container | `--no-serve` | action='store_true' |
-| container | `--semantic` | action='store_true' |
-| container | `--export-static` | metavar='DIR' |
-| container | `--base-path` | default='/' |
-| container | `--site-url` |  |
+| container | `action` | choices=['check', 'exec', 'recover', 'reset'] |
+| container | `repo` |  |
+| container | `--seconds` | type=int; default=600 |
+| container | `--confirm-volume` |  |
+| container | `argv` | nargs='*' |
 | container-image | — | Prepare Reader’s fixed managed image from cached pinned bases |
 | container-image | `--lock-store` | required=True |
 | doctor | — | Report what is installed and what each gap disables; changes nothing |
@@ -1154,7 +1150,7 @@ exercise modules through HTTP, so see the route table for those.
 | `src/reader_mcp/reading.py` | 147 | 136 | 7970 | 56 | 144 | 0.93 | 4 | 0 | 5 | 118 |
 | `src/reader_mcp/reading_queue.py` | 225 | 208 | 11301 | 52 | 158 | 0.94 | 11 | 1 | 1 | 11 |
 | `src/reader_mcp/related.py` | 170 | 150 | 8533 | 55 | 137 | 0.88 | 7 | 1 | 2 | 18 |
-| `src/reader_mcp/repositories.py` | 288 | 254 | 16075 | 62 | 170 | 0.88 | 18 | 3 | 3 | 27 |
+| `src/reader_mcp/repositories.py` | 288 | 254 | 16075 | 62 | 170 | 0.88 | 18 | 3 | 5 | 31 |
 | `src/reader_mcp/request_fields.py` | 11 | 9 | 570 | 62 | 110 | 1.00 | 1 | 0 | 0 | 0 |
 | `src/reader_mcp/resources.py` | 28 | 22 | 1065 | 43 | 97 | 1.00 | 2 | 0 | 0 | 0 |
 | `src/reader_mcp/search.py` | 1121 | 1021 | 61891 | 58 | 242 | 0.84 | 47 | 2 | 13 | 162 |
@@ -1200,8 +1196,8 @@ exercise modules through HTTP, so see the route table for those.
 | `scripts/verify_search_installation.py` | 74 | 66 | 4190 | 59 | 138 | 0.82 | 1 | 0 | 0 | 0 |
 | **total** | 35437 | 31372 | 1847691 | | | | | | | |
 
-Language-neutral code that a port keeps as is: `src/reader_mcp/web_ui/` (49 hand-written JS/CSS/HTML files, 9054 lines, excluding vendor/) plus the built `web_ui/controls/` bundle from `web/`.
-Tests: 124 pytest files, 1504 test functions; 123 browser suites; 26 node unit files.
+Language-neutral code that a port keeps as is: `src/reader_mcp/web_ui/` (49 hand-written JS/CSS/HTML files, 9065 lines, excluding vendor/) plus the built `web_ui/controls/` bundle from `web/`.
+Tests: 126 pytest files, 1509 test functions; 123 browser suites; 27 node unit files.
 
 ## Contract coverage
 
