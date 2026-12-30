@@ -1,8 +1,8 @@
 """Plain-Markdown work indexes and a source-preserving README dashboard."""
 from collections import Counter, defaultdict
+from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
-import fcntl
 from hashlib import sha256
 from html import escape
 import json
@@ -14,6 +14,7 @@ import tempfile
 from urllib.parse import quote
 
 from . import clock
+from .index_lock import acquire_index_lock
 from .metadata import MAX_HEADER, NEUTRAL_LIBRARIAN, is_intake_role, opening_byline, source_frontmatter
 from .store import relative_path
 from .junk import os_junk
@@ -499,16 +500,17 @@ class Browse:
         return '\n'.join(lines)
 
     @contextmanager
-    def locked(self):
+    def locked(self, *, check: bool = False) -> Iterator[None]:
         runtime=self.root/'.reader';runtime.mkdir(exist_ok=True)
         lock=runtime/'browse.lock'
         if runtime.is_symlink() or lock.is_symlink():raise ValueError('Unsafe browse runtime')
-        with lock.open('a') as f:
-            fcntl.flock(f,fcntl.LOCK_EX);yield
+        with lock.open('a') as stream:
+            acquire_index_lock(stream, 'Browse', check=check)
+            yield
 
     def run(self, check=False, today=None, *, writer=None):
         today=today or clock.now().date()
-        with self.locked():
+        with self.locked(check=check):
             if self.output.is_symlink() or (self.root/'README.md').is_symlink():raise ValueError('Unsafe browse output')
             self.bytes_read = 0
             settings=self.settings();units=self.inventory(settings)
