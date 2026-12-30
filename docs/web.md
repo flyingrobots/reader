@@ -611,6 +611,11 @@ narrow split pane and summon button keep their own spacing when the rail disappe
 The footer (#226) is one compact 48 px row on wider screens, with 36 px controls. At
 700 px and narrower it is 112 px in two rows: a context row with the logo, breadcrumb, dock customization and Admin access, followed by four touch-tool slots. Every dock target is at least 44 px. The default tools are Speak, Chat, Search and Colors. Customize dock can replace each slot with Speak, Chat, Search, Colors, Outline or Settings, or leave it empty. Choices are saved in this device's reading preferences as `mobileDock`; invalid entries become empty slots. Document-only actions are disabled outside a document. While speech is active, Speak opens its playback controls, including pause and stop.
 
+The breadcrumb uses 12 px text at viewport widths up to and including 700 CSS
+pixels and 10 px text above that width. The split, search, section and position
+badges follow the same rule even when the phone layout hides them.
+`tests/web_status_typography.cjs` checks the computed sizes at 699, 700 and 701 px.
+
 `tests/web_mobile_dock.cjs` checks chord feedback, touch colors and dock customization across reloads.
 
 Colors opens a touch-accessible Off/Subtle/Clear/Vivid menu for the current document or issue, including when colors are off. The default intensity remains in Settings. Desktop has the same menu in the footer. A newer selection cancels a pending enable check, so a delayed availability response cannot undo Off.
