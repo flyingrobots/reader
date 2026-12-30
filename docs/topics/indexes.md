@@ -57,7 +57,7 @@ The client polls maintenance status every 1.5 seconds while maintenance, verific
 
 **Checked** in the inspector means when that index was measured; **Last full check** means when the most recent full-check job completed. **Built** means when a projection was last published, as recorded by that subsystem. A fresh check of an old projection can correctly say Needs rebuild. The latest full-check duration comes from completed `check` jobs in the current server process; it is not an estimate of the next rebuild’s duration.
 
-For a busy index, **Last attempt** (`attempted_at`) shows when Reader stopped waiting. Any counts, **Built** and **Checked** still describe the previous observation. Before the first measurement, a busy result has no `checked_at`. A completed retry replaces the busy result.
+If Browse or Catalog reports **Busy** or **Error**, **Last attempt** (`attempted_at`) shows when the attempt ended. Any counts, **Built** and **Checked** still describe the previous measurement. Before the first measurement, the result has no `checked_at`. A successful retry replaces the previous result. When check times differ, open **Indexes** and select an index to see its own dates.
 
 ## Status and action semantics
 

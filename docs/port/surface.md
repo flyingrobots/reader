@@ -610,8 +610,8 @@ Occurrences per module of each durability/concurrency mechanism (regex counts ov
 | `src/reader_mcp/arrival_choices.py` | 1 | 1 |  |  |  | 2 |  |  |  |
 | `src/reader_mcp/art.py` | 4 |  |  |  |  | 12 |  | 2 | 5 |
 | `src/reader_mcp/bookmarks.py` |  | 1 | 1 | 1 |  | 2 |  |  |  |
-| `src/reader_mcp/browse.py` | 1 | 1 |  | 1 |  | 10 |  |  |  |
-| `src/reader_mcp/catalog.py` | 1 | 1 | 1 | 1 |  | 6 |  |  |  |
+| `src/reader_mcp/browse.py` |  | 1 |  | 1 |  | 10 |  |  |  |
+| `src/reader_mcp/catalog.py` |  | 1 | 1 | 1 |  | 6 |  |  |  |
 | `src/reader_mcp/changes.py` |  |  |  |  |  |  |  | 2 |  |
 | `src/reader_mcp/chats.py` | 2 | 1 | 1 | 2 |  | 4 |  |  | 13 |
 | `src/reader_mcp/cli.py` |  |  |  |  |  | 1 |  |  |  |
@@ -630,6 +630,7 @@ Occurrences per module of each durability/concurrency mechanism (regex counts ov
 | `src/reader_mcp/inbox_paths.py` |  |  |  |  |  | 4 |  |  |  |
 | `src/reader_mcp/inbox_runner.py` | 4 |  |  |  |  | 8 |  |  | 5 |
 | `src/reader_mcp/inbox_view.py` |  |  |  |  | 3 | 2 |  | 1 |  |
+| `src/reader_mcp/index_lock.py` | 2 |  |  |  |  |  |  |  |  |
 | `src/reader_mcp/intake.py` |  |  |  |  |  | 7 |  |  | 3 |
 | `src/reader_mcp/intake_journal.py` |  |  | 2 | 2 |  | 4 |  |  |  |
 | `src/reader_mcp/links.py` |  |  |  |  | 1 | 3 | 1 | 1 |  |

@@ -131,6 +131,36 @@ def test_first_verification_cannot_claim_a_measurement_while_busy(
         assert busy.get("checked_at") is None and "built_at" not in busy
 
 
+@pytest.mark.parametrize("previous", [(), ("browse",)], ids=["first", "previously-measured"])
+def test_failed_probe_before_contention_never_supplies_a_measurement(
+    indexed: Path, monkeypatch: pytest.MonkeyPatch, previous: tuple[str, ...]
+) -> None:
+    maintenance = Maintenance(indexed)
+    assert maintenance.check(previous) == dict.fromkeys(previous, "current")
+    prior = maintenance.status()["checks"].get("browse", {})
+    settings = indexed / "indexes/settings.json"
+    settings.write_text("[]", encoding="utf-8")
+    monkeypatch.setenv("READER_TEST_CLOCK", "2026-10-22T11:00:00Z")
+    assert maintenance.check(("browse",)) == {"browse": "error"}
+    error = maintenance.status()["checks"]["browse"]
+    assert "settings" in error["message"]
+
+    with (indexed / ".reader/browse.lock").open("a") as owner:
+        fcntl.flock(owner, fcntl.LOCK_EX)
+        monkeypatch.setenv("READER_TEST_CLOCK", "2026-10-22T12:00:00Z")
+        assert maintenance.check(("browse",)) == {"browse": "busy"}
+        busy = maintenance.status()["checks"]["browse"]
+    # Only the original successful check can supply a date and counts.
+    assert busy.get("checked_at") == error.get("checked_at") == prior.get("checked_at")
+    assert busy.get("works") == error.get("works") == prior.get("works")
+    assert busy["attempted_at"] > error["attempted_at"]
+    settings.write_text("{}", encoding="utf-8")
+    assert maintenance.check(("browse",)) == {"browse": "current"}
+    recovered = maintenance.status()["checks"]["browse"]
+    assert recovered["checked_at"] == busy["attempted_at"]
+    assert "attempted_at" not in recovered
+
+
 @pytest.mark.parametrize("index", ["browse", "catalog"])
 def test_writer_still_waits_past_the_check_deadline(
     indexed: Path, monkeypatch: pytest.MonkeyPatch, index: str

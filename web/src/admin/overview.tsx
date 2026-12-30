@@ -97,6 +97,9 @@ export function Overview({context:c}:{context:AdminContext}){
   const known=!!(m||c.maintenanceError)&&!!(inbox||c.inboxError),combined:TileState=!known?'loading':!m&&!inbox?'unavailable':'ready';
   const activeState=combined,issues=attention(c),attentionState=combined;
   const checks=Object.entries(m?.checks||{}),passing=checks.filter(([,check])=>checkState(check)!.tone==='ok').length;
+  const dates=checks.flatMap(([,check])=>check.checked_at?[check.checked_at]:[]);
+  const checkTime=dates.length===0?'No measurements yet':dates.length===checks.length&&dates.every(date=>date===dates[0])
+    ?<>Checked <RelativeTime value={dates[0]}/></>:'See Indexes for individual check times';
   const finished=run?.finished_at&&!['starting','running'].includes(run.status)?run.finished_at:null;
   const allActive=!!m&&!!inbox&&!!(coding.jobs||needsReader('jobs'))&&!coding.error,activeRead=known&&!!(coding.jobs||coding.error||needsReader('jobs'));
   const calm=<>Nothing needs attention{m&&!checks.length?' that Reader has checked':''}.</>;
@@ -106,7 +109,7 @@ export function Overview({context:c}:{context:AdminContext}){
       <Summary id="running" label="Running now" icon={ActivityIcon} value={!activeRead?null:allActive?active.length:UNREAD} note={!activeRead?'Reading status':allActive?(active.length?'Listed below':'Nothing is running.'):'Some status is unavailable'}/>
       <Summary id="inbox" label="Inbox arrivals" icon={InboxIcon} value={inbox?inbox.arrivals.length:c.inboxError?UNREAD:null} note={inbox?(finished?<>Last run <RelativeTime value={finished}/></>:'No run recorded'):c.inboxError?'Inbox status is unavailable':'Reading status'}/>
       <Summary id="indexes" label="Index checks passing" icon={DatabaseIcon} value={m?(checks.length?`${passing} of ${checks.length}`:UNREAD):c.maintenanceError?UNREAD:null}
-        note={m?(checks.length?<>Checked <RelativeTime value={Object.values(m.checks)[0]?.checked_at}/></>:c.local?'Needs Reader on your computer':'Not checked yet'):c.maintenanceError?'Index status is unavailable':'Reading status'}/>
+        note={m?(checks.length?checkTime:c.local?'Needs Reader on your computer':'Not checked yet'):c.maintenanceError?'Index status is unavailable':'Reading status'}/>
     </div>
     <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-3">
       <div className="flex min-w-0 flex-col gap-4 xl:col-span-2">
@@ -122,7 +125,7 @@ export function Overview({context:c}:{context:AdminContext}){
             </TableRow>)}</TableBody>
           </Table>:<Quiet>{calm}</Quiet>}
         </Tile>
-        <Tile id="indexes" title="Index health" description={m&&checks.length?<>Checked <RelativeTime value={Object.values(m.checks)[0]?.checked_at}/></>:undefined} state={m?'ready':c.maintenanceError?'unavailable':'loading'}
+        <Tile id="indexes" title="Index health" description={checks.length?checkTime:undefined} state={m?'ready':c.maintenanceError?'unavailable':'loading'}
           badge={<TileLink context={c} section="indexes" variant="outline">Open Indexes</TileLink>}>
           {m?checks.length?<Table>
               <TableHeader><TableRow><TableHead>Index</TableHead><TableHead className="text-right">Status</TableHead></TableRow></TableHeader>

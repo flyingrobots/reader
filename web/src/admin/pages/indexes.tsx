@@ -84,10 +84,10 @@ export function IndexesPage({status,error,onStart,editions}:{status:MaintenanceS
       <Button id="maintenance-check" variant="outline" size="sm" disabled={busy||unavailable} {...localOnly()} onClick={()=>onStart('check')}>Run full check</Button><IndexDocHelp title="Freshness checks" section="freshness-checks"/><IndexDocHelp title="Index update policy" section="update-policy-and-schedules"/>
     </Toolbar>
     {unavailable?<Unavailable id="indexes-unavailable" what="Index status" error={error!}/>:null}
-    {status&&error?<Notice id="indexes-stale" role="status" title="The last status refresh failed">{error}. Showing the previous measurements.</Notice>:null}
-    {measured.length?<p className="text-sm text-muted-foreground" data-saved-measurements="">Showing saved measurements. Sources may have changed since each index was checked. Refresh an index to update it, or run a full check to measure drift.</p>:null}
+    {status&&error?<Notice id="indexes-stale" role="status" title="The last status refresh failed">{error}. Showing the last status Reader received.</Notice>:null}
+    {measured.some(row=>status?.checks[row.key]?.checked_at)?<p className="text-sm text-muted-foreground" data-saved-measurements="">Showing saved measurements. Sources may have changed since each index was checked. Refresh an index to update it, or run a full check to measure drift.</p>:null}
     {busy?<Notice data-index-busy="" title={running?.kind==='check'?'A full freshness audit is running':running?running.label+' is running':'The rebuild finished; verification is running'}>
-      {running?.progress||'Previous measurements remain visible.'}<IndexDocHelp title="Maintenance jobs" section="maintenance-jobs-and-recent-runs"/>
+      {running?.progress||'Waiting for the next status update.'}<IndexDocHelp title="Maintenance jobs" section="maintenance-jobs-and-recent-runs"/>
     </Notice>:null}
     <div className="grid gap-4 sm:grid-cols-3" data-index-summary="">
       <Card size="sm"><CardHeader><CardDescription>Current<IndexDocHelp title="Current checks" section="status-and-action-semantics"/></CardDescription><CardTitle className="tabular-nums">{measured.length?`${current.length} / ${INDEXES.length}`:'—'}</CardTitle></CardHeader></Card>

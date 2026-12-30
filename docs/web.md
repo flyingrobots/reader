@@ -1545,6 +1545,13 @@ retry resumes, with each entry's source, title, destination and `state`: `moved`
 that the next run commits first in their own commit; `null` outside Git). The page
 shows both on a *Before new arrivals* card.
 
+After writing Catalog and any configured Browse indexes, filing checks each
+one. If a check waits 500 ms for its lock, the run can stop after moving
+an arrival and before committing the batch. Leave the moved files and
+checkpoint in place. Once the other operation finishes, choose **You got
+mail** to resume the retained batch, even if there are no new arrivals.
+Check the completed report and filing commit before treating it as finished.
+
 Opening a row previews its document (the receipt's `document`, else the first
 `.md`, `.txt` or `.pdf`) at `#read=inbox/…`. A preview is plain reading: the kicker
 reads *Inbox preview · not yet filed* and the breadcrumb *Library › Inbox · name*.
@@ -1567,7 +1574,7 @@ supervisor to report and returns its refusal when it refuses.
 
 The button is disabled, with the reason beside it, when:
 
-- the inbox is empty;
+- the inbox is empty and there is no pending batch or queue;
 - a run is starting or running, from this tab, another tab or Obsidian;
 - Upkeep intake claims are held ("Filing already assigned");
 - a voice chat turn holds `.reader/voice-runner/run.lock` ("A voice chat turn is

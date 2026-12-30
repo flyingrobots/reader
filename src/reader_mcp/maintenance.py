@@ -155,14 +155,18 @@ class Maintenance:
             for step, name in enumerate(names, 1):
                 self.progress(f'Checking {CHECK_LABELS[name]} ({step}/{len(names)})')
                 try:
-                    result = probes[name]() | {'checked_at': stamp()}
+                    result = probes[name]()
                 except IndexBusy as exc:
-                    # The attempt has a date, but it produced no new measurements.
+                    result = {'state': 'busy', 'message': short(exc)}
+                except Exception as exc:
+                    result = {'state': 'error', 'message': short(exc)}
+                if name in ('browse', 'catalog') and result['state'] in ('busy', 'error'):
+                    # A failed attempt never advances or erases the last measurement.
                     with self.lock:
                         previous = self.checks.get(name, {})
-                    result = previous | {'state': 'busy', 'message': short(exc), 'attempted_at': stamp()}
-                except Exception as exc:
-                    result = {'state': 'error', 'message': short(exc), 'checked_at': stamp()}
+                    result = previous | {'state': result['state'], 'message': result['message'], 'attempted_at': stamp()}
+                else:
+                    result = result | {'checked_at': stamp()}
                 results[name] = result
                 with self.lock:
                     self.checks = self.checks | {name: result}
