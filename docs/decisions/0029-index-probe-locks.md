@@ -1,4 +1,4 @@
-# ADR 0028 — Bound lock acquisition for index checks
+# ADR 0029 — Bound lock acquisition for index checks
 
 ## Context
 
