@@ -47,7 +47,19 @@ Results include vault-relative and absolute file paths, SHA-256, source-stated f
 
 Text uses one-based line numbers. PDF results use one-based physical page numbers and line numbers within extracted page text. Excerpts are overlapping windows of at most 1,200 characters, and can begin or end inside a line; model tokenization can further truncate unusually dense text. An excerpt may omit a qualification outside its window. Read surrounding text and linked catalogs before interpreting a result. Relevance does not establish correctness, currency, implementation status, or interoperability.
 
-`reader_read(path, start_line=1, limit=100, page=None, expected_sha256=None)` reads the current source. Pass the search-result hash to reject changed bytes. Limits are 500 lines and 64,000 characters per response; `next_line` supports normal line pagination. A single enormous line can be truncated; open the original to read it in full. PDF reading defaults to physical page 1. `reader_search(query, mode="hybrid", limit=10, path_prefix="library/")` has the same search contract as the CLI.
+`reader_search(query, mode="hybrid", limit=10, path_prefix="library/")` has the same search contract as the CLI.
+
+### Continue a document read
+
+`reader_read(path, start_line=1, limit=100, page=None, expected_sha256=None, start_offset=0)` and `reader read` return up to 500 lines and 64,000 Unicode code points. Line numbers start at 1 and advance only at LF, just as they do in search. Reader preserves the line endings. PDF reading defaults to physical page 1.
+
+Keep the same path, PDF page and `expected_sha256` on every request. Use the search result's hash or the first read's `sha256` to reject changed bytes.
+
+1. Append each `text` exactly as returned. Stop when `next_line` is null.
+2. Pass `next_line` as `start_line` (CLI `--start-line`) for the next request.
+3. If the response includes `next_offset`, pass it as `start_offset` (CLI `--start-offset`). It counts code points from zero within that line, including any line ending. A positive offset must point to an existing character on the line. Omit it on every other request.
+
+Reader sets `truncated` when the character cap shortens the requested range. It defers a line that would exceed the cap. If the first line alone exceeds the cap, Reader splits it and returns the same line number with a larger offset. A page can also end at the line limit with `truncated` false and more lines to read.
 
 ## Coverage, freshness, and preservation
 
