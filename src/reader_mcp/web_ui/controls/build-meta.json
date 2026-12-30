@@ -54,8 +54,9 @@
     "../src/reader_mcp/web_ui/art-scene.v1.json": "704fc555d474df965a7c676d9dbe518f532149a1e65132e2c72c1859a3521eb1",
     "../src/reader_mcp/web_ui/famous-themes.json": "8069753f622d2f35e21e64409880729aa9eb19dd13fb50e59af217ad53c92135",
     "../src/reader_mcp/web_ui/theme-tokens.json": "990e49d79056033b9bb8d851081107612407c3add2593543ba643755e1358517",
-    "build.mjs": "de7a48b39abdf817b74f7f965b59a3b7833d6ab91b039d33965f34c0b6f6cafa",
+    "build.mjs": "ba2d6d9769fe08d6eae4a91030c4bdbe7044d0182f5788349bf7c42d4251c9f7",
     "components.json": "6bcabb7870c5c5634cf69e9138a782ca7242f00cfc94e2cc3de981dc84cb6f6b",
+    "footer.config.mjs": "5979d98f081a3949547f7f5d250e26c3fca3f424ad1a4b39680f90aba9984901",
     "licenses.mjs": "6d68777363b8fa9c496a32b60fab061ea62145c1a0f033014607a9ace9aa45da",
     "package-lock.json": "a133d7a18b4ed77904853c5ce425681c24248a68cd0a37f9937cfd9c046921e2",
     "src/activity/reducer.ts": "5694d95a7c4c44369b3e46aed7a4707077f227edf6bbe55d5f9908db7b9e531f",
@@ -194,7 +195,7 @@
     "src/speech-voice.tsx": "a04a241067fc4b02b24e88b89517c6468e5d3ea3be12d5ac3adf161273e1a42a",
     "src/static-demo.ts": "036a0b4413452d2ec8f7a51248157340082f3c030fc51d3237275021340e8810",
     "src/status-line.tsx": "b6c02957779e351a8ea3a20e5fec9e72e23a5846d1f98690158738c2aea0df67",
-    "src/styles.css": "181a79401021dee5ea930e4c6a9578d711f8ffda5dd169a8cbe291924e64bdbd",
+    "src/styles.css": "427f73624de9311f61a196164a551ff08ede79ed96aa2b07aadb022324e2af24",
     "src/task-models.tsx": "959ce176bcc9c261baba01e790e74b774a94381fc5c8e61362b046d908cb89fd",
     "src/theme/atoms/run-state-icon.tsx": "7898209e6e1893b71c6c38a94dde6c3a83e1ffd19344382e48dca151cf361b06",
     "src/theme/atoms/section-heading.tsx": "47390df21cea8262baad84426e0af328b55e8f88673edd1833078e9f842b5790",
@@ -1113,8 +1114,8 @@
       "sha256": "81af208706838cea41272dc94c876c36a4680e3b692562cb0be12711f5c88dec"
     },
     "reader-controls.css": {
-      "bytes": 215281,
-      "sha256": "1f0036599344d447911cd59c5f0140cb18bbff2cc69f5c9a8c91f77d9d7a56f8"
+      "bytes": 217179,
+      "sha256": "ccb5b7a2e573ed753a8c78e305b833d9af4252d80114f2d44aab48e667e2c8ef"
     },
     "reader-controls.js": {
       "bytes": 1522364,

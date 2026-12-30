@@ -597,18 +597,16 @@ React paints it a moment later. The hints stay `<kbd>j k</kbd> move` strings and
 become shadcn Kbds there. The command line (`:`) mounts when opened, and `keys.mjs`
 binds it by id each time.
 
-Everything that floats above the status line or ends at it uses one bottom inset, written
-as literal `calc()` values in `style.css` (the UI-debt ratchet allows no custom
-properties). The constants: the status line is 48 px (112 px at 700 px and narrower), the
-reading progress 18 px (25 px), and `env(safe-area-inset-bottom)` is counted once, by the
-status line's padding. The queue and Chat sheets end at status + progress + safe area; the
-Find bar shares that bottom and floats 12 px above it through its `margin-bottom`. When
-`#reading-progress` is absent or hidden, a `:root:not(:has(...))` override drops the
-progress term. The document's bottom padding clears an open Find bar. A note above the
-override rules lists the constants and every place that repeats them (the summon button,
-the file explorer, two-page reading, the scratch pad, the narrow split pane and the
-`[data-panel-sheet]` panels in `web/src/styles.css`); a change to the footer's height must
-update every literal. On phones the Find input and its three buttons are 44 px targets.
+The queue and Chat overlays end just above the reading progress rail. Find floats
+12 px higher. When the rail is hidden or absent, all three move down to the status
+line, including its safe-area padding. On a short phone screen Chat can use the
+space the rail frees. The rail is 18 px high on desktop and 25 px at 700 px and
+narrower. The document keeps enough bottom padding to clear an open Find bar.
+On phones the Find input and its three buttons are 44 px targets.
+
+[ADR 0026](decisions/0026-footer-geometry.md) describes how the footer and rail
+heights are shared. The file explorer, panel sheets, two-page view, scratch pad,
+narrow split pane and summon button keep their own spacing when the rail disappears.
 
 The footer (#226) is one compact 48 px row on wider screens, with 36 px controls. At
 700 px and narrower it is 112 px in two rows: a context row with the logo, breadcrumb, dock customization and Admin access, followed by four touch-tool slots. Every dock target is at least 44 px. The default tools are Speak, Chat, Search and Colors. Customize dock can replace each slot with Speak, Chat, Search, Colors, Outline or Settings, or leave it empty. Choices are saved in this device's reading preferences as `mobileDock`; invalid entries become empty slots. Document-only actions are disabled outside a document. While speech is active, Speak opens its playback controls, including pause and stop.
@@ -621,7 +619,8 @@ Colors opens a touch-accessible Off/Subtle/Clear/Vivid menu for the current docu
 breadcrumbs, the version, split and speech states, every shipped theme and the safe area.
 `tests/web_bottom_inset.cjs` is the contract: it compares rendered rectangles at 195x422
 (200% zoom of a phone), 320, 390, landscape and desktop widths in every shipped theme,
-with Chrome's safe-area override.
+with Chrome's safe-area override. `tests/web_footer_geometry.cjs` checks the shared
+sizes at 701, 700 and 640 px with the rail shown, hidden and absent.
 
 When the status line is too narrow for everything, items give way by declared
 priority (`status-priority.mjs`). Every `#statusline` child carries
