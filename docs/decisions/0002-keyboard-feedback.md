@@ -40,10 +40,12 @@ anchored to that position. Each option pairs remaining keys with its command
 label. The highlighted option supplies the inline ghost. The list may cover
 history while open and disappears when the active sequence ends.
 
-Up and Down select among multiple continuations without executing page
-commands. Tab or Right Arrow accepts the visible ghost. Clicking an option
-accepts its available literal continuation. Complete commands run once through
-the same parser as typed input; incomplete prefixes remain active.
+Up and Down keep a single continuation selected or cycle through multiple
+continuations. Neither key runs a command or clears the pending sequence,
+even when **Enter** is the only choice. Tab or Right Arrow accepts the
+visible ghost. Clicking an option accepts its available literal continuation.
+Complete commands run once through the same parser as typed input.
+Incomplete prefixes remain active.
 
 Argument slots such as a mark letter are never invented. Completion stops
 before the slot and waits for the user. With no ghost, Tab retains native focus
@@ -53,10 +55,13 @@ key forwarded to a command is that key, not the Tab used to accept it.
 
 ### Sequence lifecycle
 
-A valid continuation extends the current sequence. A key that cannot continue
-it but can start a fresh command or prefix cancels the previous sequence and
-starts the new one. This also applies to leader sequences; genuinely unknown
-leader input remains swallowed and receives an unrecognized outcome.
+For a mapped shortcut, a valid continuation extends the current sequence.
+If the sequence already names a command,
+[ADR 0004](0004-sequences-do-not-time-out.md#a-command-that-also-starts-a-longer-one)
+defines how to run it. Otherwise, a key that cannot continue the sequence but
+can start a fresh command or prefix cancels the previous sequence and starts
+the new one. This also applies to leader sequences. Reader consumes unknown
+leader input and records it as unrecognized.
 Escape cancels pending input before exiting the current mode, as before.
 
 An unfinished sequence has no deadline: [ADR 0004](0004-sequences-do-not-time-out.md)

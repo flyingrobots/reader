@@ -323,6 +323,25 @@ def web_attributes():
     return attrs
 
 
+def action_fields(value: ast.expr) -> list[str]:
+    """List accepted keys for a flat field set or a required/optional pair."""
+    if isinstance(value, ast.Attribute):
+        return []
+    try:
+        # Chat dispatch prefixes the pair with a bound handler method.
+        if isinstance(value, ast.Tuple) and len(value.elts) == 3 and isinstance(value.elts[0], ast.Attribute):
+            fields = tuple(ast.literal_eval(part) for part in value.elts[1:])
+        else:
+            fields = ast.literal_eval(value)
+    except ValueError:
+        return [text(value, 40)]
+    if isinstance(fields, tuple) and len(fields) == 2 and all(isinstance(group, set) for group in fields):
+        fields = fields[0] | fields[1]
+    if not isinstance(fields, (set, list, tuple, dict)) or not all(isinstance(key, str) for key in fields):
+        return [text(value, 40)]
+    return sorted(key for key in fields if key != 'action')
+
+
 def dispatch_actions():
     """Actions accepted by each module's dispatch(): dict keys, == / in comparisons on action/operation."""
     out = {}
@@ -337,11 +356,7 @@ def dispatch_actions():
                                 and node.targets[0].id in ('allowed', 'handlers', 'fields'):
                             for k, v in zip(node.value.keys, node.value.values):
                                 if str_const(k):
-                                    try:
-                                        extra = sorted(ast.literal_eval(v)) if not isinstance(v, ast.Attribute) else []
-                                    except ValueError:
-                                        extra = [text(v, 40)]
-                                    actions[k.value] = [e for e in extra if e != 'action']
+                                    actions[k.value] = action_fields(v)
                         if isinstance(node, ast.Compare) and isinstance(node.left, (ast.Name, ast.Call, ast.Subscript)):
                             left = ast.unparse(node.left)
                             if any(w in left for w in ('action', 'operation')):
@@ -665,8 +680,10 @@ def area(path):
     path = path.rstrip('*')
     table = [('/api/chat', 'chat'), ('/api/art', 'art'), ('/api/search', 'search'), ('/api/speak', 'speech'), ('/api/speech-voices', 'speech'),
              ('/api/inbox', 'inbox'), ('/api/companions', 'companions'), ('/api/local-model', 'local model'), ('/api/model-chain', 'inbox'), ('/api/private', 'inbox'), ('/api/delivery-tokens', 'inbox'), ('/api/upload-settings', 'inbox'),
+             ('/api/llm-check', 'models'), ('/api/task-models', 'models'),
              ('/api/editions', 'versions'), ('/api/version', 'versions'), ('/api/changes', 'versions'),
              ('/api/annotations', 'annotations'), ('/api/discussion', 'annotations'), ('/api/seen', 'engagement'), ('/api/readers', 'engagement'),
+             ('/api/highlights', 'annotations'), ('/api/away', 'engagement'),
              ('/api/queue', 'queue'), ('/api/history', 'queue'), ('/api/next', 'queue'),
              ('/api/themes', 'themes'), ('/api/fonts', 'themes'), ('/fonts/', 'themes'),
              ('/api/resolve', 'links'), ('/api/links', 'links'), ('/api/link-counts', 'links'), ('/api/preview', 'links'), ('/api/embeds', 'links'), ('/api/portable-links', 'links'),
@@ -675,6 +692,7 @@ def area(path):
              ('/api/jobs', 'coding jobs'), ('/api/repositories', 'coding jobs'), ('/api/logs', 'llm logs'),
              ('/api/service', 'service'), ('/api/health', 'service'), ('/api/token', 'service'), ('/api/maintenance', 'maintenance'),
              ('/api/library', 'library'), ('/api/document', 'library'), ('/api/file', 'library'), ('/api/bookmark', 'library'), ('/api/attachment/', 'library'),
+             ('/api/named-bookmarks', 'library'),
              ('/assets/', 'static'), ('/', 'static')]
     found = next((a for prefix, a in table if path == prefix or (prefix != '/' and path.startswith(prefix))), None)
     if found is None:

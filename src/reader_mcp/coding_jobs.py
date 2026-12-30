@@ -294,21 +294,20 @@ class Runner:
     def stop(self, run_id):
         if not self.own():
             raise JobsOwned(OWNED)
-        run = self.store.load(run_id)
-        if not run:
-            raise ValueError('No coding job with that ID')
         with self.lock:
-            if run_id not in self.queue and run_id != self.active:
-                # Finished, or a record no worker will run: nothing was stopped.
+            run = self.store.load(run_id)
+            if not run:
+                raise ValueError('No coding job with that ID')
+            # The worker can still own the active slot after publishing its final record.
+            if run.get('status') == 'finished' or (run_id not in self.queue and run_id != self.active):
                 return self.view(run) | {'stopped': False, 'stopping': False}
             self.cancels.add(run_id)
             if run_id in self.queue:
                 self.queue.remove(run_id)
                 self.finish(run, 'cancelled', 'Stopped by you before it started.')
                 return self.view(self.store.load(run_id)) | {'stopped': True, 'stopping': False}
-        # An active run ends at its next check: a push or GitHub create already in flight completes, and the
-        # final outcome reports it (a pull request can still open), so Stop answers `stopping`, not `stopped`.
-        return self.view(self.store.load(run_id)) | {'stopped': False, 'stopping': True}
+            # An in-flight push or GitHub create can still complete. Answer from the same active snapshot.
+            return self.view(run) | {'stopped': False, 'stopping': True}
 
     # Running ---------------------------------------------------------------------------------------
 
@@ -389,12 +388,12 @@ class Runner:
                 log.finish(outcome, outcome=outcome, message=run['message'], **{key: run.get(key) for key in ARCHIVED})
             except (OSError, ValueError) as exc:
                 run['archive_error'] = f'Sealing the run archive failed: {exc}'
-        self.cancels.discard(run['id'])
-        # Release before publishing finished, even for readers of the file itself.
-        # Hold the store lock so waiters woken by release load the final record on their next read.
-        with self.store.lock:
+        # Take the runner lock before the store lock, as in stop() and work(). Woken readers
+        # wait on the store. Publish the outcome before clearing the request so Stop cannot renew it.
+        with self.lock, self.store.lock:
             self.live.release(run['id'])
             self.save_final(run)
+            self.cancels.discard(run['id'])
         llm_logs.forget_usage(self.root)
         threading.Thread(target=self.commit_log, args=(run,), daemon=True).start()
 
