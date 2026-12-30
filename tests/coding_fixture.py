@@ -6,7 +6,10 @@ scripts/check_container.py). The checkout's remote is `https://github.com/acme/w
 repo-local `url.<bare>.insteadOf` rule so every fetch and push stays on disk. The identity check judges the rewritten
 URL (#180), so the fixture replaces its URL seam, `repositories.remote_urls`, with the raw configured URL while a
 World is open: the check sees GitHub, and Git uses the bare repository."""
+from collections.abc import Callable, Iterator
+from contextlib import ExitStack
 import hashlib
+from itertools import count
 import json
 import os
 from pathlib import Path
@@ -201,3 +204,18 @@ class World:
         self.restore_urls()
         if self.jobs:
             self.jobs.close()
+
+
+def world_factory(tmp_path: Path) -> Iterator[Callable[..., World]]:
+    """Close every world in reverse order, even if a later world's cleanup raises."""
+    sequence = count()
+
+    def build(**options: object) -> World:
+        folder = tmp_path / f'w{next(sequence)}'
+        folder.mkdir()
+        world = World(folder, **options)
+        cleanup.callback(world.close)
+        return world
+
+    with ExitStack() as cleanup:
+        yield build
