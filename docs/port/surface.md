@@ -288,15 +288,11 @@ on stdout; errors print `Reader: <message>` on stderr and exit 1 (`browse --chec
 | queue list | — | Print Now reading, Queued and Suggested |
 | queue list | `--participant` | required=True |
 | container | — | Set up, check or recover a registered coding devcontainer |
-| container | `--dir` |  |
-| container | `--port` | type=int |
-| container | `--open` | action='store_true' |
-| container | `--keep` | action='store_true' |
-| container | `--no-serve` | action='store_true' |
-| container | `--semantic` | action='store_true' |
-| container | `--export-static` | metavar='DIR' |
-| container | `--base-path` | default='/' |
-| container | `--site-url` |  |
+| container | `action` | choices=['check', 'exec', 'recover', 'reset'] |
+| container | `repo` |  |
+| container | `--seconds` | type=int; default=600 |
+| container | `--confirm-volume` |  |
+| container | `argv` | nargs='*' |
 | container-image | — | Prepare Reader’s fixed managed image from cached pinned bases |
 | container-image | `--lock-store` | required=True |
 | doctor | — | Report what is installed and what each gap disables; changes nothing |
@@ -1201,7 +1197,7 @@ exercise modules through HTTP, so see the route table for those.
 | **total** | 35437 | 31372 | 1847691 | | | | | | | |
 
 Language-neutral code that a port keeps as is: `src/reader_mcp/web_ui/` (49 hand-written JS/CSS/HTML files, 9054 lines, excluding vendor/) plus the built `web_ui/controls/` bundle from `web/`.
-Tests: 124 pytest files, 1504 test functions; 123 browser suites; 26 node unit files.
+Tests: 124 pytest files, 1505 test functions; 123 browser suites; 26 node unit files.
 
 ## Contract coverage
 
