@@ -1,8 +1,9 @@
 """Versioned frontmatter and a rebuildable, exact SQLite metadata mirror."""
+from collections.abc import Iterator
 from contextlib import contextmanager
 from copy import deepcopy
 from . import clock
-import fcntl
+from .index_lock import acquire_index_lock
 import hashlib
 import json
 import os
@@ -113,13 +114,13 @@ class Catalog:
             raise ValueError('Catalog database must not be a symlink')
 
     @contextmanager
-    def locked(self):
+    def locked(self, *, check: bool = False) -> Iterator[None]:
         self.state.mkdir(exist_ok=True)
         lock = self.state / 'catalog.lock'
         if lock.is_symlink():
             raise ValueError('Catalog lock must not be a symlink')
         with lock.open('a') as stream:
-            fcntl.flock(stream, fcntl.LOCK_EX)
+            acquire_index_lock(stream, 'Catalog', check=check)
             yield
 
     def inventory(self):
@@ -433,7 +434,7 @@ class Catalog:
             self.atomic_write('catalog/index.md', data, old)
 
     def run(self, action):
-        with self.locked():
+        with self.locked(check=action == 'check'):
             files, writes, rows = self.prepare(migrate=action in ('plan', 'migrate'))
             report = {'schema_version': VERSION, 'documents': len(rows), 'files': len(files),
                       'source_bytes': sum(e.size for e in files.values()),
