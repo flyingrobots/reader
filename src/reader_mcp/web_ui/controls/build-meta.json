@@ -194,7 +194,7 @@
     "src/speech-control.tsx": "b389d0f7512d5238752ff7b1b4936b487aba5e08c12cd9f04a81d7d2ecf1aa63",
     "src/speech-voice.tsx": "a04a241067fc4b02b24e88b89517c6468e5d3ea3be12d5ac3adf161273e1a42a",
     "src/static-demo.ts": "036a0b4413452d2ec8f7a51248157340082f3c030fc51d3237275021340e8810",
-    "src/status-line.tsx": "b6c02957779e351a8ea3a20e5fec9e72e23a5846d1f98690158738c2aea0df67",
+    "src/status-line.tsx": "4eb0b6fd475c10841d12c7bae6d11f4c2eb8d5677e535755016d5e728bdd9f9c",
     "src/styles.css": "427f73624de9311f61a196164a551ff08ede79ed96aa2b07aadb022324e2af24",
     "src/task-models.tsx": "959ce176bcc9c261baba01e790e74b774a94381fc5c8e61362b046d908cb89fd",
     "src/theme/atoms/run-state-icon.tsx": "7898209e6e1893b71c6c38a94dde6c3a83e1ffd19344382e48dca151cf361b06",
@@ -1114,12 +1114,12 @@
       "sha256": "81af208706838cea41272dc94c876c36a4680e3b692562cb0be12711f5c88dec"
     },
     "reader-controls.css": {
-      "bytes": 217179,
-      "sha256": "ccb5b7a2e573ed753a8c78e305b833d9af4252d80114f2d44aab48e667e2c8ef"
+      "bytes": 217223,
+      "sha256": "e7dcfb2eccb1bce179bb5e6b66cd66ddc3c52b477e69d968b3e02b7b7dffed12"
     },
     "reader-controls.js": {
-      "bytes": 1522364,
-      "sha256": "803cc2634a3a69698957b78c0d9548865b59ea16e6181d6c0a6b9ab438555b32"
+      "bytes": 1522392,
+      "sha256": "b7c61af61f1b85404e020ba0239fee5ae81bd4b997b8462e25d7efaebf4646b2"
     },
     "reader-controls.js.LEGAL.txt": {
       "bytes": 7070,
