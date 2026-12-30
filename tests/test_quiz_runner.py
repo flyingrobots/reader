@@ -4,6 +4,7 @@ import hashlib
 from http.client import HTTPConnection
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import threading
@@ -15,6 +16,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parent))
 from chat_vault import calls, default_voices, make_vault
 from test_quizzes import TEXT, proposed
+from reader_mcp.demo.build import CONTENT
 from reader_mcp.voice_tasks import strict_json
 from reader_mcp.web import WebLibrary, WebServer
 
@@ -132,6 +134,39 @@ def test_unreliable_output_stops_after_two_attempts(library):
     assert len(job['rejected']) == 2 and len(job['runs']) == 2
     assert library.quizzes.get(PATH) is None
     assert job['commit']['status'] == 'committed'  # Failed raw output is retained too.
+
+
+@pytest.mark.parametrize('kind, voice, stream, attempts', [
+    ('quiz', 'Archivist', 'codex', 2),
+    ('prompt', 'Architect', 'claude', 1),
+])
+def test_demo_dialog_explains_how_to_configure_a_real_voice(
+    tmp_path: Path, kind: str, voice: str, stream: str, attempts: int,
+) -> None:
+    root = tmp_path / 'demo'
+    cli = root / 'bin/demo-voice'
+    make_vault(root, git=False, voices=[{
+        'name': voice, 'cli': str(cli), 'stream': stream,
+        'argv': ['--style', stream, '--name', voice, '--delay', '0'],
+    }])
+    shutil.copyfile(CONTENT / 'voice/demo-voice.py', cli)
+    cli.chmod(0o755)
+    shutil.copyfile(CONTENT / 'voice/replies.json', cli.with_name('replies.json'))
+    app = WebLibrary(root, chat_options={'git_locks': False})
+    handler, view = {'quiz': (app.quizzes, app.quiz), 'prompt': (app.prompts, app.prompt)}[kind]
+    task = handler.dispatch(dict(action='generate', path=PATH, voice=voice), 'Reader')['task']
+    settle(app, task)
+    public = view(PATH, 'Reader', task_id=task['id'])['task']
+    assert public['state'] == 'failed' and public['attempts'] == attempts, public
+    assert 'Scripted demo voices' in public['error'] and 'real AI voice' in public['error'], public['error']
+    assert 'cli and argv in voices.json' in public['error']
+    assert 'line 1 column' not in json.dumps(public)  # Task details also show every rejection.
+
+
+@pytest.mark.parametrize('reply', ['Plain text', '{"question":', '{} trailing text'])
+def test_unparseable_voice_reply_has_a_readable_error(reply: str) -> None:
+    with pytest.raises(ValueError, match=r'^The voice did not return valid JSON\. Try again or choose another voice\.$'):
+        strict_json(reply)
 
 
 def test_short_answer_review_is_participant_and_edition_bound(library):
