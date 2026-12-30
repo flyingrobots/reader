@@ -186,7 +186,7 @@ prompts are registered. `--inline-only` makes
 | `reader_ingest` | submission: Submission | readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False | Deliver a report and explicitly selected local attachments to Reader's inbox. |
 | `reader_status` | request_id: str | readOnlyHint=True, openWorldHint=False | Look up a delivery UUID, location, filing state, and current payload integrity. |
 | `reader_search` | query: str, mode: Mode = 'hybrid', limit: int = 10, path_prefix: str = 'library/' | readOnlyHint=True, openWorldHint=False | Search indexed library paths and contents with keyword, fuzzy, or semantic matching. |
-| `reader_read` | path: str, start_line: int = 1, limit: int = 100, page: int \| None = None, expected_sha256: str \| None = None | readOnlyHint=True, openWorldHint=False | Read a library-relative source path, optionally verifying the search-result hash. |
+| `reader_read` | path: str, start_line: int = 1, limit: int = 100, page: int \| None = None, expected_sha256: str \| None = None, start_offset: int = 0 | readOnlyHint=True, openWorldHint=False | Read a library-relative source path, optionally verifying the search-result hash. |
 | `reader_curation` | participant: str, key: str \| None = None, offset: int = 0, limit: int = 25, since: str \| None = None, expected_snapshot: str \| None = None | readOnlyHint=True, openWorldHint=False | Discover filed works pending this curator, or inspect one work's exact source hashes. |
 | `reader_curate` | participant: str, key: str, expected_version: str, status: str, coverage: list[dict], note: str = '' | readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False | Record this curator's explicit scanned/studied coverage of the exact work version. |
 | `reader_attention` | participant: str, path: str \| None = None, offset: int = 0, limit: int = 100 | readOnlyHint=True, openWorldHint=False | List unread discussion summaries, or a document's versioned content and seen-by receipts. Never marks read. |
@@ -247,6 +247,7 @@ on stdout; errors print `Reader: <message>` on stderr and exit 1 (`browse --chec
 | read | — | Read source text at a search result |
 | read | `path` |  |
 | read | `--start-line` | type=int; default=1 |
+| read | `--start-offset` | type=int; default=0 |
 | read | `--limit` | type=int; default=100 |
 | read | `--page` | type=int |
 | read | `--expected-sha256` |  |

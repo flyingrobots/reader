@@ -41,6 +41,7 @@ METADATA_INDEX_VERSION = '1'
 METADATA_COLUMNS = {'frontmatter_schema_version', 'document_revision', 'metadata_status',
                     'metadata_profile', 'metadata_diagnostics'}
 MAX_FILE = 32 * 1024 * 1024
+MAX_READ_CHARS = 64_000
 MIB = 1024 ** 2
 PAGE_SIZE = 4096
 BATCH_PATHS = 64  # files per published transaction
@@ -330,6 +331,50 @@ def chunks(sections):
             next_start = max(start + 1, end - 150)
             start_line += text.count('\n', start, next_start)
             start = next_start
+
+
+def _read_page(source: str, *, start_line: int, limit: int, start_offset: int) -> dict[str, str | int | None]:
+    """Use the same LF boundaries as chunks, preserving every character of the extracted text."""
+    if type(start_offset) is not int or start_offset < 0:
+        raise ValueError('start_offset must be a non-negative integer')
+    total = source.count('\n')
+    if source and not source.endswith('\n'):
+        total += 1
+
+    start = 0
+    if start_line > total:
+        start = len(source)
+    else:
+        for _ in range(1, start_line):
+            start = source.index('\n', start) + 1
+    if start_offset:
+        position = start + start_offset
+        if position >= len(source) or source.find('\n', start, position) != -1:
+            raise ValueError('start_offset must point within the starting line')
+        start = position
+
+    # Stop before the first line that would exceed the character budget.
+    cutoff = start + MAX_READ_CHARS
+    end = start
+    line = start_line
+    stop = min(start_line + limit, total + 1)
+    while line < stop:
+        newline = source.find('\n', end, cutoff)
+        if newline == -1 and len(source) > cutoff:
+            break
+        end = len(source) if newline == -1 else newline + 1
+        line += 1
+
+    result: dict[str, str | int | None] = {
+        'start_line': start_line, 'total_lines': total, 'truncated': line < stop,
+        'next_line': line if line <= total else None,
+    }
+    # Split a line only when deferring it would leave the page empty.
+    if line < stop and end == start:
+        end = cutoff
+        result['next_offset'] = start_offset + MAX_READ_CHARS
+    result['text'] = source[start:end]
+    return result
 
 
 def setting(con, key):
@@ -1048,14 +1093,16 @@ class Search:
         cut = max(MEANING_FLOOR, float(similarity[top[0]]) - MEANING_BAND) if len(top) else 1.0
         return [int(ids[k]) for k in top if similarity[k] >= cut]
 
-    def read(self, path, start_line=1, limit=100, page=None, expected_sha256=None):
+    def read(self, path: str, start_line: int = 1, limit: int = 100, page: int | None = None,
+             expected_sha256: str | None = None, *, start_offset: int = 0) -> dict[str, object]:
+        """Read a source page, continuing with next_line and any next_offset from the previous read."""
         if not 1 <= limit <= 500 or start_line < 1 or (page is not None and page < 1):
             raise ValueError('Invalid reading range; limit is 1–500')
         data = source_bytes(self.root, path)
         digest = hashlib.sha256(data).hexdigest()
         if expected_sha256 and digest != expected_sha256:
             raise ValueError('Source changed since search; search again after indexing')
-        sections, metadata = extract(path, data, {})
+        sections, _ = extract(path, data, {})
         if not sections:
             raise ValueError('No supported text; open the original file')
         if Path(path).suffix.lower() == '.pdf':
@@ -1065,12 +1112,9 @@ class Search:
                 raise ValueError('PDF page out of range')
         elif page is not None:
             raise ValueError('page applies only to PDF files')
-        lines = sections[0][1].splitlines(keepends=True)
-        text = ''.join(lines[start_line - 1:start_line - 1 + limit])
+        window = _read_page(sections[0][1], start_line=start_line, limit=limit, start_offset=start_offset)
         meta = inspect_metadata(self.root, path, data)
-        return {'path': path, 'sha256': digest, **meta.public(), 'page': page,
-                'start_line': start_line, 'total_lines': len(lines), 'text': text[:64000],
-                'truncated': len(text) > 64000, 'next_line': start_line + limit if start_line + limit <= len(lines) else None}
+        return {'path': path, 'sha256': digest, **meta.public(), 'page': page, **window}
 
 
 def stamp():
