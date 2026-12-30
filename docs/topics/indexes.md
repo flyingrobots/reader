@@ -40,7 +40,7 @@ The Reader application updater’s schedule updates software. It does not schedu
 
 ## Freshness checks
 
-A check runs these probes sequentially: Search, Browse, Catalog, Links, then Other inventories. Each probe’s error is converted into that probe’s error state and message; other probes continue. Each result is published immediately with its own `checked_at` timestamp. The active job names the current probe and its position in the sequence. Checks that have not finished retain their previous measurements and timestamps; these are independent observations, not one atomic source snapshot. A first check after server restart has no previous values to display.
+A full check runs Search, Browse, Catalog, Links and Other inventories in order. The active job names the current probe and its position. Reader publishes each measurement immediately with its own `checked_at` timestamp. If a probe fails, Reader reports the error for that index and continues. Pending probes retain their previous measurements and timestamps. A first check after server restart has no previous values to display.
 
 The checks have different evidence contracts:
 
@@ -49,7 +49,7 @@ The checks have different evidence contracts:
 - Catalog inventories and hashes sources, parses metadata, and compares expected SQL records with the mirror.
 - Capacity measurements count bounded collections and inspect configured resource usage.
 
-A check can be expensive without running a model. Browse still constructs its navigation output in check mode, and Catalog streams source bytes for hashing and validates metadata. The same library may be walked by several probes. Native file locks can add waiting time. The current probe and completed measurements are visible while it runs. Native lock waits still have no general per-probe deadline; an explicitly requested full audit can remain expensive.
+Browse and Catalog checks each wait up to 500 ms for their exclusive file lock. If the lock stays occupied, the index shows **Busy**. The other probes continue. This applies to full checks and verification after a rebuild. Writers still wait for exclusive access. Once a check holds the lock, rendering navigation or hashing sources can take longer than 500 ms.
 
 The client polls maintenance status every 1.5 seconds while maintenance, verification or the local-model summary reports activity, and every 15 seconds otherwise while visible. Polling latency is additional to probe execution time. A failed refresh preserves the last snapshot with a warning; it must not appear as zero usage or proof of freshness.
 
@@ -57,11 +57,14 @@ The client polls maintenance status every 1.5 seconds while maintenance, verific
 
 **Checked** in the inspector means when that index was measured; **Last full check** means when the most recent full-check job completed. **Built** means when a projection was last published, as recorded by that subsystem. A fresh check of an old projection can correctly say Needs rebuild. The latest full-check duration comes from completed `check` jobs in the current server process; it is not an estimate of the next rebuild’s duration.
 
+If Browse or Catalog reports **Busy** or **Error**, **Last attempt** (`attempted_at`) shows when the attempt ended. Any counts, **Built** and **Checked** still describe the previous measurement. Before the first measurement, the result has no `checked_at`. A successful retry replaces the previous result. When check times differ, open **Indexes** and select an index to see its own dates.
+
 ## Status and action semantics
 
 | State | Meaning | Appropriate action |
 | --- | --- | --- |
 | Current | The probe’s currentness/completeness criteria are satisfied | Inspect if needed; no automatic repair implied |
+| Busy | Another operation held the lock and freshness is unknown | Choose **Run full check** after the other operation finishes |
 | Needs rebuild | Known source/output drift | Activate the status button or the explicit rebuild control |
 | Partial | Search stopped early or text passages still lack embeddings | Inspect the message, then resume with embeddings if appropriate |
 | Not built | Required stored projection is absent | Build it using the primary action |
@@ -296,6 +299,7 @@ A missing value is unknown. Different inventory rules and units explain many dif
 | `web/src/admin/pages/index-charts.tsx` | D3 coverage/capacity geometry and interactions |
 | `web/src/reader-controls.tsx` | Status polling, check age, job start and toasts |
 | `src/reader_mcp/maintenance.py` | Job admission, background execution and probes |
+| `src/reader_mcp/index_lock.py` | Exclusive locks and the Browse and Catalog check deadline |
 | `src/reader_mcp/search.py` | Extraction, passages, schemas, vectors, cache and search |
 | `src/reader_mcp/search_guard.py` | Guarded search worker and resource protection |
 | `src/reader_mcp/browse.py` | Generated metadata navigation and check-mode comparison |

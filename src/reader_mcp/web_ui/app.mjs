@@ -353,7 +353,7 @@ async function openArtSetup(){await openAdmin('voices');}
 async function commissionArt(path){
   const producer=artProducer();
   if(needsReader('art')){notify('Making art needs Reader on your computer.','info',{description:'This web demo has no server. Run Reader locally: reader demo has a scripted voice that answers art commissions.'});return false;}
-  if(!producer){notify('No voice or local model can make art yet.','info',{description:'Add a voice to voices.json or set up a local model; Behind the scenes, Companions, shows which agent command lines Reader found.'});return false;}
+  if(!producer){notify('No voice or local model can make art yet.','info',{description:'Add a voice to voices.json or set up a local model. Open Reader Admin › Voices to see which agent command lines Reader found.'});return false;}
   try{const job=await art.generate(path,producer.id);forgetArt(path);showArtJob(path,job);return true;}catch(error){report(error);return false;}
 }
 function showArtJob(path,job){
@@ -1896,7 +1896,7 @@ keys.command({name:'layout',args:'scroll|spread',help:'Continuous or two-page re
   run(mode){if(!['scroll','spread'].includes(mode)){toast('Use :layout scroll or :layout spread.');return;}if(state.prefs.layout!==mode)reading.swapLayout();}});
 keys.command({name:'speak',args:'[article|here|selection]',help:'Send to AI-TTS: the whole article, from here, or the selection; without a scope, the menu',complete:typed=>prefixed(['article','here','selection'],typed),
   run(scope){if(!scope){speech.openMenu();return;}if(!SPEAK[scope]){toast('Use :speak article, here or selection.');return;}if(SPEAK[scope]==='selection'&&visual.active()){visual.speak();return;}speech.send(SPEAK[scope]);}});
-keys.command({name:'rebuild',args:'search|keywords|browse|catalog|links',help:'Rebuild an index, as on Behind the scenes',complete:typed=>prefixed(Object.keys(JOBS),typed),
+keys.command({name:'rebuild',args:'search|keywords|browse|catalog|links',help:'Rebuild an index, as in Reader Admin › Indexes',complete:typed=>prefixed(Object.keys(JOBS),typed),
   run(kind){if(!JOBS[kind]){toast('Rebuild what? search, keywords, browse, catalog or links.');return;}startJob(JOBS[kind]);}});
 keys.command({name:'check',help:'Check whether the indexes are fresh',run:()=>startJob('check')});
 keys.command({name:'changes',aliases:['diff'],help:'What changed since you read it, or against the newer version',run:()=>changesShortcut()});

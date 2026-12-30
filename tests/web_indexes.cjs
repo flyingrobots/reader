@@ -82,13 +82,37 @@ const settingsTop=await page.locator('#admin-doc-body').evaluate(el=>el.scrollTo
 await page.locator('[data-admin-nav="indexes"]').click();await page.waitForFunction(()=>document.querySelector('#admin-reference-pane')?.dataset.docTopic==='indexes');
 assert.equal(await page.locator('#admin-reference-pane').getAttribute('data-doc-section'),'update-policy-and-schedules','section restored across navigation');
 await page.locator('[data-admin-nav="settings"]').click();await page.waitForFunction(()=>document.querySelector('#admin-reference-pane')?.dataset.docTopic==='settings');
-await openDocs();assert.equal(await page.locator('#admin-reference-pane').getAttribute('data-doc-section'),'troubleshooting');assert.ok(Math.abs(await page.locator('#admin-doc-body').evaluate(el=>el.scrollTop)-settingsTop)<2,'per-section scroll restored');await closeDocs();
+// The sheet becomes visible before its ResizeObserver restores the saved scroll position.
+const waitForPosition=top=>page.waitForFunction(expected=>Math.abs(document.querySelector('#admin-doc-body').scrollTop-expected)<2,top,{timeout:2000});
+await openDocs();assert.equal(await page.locator('#admin-reference-pane').getAttribute('data-doc-section'),'troubleshooting');
+await waitForPosition(settingsTop);assert.ok(Math.abs(await page.locator('#admin-doc-body').evaluate(el=>el.scrollTop)-settingsTop)<2,'per-section scroll restored');await closeDocs();
 
 await openDocs();await page.setViewportSize({width:390,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'shared reference fits phone');await closeDocs();
 await page.setViewportSize({width:1440,height:1000});await page.locator('[data-admin-nav="indexes"]').click();await openDocs();await page.locator('#admin-doc-contents').selectOption('update-policy-and-schedules');await page.waitForFunction(()=>document.activeElement?.id==='admin-doc-update-policy-and-schedules');
 const rememberedTop=await page.locator('#admin-doc-body').evaluate(el=>el.scrollTop);assert.ok(rememberedTop>0);
-await closeDocs();await page.locator('[data-admin-nav="settings"]').click();await page.locator('[data-admin-nav="indexes"]').click();await openDocs();
+await closeDocs();await page.locator('[data-admin-nav="settings"]').click();await page.locator('[data-admin-nav="indexes"]').click();await openDocs();await waitForPosition(rememberedTop);
 assert.ok(Math.abs(await page.locator('#admin-doc-body').evaluate(el=>el.scrollTop)-rememberedTop)<2,'hidden reference preserves position across topic navigation');
-await closeDocs();await page.reload();await page.locator('#admin-doc-toggle').waitFor();await openDocs();assert.ok(Math.abs(await page.locator('#admin-doc-body').evaluate(el=>el.scrollTop)-rememberedTop)<2,'closed reference preserves position across reload');
+await closeDocs();await page.reload();await page.locator('#admin-doc-toggle').waitFor();await openDocs();await waitForPosition(rememberedTop);assert.ok(Math.abs(await page.locator('#admin-doc-body').evaluate(el=>el.scrollTop)-rememberedTop)<2,'closed reference preserves position across reload');
+// A first Catalog verification can time out before there is anything to show as checked.
+status={...saved,jobs:[],checks:{catalog:{state:'busy',message:'Catalog is busy. Retry later.',attempted_at:now}}};
+await page.reload();
+await page.locator('[data-index=catalog][data-state=busy]').waitFor();
+await page.getByRole('button',{name:'Catalog SQL mirror',exact:true}).click();
+await page.locator('[data-inspected-index=catalog] [data-fact="last attempt"]').waitFor();
+const savedNotice=await page.locator('[data-saved-measurements]').count();
+const checkedRows=await page.locator('#index-inspector [data-fact=checked]').count();
+await page.locator('[data-admin-nav=overview]').click();
+await page.locator('[data-check=catalog][data-state=busy]').waitFor();
+const checkedLabels=await page.locator('[data-overview-summary=indexes], [data-overview=indexes]').getByText(/^Checked/).count();
+assert.deepEqual({savedNotice,checkedRows,checkedLabels},{savedNotice:0,checkedRows:0,checkedLabels:0},
+  'A busy first attempt has no saved measurements on either page');
+status={...status,checking:true};
+await page.locator('[data-admin-nav=indexes]').click();
+await page.reload();
+await page.locator('[data-index-busy]').waitFor();
+unavailable=true;
+await page.locator('#indexes-stale').waitFor({timeout:6000});
+assert.doesNotMatch(await page.locator('[data-index-busy]').innerText(),/previous measurements/i);
+assert.doesNotMatch(await page.locator('#indexes-stale').innerText(),/previous measurements/i);
 assert.deepEqual(errors,[]);console.log('Indexes passed: D3 measured coverage and budgets, shadcn cards/table/tabs, keyboard and click inspection, no rebuild from charts, unknown and over-budget values, cached busy state, unavailable state and mobile bounds.');
 }finally{await browser?.close();if(fixture.exitCode===null){fixture.kill('SIGTERM');await new Promise(r=>fixture.once('exit',r));}}})().catch(e=>{console.error(e);process.exitCode=1;});

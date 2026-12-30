@@ -6,7 +6,7 @@ import {when} from './theme/atoms/time';
 export {when};
 
 export type Job={id:string;kind:string;label:string;quiet?:boolean;state:'running'|'succeeded'|'failed';started_at:string;finished_at:string|null;elapsed_seconds:number|null;result:Record<string,unknown>|null;error:string|null;progress?:string|null};
-export type Check={state:string;message?:string;checked_at:string;built_at?:string|null;[key:string]:unknown};
+export type Check={state:string;message?:string;checked_at?:string;attempted_at?:string;built_at?:string|null;[key:string]:unknown};
 export type MaintenanceStatus={running:Job|null;jobs:Job[];checks:Record<string,Check>;checking:boolean;kinds:Record<string,string>;local_model?:{running:boolean;runs:import('./local-model').Run[];labels:Record<string,string>}};
 
 export type Fact=[label:string,value:(check:Check)=>unknown];
@@ -45,9 +45,10 @@ export const INDEXES:Index[]=[
 ];
 export const INDEX_OF:Record<string,string>={search:'search','search-keyword':'search','remove-legacy-search':'search',browse:'browse',catalog:'catalog',links:'links'};
 /** Index check states that need someone's attention. */
-export const ATTENTION_CHECKS=['error','stale','partial','missing','over','near'];
+export const ATTENTION_CHECKS=['error','busy','stale','partial','missing','over','near'];
 export const STATES:Record<string,{label:string;tone:Tone}>={
   current:{label:'Current',tone:'ok'},stale:{label:'Needs rebuild',tone:'attention'},partial:{label:'Partial',tone:'attention'},
+  busy:{label:'Busy',tone:'attention'},
   missing:{label:'Not built',tone:'attention'},unconfigured:{label:'Not configured',tone:'neutral'},error:{label:'Error',tone:'error'},
   ok:{label:'Within limits',tone:'ok'},near:{label:'Near a limit',tone:'attention'},over:{label:'Over a limit',tone:'error'}};
 

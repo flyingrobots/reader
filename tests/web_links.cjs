@@ -44,6 +44,21 @@ const {sanitizerReport}=require('./web_wait.cjs');  // #151
    await page.locator('.linked-from[data-state=ready]').waitFor();
    assert.match(await page.locator('.linked-from').textContent(),/No other library document links here yet\./);
    await context.close();}
+  // A copied stale-graph link and an ordinary click must reach the same Admin page.
+  {const {page,context}=await open({});
+   await page.route('**/api/links?*',route=>route.fulfill({json:{state:'ready',stale:true,inbound:[],inbound_count:0}}));
+   await page.goto(doc('library/thought.md'));
+   const refresh=page.locator('.linked-from-stale a');
+   await refresh.waitFor();
+   const copied=await context.newPage();
+   await copied.goto(await refresh.evaluate(link=>link.href));
+   await copied.locator('[data-admin-nav=indexes]').waitFor();
+   assert.equal(new URL(copied.url()).hash,'#admin/indexes');
+   await copied.locator('[data-index-fleet]').waitFor();
+   await refresh.click();
+   await page.locator('[data-index-fleet]').waitFor();
+   assert.equal(new URL(page.url()).hash,'#admin/indexes');
+   await context.close();}
   // Previews: hover after a short pause, focus at once, Escape closes; external and missing links.
   {const {page,context}=await open({});
    await page.goto(doc('library/linked/source.md'));await page.locator('.linked-from[data-state=ready]').waitFor({timeout:20000});
