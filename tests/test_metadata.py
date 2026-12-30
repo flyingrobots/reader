@@ -7,6 +7,7 @@ import subprocess
 import sys
 
 import pytest
+import yaml
 
 sys.path.insert(0, str(Path(__file__).parent))
 
@@ -66,6 +67,37 @@ def test_explicit_version_uses_block_style_and_plain_keys(extra):
     result = parse_metadata(document(extra))
     assert result.status == 'invalid'
     assert any(d['code'] == 'yaml_style' for d in result.diagnostics)
+
+
+@pytest.mark.parametrize(('data', 'diagnostics'), [
+    (document('tags:\n  - evidence\n'), []),
+    (document('tags: [evidence]\n'), [
+        {'field': '$.tags', 'code': 'yaml_style', 'message': 'Use block lists; empty lists may use [].'},
+    ]),
+    (document('title: Duplicate\n'), [
+        {'field': '$', 'code': 'invalid_yaml', 'message': 'duplicate metadata property: title'},
+    ]),
+    (b'---\ntitle: Original\n---\nSearchable evidence.\n', []),
+], ids=['valid', 'style', 'duplicate', 'unversioned'])
+def test_keyword_index_parses_each_header_once(
+    vault: Path, monkeypatch: pytest.MonkeyPatch, data: bytes, diagnostics: list[dict[str, str]],
+) -> None:
+    (vault / 'library/task.md').write_bytes(data)
+    # Count real YAML document parses, including attempts rejected during construction.
+    get_single_node = yaml.SafeLoader.get_single_node
+    parses = 0
+
+    def count_parse(loader: yaml.SafeLoader) -> yaml.Node | None:
+        nonlocal parses
+        parses += 1
+        return get_single_node(loader)
+
+    monkeypatch.setattr(yaml.SafeLoader, 'get_single_node', count_parse)
+    engine = Search(vault)
+    engine.index(False)
+    result = engine.search('Searchable', 'keyword')['results'][0]
+    assert result['metadata_diagnostics'] == diagnostics
+    assert parses == 1
 
 
 def test_legacy_catalog_migration_is_explicit_without_rewriting(vault):

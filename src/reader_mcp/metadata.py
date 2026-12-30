@@ -251,9 +251,8 @@ def _json_value(value, active=None, budget=None, depth=0, *, owner=None, path='$
     raise invalid(f'unsupported YAML value type: {type(value).__name__}')
 
 
-def _style_diagnostics(header):
+def _style_diagnostics(node: yaml.Node | None) -> list[dict[str, str]]:
     """Explicit v1 authoring uses block collections and plain property names."""
-    node = yaml.compose(header, Loader=UniqueLoader)
     findings, seen = [], set()
 
     def walk(item, path='$'):
@@ -313,13 +312,21 @@ class SourceDateLoader(UniqueLoader):
     }
 
 
-def decode_frontmatter(data, *, preserve_date_scalars=False):
-    """Read a bounded UTF-8 header once; keep body bytes and source values intact."""
+@dataclass(frozen=True, slots=True)
+class _ParsedFrontmatter:
+    body: bytes
+    raw: dict[str, object] | None = None
+    header: str = ''
+    node: yaml.Node | None = None
+
+
+def _parse_frontmatter(data: bytes, *, preserve_date_scalars: bool = False) -> _ParsedFrontmatter:
+    """Keep the composed node for style checks alongside its constructed values."""
     offset = 3 if data.startswith(b'\xef\xbb\xbf') else 0
     payload = data[offset:]
     opening = re.match(rb'\A---\r?\n', payload)
     if opening is None:
-        return None, data, ''
+        return _ParsedFrontmatter(data)
     bounded = payload[:MAX_HEADER]
     closing = re.search(rb'(?m)^---\r?(?:\n|$)', bounded[opening.end():])
     if closing is not None:
@@ -333,12 +340,23 @@ def decode_frontmatter(data, *, preserve_date_scalars=False):
     except UnicodeDecodeError as exc:
         raise FrontmatterError('invalid_encoding', 'Frontmatter must use valid UTF-8 bytes.') from exc
     try:
-        raw = yaml.load(header, Loader=SourceDateLoader if preserve_date_scalars else UniqueLoader)
+        loader = SourceDateLoader(header) if preserve_date_scalars else UniqueLoader(header)
+        try:
+            node = loader.get_single_node()
+            raw = loader.construct_document(node) if node is not None else None
+        finally:
+            loader.dispose()
         if not isinstance(raw, dict):
             raise ValueError('frontmatter must be a mapping')
     except (yaml.YAMLError, ValueError, RecursionError) as exc:
         raise FrontmatterError('invalid_yaml', str(exc)) from exc
-    return raw, payload[opening.end() + closing.end():], header
+    return _ParsedFrontmatter(payload[end:], raw, header, node)
+
+
+def decode_frontmatter(data, *, preserve_date_scalars=False):
+    """Read a bounded UTF-8 header once; keep body bytes and source values intact."""
+    parsed = _parse_frontmatter(data, preserve_date_scalars=preserve_date_scalars)
+    return parsed.raw, parsed.body, parsed.header
 
 
 def source_frontmatter(data, *, preserve_date_scalars=False, owner=None):
@@ -353,13 +371,13 @@ class AuthoringStyleError(ValueError):
 
 def frontmatter(data, *, owner=None, check_style=True):
     """Shared strict codec for callers that require a complete valid header."""
-    raw, body, header = decode_frontmatter(data)
-    if raw is None:
-        return {}, body
-    clean = _json_value(raw, owner=owner)
+    parsed = _parse_frontmatter(data)
+    if parsed.raw is None:
+        return {}, parsed.body
+    clean = _json_value(parsed.raw, owner=owner)
     explicit = any(key in clean for key in ('frontmatter_schema_version', 'document_revision'))
     if explicit and check_style:
-        issues = _style_diagnostics(header)
+        issues = _style_diagnostics(parsed.node)
         if issues:
             issue = issues[0]
             if owner is not None:
@@ -368,18 +386,19 @@ def frontmatter(data, *, owner=None, check_style=True):
             raise AuthoringStyleError(issue['message'])
     if explicit:
         validate_record(clean, 'envelope' if catalog_record(clean) else 'document', owner=owner)
-    return clean, body
+    return clean, parsed.body
 
 
 def parse_metadata(data: bytes, *, catalog=False, profile='auto') -> MetadataResult:
     """Diagnostics never discard source text; legacy versions remain source-absent."""
     result = MetadataResult(profile='catalog' if catalog or profile == 'catalog' else 'source')
     try:
-        raw, body, header = decode_frontmatter(data)
+        parsed = _parse_frontmatter(data)
     except FrontmatterError as exc:
         result.status = 'invalid'
         result.diagnostics.append({'field': '$', 'code': exc.code, 'message': str(exc)})
         return result
+    raw = parsed.raw
     if raw is None:
         if catalog or profile in {'catalog', 'document', 'envelope'}:
             result.status = 'invalid'
@@ -404,7 +423,7 @@ def parse_metadata(data: bytes, *, catalog=False, profile='auto') -> MetadataRes
         result.status = 'source' if not result.diagnostics else 'invalid'
         return result
     if versioned:
-        result.diagnostics.extend(_style_diagnostics(header))
+        result.diagnostics.extend(_style_diagnostics(parsed.node))
     legacy = not versioned
     try:
         validated = validate_record(clean, result.profile, allow_legacy=True)
