@@ -6,7 +6,10 @@ scripts/check_container.py). The checkout's remote is `https://github.com/acme/w
 repo-local `url.<bare>.insteadOf` rule so every fetch and push stays on disk. The identity check judges the rewritten
 URL (#180), so the fixture replaces its URL seam, `repositories.remote_urls`, with the raw configured URL while a
 World is open: the check sees GitHub, and Git uses the bare repository."""
+from collections.abc import Callable, Iterator
+from contextlib import ExitStack
 import hashlib
+from itertools import count
 import json
 import os
 from pathlib import Path
@@ -63,9 +66,6 @@ def snapshot(folder):
             'branches': git('for-each-ref', '--format=%(refname) %(objectname)', 'refs/heads', cwd=folder)}
 
 
-REMOTE_URLS = repositories.remote_urls
-
-
 def configured_urls(checkout, remote, push=False):
     """The raw configured URLs, before insteadOf rewrites: the fixture's stand-in for repositories.remote_urls."""
     key = f'remote.{remote}.pushurl' if push else f'remote.{remote}.url'
@@ -78,7 +78,6 @@ def configured_urls(checkout, remote, push=False):
 class World:
     def __init__(self, tmp, issue=277, entry=None, scenario=None, verify_exit=0, git_locks=False, capacity=None, limits=False, vault=None):
         self.tmp = Path(tmp)
-        repositories.remote_urls = configured_urls  # Restored by close().
         self.bare = self.tmp / 'remote.git'
         git('init', '-q', '--bare', '-b', 'main', str(self.bare), cwd=self.tmp)
         seed = self.tmp / 'seed'
@@ -129,6 +128,9 @@ class World:
         self.github = FakeGitHub(REPO, self.bare)
         self.environ = dict(os.environ, FAKE_CODING_SCENARIO=str(self.scenario_file), **IDENTITY)
         self.jobs = self.make(git_locks=git_locks, capacity=capacity, limits=limits) if not vault else None
+        # Install last. A failed constructor leaves the caller no World to close.
+        self._previous_remote_urls = repositories.remote_urls
+        repositories.remote_urls = configured_urls
 
     def make(self, **options):
         defaults = {'git_locks': False, 'capacity': None, 'limits': False}
@@ -195,7 +197,25 @@ class World:
         """WebLibrary(coding_options=…) for a server that runs this fixture's jobs."""
         return {'github': self.github, 'environ': self.environ, 'git_locks': False, 'limits': False, 'capacity': lambda path: True}
 
-    def close(self):
-        repositories.remote_urls = REMOTE_URLS
+    def restore_urls(self) -> None:
+        repositories.remote_urls = self._previous_remote_urls
+
+    def close(self) -> None:
+        self.restore_urls()
         if self.jobs:
             self.jobs.close()
+
+
+def world_factory(tmp_path: Path) -> Iterator[Callable[..., World]]:
+    """Close every world in reverse order, even if a later world's cleanup raises."""
+    sequence = count()
+
+    def build(**options: object) -> World:
+        folder = tmp_path / f'w{next(sequence)}'
+        folder.mkdir()
+        world = World(folder, **options)
+        cleanup.callback(world.close)
+        return world
+
+    with ExitStack() as cleanup:
+        yield build

@@ -13,23 +13,12 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from coding_fixture import REPO, World, git, snapshot
+from coding_fixture import REPO, World, git, snapshot, world_factory
 from reader_mcp import llm_logs
 from reader_mcp.coding_api import CodingJobs
 
 
-@pytest.fixture
-def world(tmp_path):
-    made = []
-
-    def build(**options):
-        folder = tmp_path / f'w{len(made)}'
-        folder.mkdir()
-        made.append(World(folder, **options))
-        return made[-1]
-    yield build
-    for item in made:
-        item.close()
+world = pytest.fixture(name='world')(world_factory)
 
 
 def branch_changes(before, after):

@@ -12,23 +12,12 @@ import time
 
 import pytest
 
-from coding_fixture import World, git, snapshot
+from coding_fixture import git, snapshot, world_factory
 from reader_mcp import coding_store, process_table
 from reader_mcp.github import GitHubError
 
 
-@pytest.fixture
-def world(tmp_path):
-    made = []
-
-    def build(**options):
-        folder = tmp_path / f'w{len(made)}'
-        folder.mkdir()
-        made.append(World(folder, **options))
-        return made[-1]
-    yield build
-    for item in made:
-        item.close()
+world = pytest.fixture(name='world')(world_factory)
 
 
 def unpublished(w, run):

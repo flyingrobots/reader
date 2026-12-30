@@ -36,6 +36,8 @@ const {chromium}=require(process.env.READER_PLAYWRIGHT||'playwright-core');
   await page.getByRole('heading',{name:'RW-91'}).waitFor();
   assert.equal(decodeURIComponent(new URL(page.url()).hash),'#read=inbox/22222222-2222-4222-8222-222222222222/RW-91.md');
   assert.match(await page.locator('.document-kicker').textContent(),/Inbox preview/);
+  await page.locator('#article').getByText('Another synthetic spec.').waitFor();
+  assert.doesNotMatch(await page.locator('#article').innerText(),/\bnull\b/,'A preview without a reading log must not render null');
   assert.match(await page.locator('#status-location [aria-current=page]').textContent(),/Inbox · RW-91\.md/);
   await page.mouse.wheel(0,400);await page.waitForTimeout(700);
   await page.goBack();await page.locator('#inbox [data-arrival]').first().waitFor();

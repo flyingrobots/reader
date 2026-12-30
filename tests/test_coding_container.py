@@ -14,8 +14,9 @@ from reader_mcp.repositories import validate
 
 
 @pytest.fixture
-def world(tmp_path, monkeypatch):
+def world(tmp_path, monkeypatch, request: pytest.FixtureRequest):
     world = World(tmp_path)
+    request.addfinalizer(world.close)
     store = tmp_path / 'locks.git'
     subprocess.run(['git', 'init', '--bare', str(store)], check=True, capture_output=True)
     raw = entry(world, store)
@@ -28,8 +29,7 @@ def world(tmp_path, monkeypatch):
         value = Runtime(world, *args, **kwargs);runtimes.append(value);return value
     world.jobs.runtime_factory = factory
     world.container_entry, world.runtimes = raw, runtimes
-    yield world
-    world.close()
+    return world
 
 
 def test_container_job_preserves_user_checkout_and_reconciles_publication(world):
