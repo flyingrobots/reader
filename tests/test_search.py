@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 
 import reader_mcp
-from reader_mcp.search import Search
+from reader_mcp.search import Search, chunks
 
 
 @pytest.fixture
@@ -37,6 +37,69 @@ def test_keyword_path_contents_fuzzy_and_read(vault):
         json.dumps(read)
     assert engine.search('transactions', 'keyword', path_prefix='library/gardening')['results'] == []
     assert engine.search('zzzzunknown', 'keyword')['results'] == []
+
+
+@pytest.mark.parametrize('size', [63_999, 64_000])
+def test_read_continues_at_first_unreturned_line(vault: Path, size: int) -> None:
+    path = 'library/lines.txt'
+    first = 'a' * (size - 2) + '\r\n'
+    source = first + 'second\n\nlast'
+    (vault / path).write_bytes(source.encode())
+    engine = Search(vault)
+
+    page = engine.read(path, limit=3)
+    assert page['next_line'] == 2
+    assert page['truncated'] is True
+    assert page['text'] == first
+    rest = engine.read(path, start_line=page['next_line'], limit=3, expected_sha256=page['sha256'])
+    assert page['text'] + rest['text'] == source
+    assert rest['next_line'] is None
+    assert rest['truncated'] is False
+
+
+@pytest.mark.parametrize('ending', ['', '\r\nlast'])
+def test_read_resumes_inside_one_oversized_line(vault: Path, ending: str) -> None:
+    path = 'library/long.txt'
+    source = '🌱' * 64_000 + 'b' * 64_000 + 'tail' + ending
+    (vault / path).write_bytes(source.encode())
+    engine = Search(vault)
+
+    first = engine.read(path, limit=1)
+    assert first['next_line'] == 1
+    assert first['next_offset'] == 64_000
+    assert len(first['text']) == 64_000
+    second = engine.read(path, first['next_line'], limit=1, start_offset=first['next_offset'])
+    assert second['next_line'] == 1
+    assert second['next_offset'] == 128_000
+    assert len(second['text']) == 64_000
+    last = engine.read(path, second['next_line'], start_offset=second['next_offset'])
+    assert first['text'] + second['text'] + last['text'] == source
+    assert last['next_line'] is None
+    assert last['truncated'] is False
+
+
+@pytest.mark.parametrize(('line', 'offset'), [(1, -1), (1, 4), (2, 3), (3, 1)])
+def test_read_rejects_offsets_outside_the_start_line(vault: Path, line: int, offset: int) -> None:
+    path = 'library/offsets.txt'
+    (vault / path).write_bytes(b'one\ntwo')
+    with pytest.raises(ValueError, match='start_offset'):
+        Search(vault).read(path, start_line=line, start_offset=offset)
+
+
+@pytest.mark.parametrize('separator', ['\r', '\v', '\f', '\x85', '\u2028', '\u2029'])
+def test_read_uses_the_same_source_lines_as_chunks(vault: Path, separator: str) -> None:
+    path = 'library/boundaries.txt'
+    middle = 'm' * 1300 + '\n'
+    source = f'one{separator}still one\r\n' + middle + 'last\r\n'
+    (vault / path).write_bytes(source.encode())
+    # The overlapping second chunk starts within line 2 and ends on line 3.
+    _, (_, start, end, _) = chunks([(None, source)])
+    assert (start, end) == (2, 3)
+
+    page = Search(vault).read(path, start_line=start, limit=end - start + 1)
+    assert page['total_lines'] == end
+    assert page['text'] == middle + 'last\r\n'
+    assert page['next_line'] is None
 
 
 def test_refresh_move_delete_and_stale_excerpts(vault):
@@ -163,7 +226,6 @@ def test_pdf_coordinates_and_read(vault):
 
 
 def test_chunking_long_lines_and_duplicates(vault):
-    from reader_mcp.search import chunks
     text = 'a' * 1300 + '\nneedle\n' + 'z' * 1300
     parts = list(chunks([(None, text)]))
     assert all(len(p[3]) <= 1200 for p in parts)

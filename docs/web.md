@@ -616,6 +616,11 @@ narrow split pane and summon button keep their own spacing when the rail disappe
 The footer (#226) is one compact 48 px row on wider screens, with 36 px controls. At
 700 px and narrower it is 112 px in two rows: a context row with the logo, breadcrumb, dock customization and Admin access, followed by four touch-tool slots. Every dock target is at least 44 px. The default tools are Speak, Chat, Search and Colors. Customize dock can replace each slot with Speak, Chat, Search, Colors, Outline or Settings, or leave it empty. Choices are saved in this device's reading preferences as `mobileDock`; invalid entries become empty slots. Document-only actions are disabled outside a document. While speech is active, Speak opens its playback controls, including pause and stop.
 
+The breadcrumb uses 12 px text at viewport widths up to and including 700 CSS
+pixels and 10 px text above that width. The split, search, section and position
+badges follow the same rule even when the phone layout hides them.
+`tests/web_status_typography.cjs` checks the computed sizes at 699, 700 and 701 px.
+
 `tests/web_mobile_dock.cjs` checks chord feedback, touch colors and dock customization across reloads.
 
 Colors opens a touch-accessible Off/Subtle/Clear/Vivid menu for the current document or issue, including when colors are off. The default intensity remains in Settings. Desktop has the same menu in the footer. A newer selection cancels a pending enable check, so a delayed availability response cannot undo Off.
@@ -1472,7 +1477,9 @@ meaningful error line, not its log tail.
 
 Opening Indexes reads saved status without starting a check or rebuild, even when measurements are old or absent. **Run full check** explicitly measures all indexes. It reports its current probe and publishes each result as it finishes. Saved observations retain their individual checked timestamps; they do not prove that sources are still unchanged.
 
-Rebuilds verify only affected projections: Search, Catalog and Links check themselves; Browse also checks Links and Other inventories because they use its published work inventory. Failed writes are verified too. The maintenance slot remains held through verification, which is included in the job's elapsed time. Other API starts receive HTTP 429 while that slot is occupied. The UI disables maintenance actions during the same interval, while reading and status access remain available. Full checks can still be expensive: Browse renders navigation and Catalog hashes sources. Native lock waits have no general deadline. Jobs and saved checks live only in server memory; a restart shows unmeasured indexes until an explicit check or rebuild. There is no maintenance queue or Git-based invalidation.
+Rebuilds verify only the projections they affect. Search, Catalog and Links check themselves. Browse also checks Links and Other inventories because they use its published work inventory. Failed writes are verified too. The maintenance slot remains held through verification, which is included in the job's elapsed time. Other API starts receive HTTP 429 while that slot is occupied. The UI disables maintenance actions during the same interval, while reading and status access remain available.
+
+Browse and Catalog checks each wait up to 500 ms for their exclusive lock. A [busy index](topics/indexes.md#checked-versus-built) retains its earlier measurements and dates while the audit continues. Retry **Run full check** after the competing operation finishes. Rendering navigation and hashing sources can still take time. Jobs and saved checks live only in server memory. A restart shows unmeasured indexes until an explicit check or rebuild. There is no maintenance queue or Git-based invalidation.
 
 Job toasts use shadcn **Sonner**. A start shows a loading toast, which the same
 toast replaces with success (with a summary) or failure (with the error, shown for
@@ -1543,6 +1550,13 @@ retry resumes, with each entry's source, title, destination and `state`: `moved`
 that the next run commits first in their own commit; `null` outside Git). The page
 shows both on a *Before new arrivals* card.
 
+After writing Catalog and any configured Browse indexes, filing checks each
+one. If a check waits 500 ms for its lock, the run can stop after moving
+an arrival and before committing the batch. Leave the moved files and
+checkpoint in place. Once the other operation finishes, choose **You got
+mail** to resume the retained batch, even if there are no new arrivals.
+Check the completed report and filing commit before treating it as finished.
+
 Opening a row previews its document (the receipt's `document`, else the first
 `.md`, `.txt` or `.pdf`) at `#read=inbox/…`. A preview is plain reading: the kicker
 reads *Inbox preview · not yet filed* and the breadcrumb *Library › Inbox · name*.
@@ -1565,7 +1579,7 @@ supervisor to report and returns its refusal when it refuses.
 
 The button is disabled, with the reason beside it, when:
 
-- the inbox is empty;
+- the inbox is empty and there is no pending batch or queue;
 - a run is starting or running, from this tab, another tab or Obsidian;
 - Upkeep intake claims are held ("Filing already assigned");
 - a voice chat turn holds `.reader/voice-runner/run.lock` ("A voice chat turn is

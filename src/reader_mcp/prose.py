@@ -361,7 +361,7 @@ class Prose:
     @staticmethod
     def _missing(message):
         return {'available': False, 'version': None, 'path': None, 'origin': None,
-                'message': message + ' Install it from Behind the scenes, Companions, or build it with'
+                'message': message + ' Install it from Reader Admin › Service & tools or build it with'
                 f' `{INSTALL}` in a colorful-language checkout and set its path there.', 'install': INSTALL}
 
     def colorize(self, document, segments):

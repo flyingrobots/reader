@@ -1,5 +1,5 @@
 /* Companions: the optional tools Reader works with (AI-TTS, Colorful Language, wide-md, git-locks),
-   their status in Behind the scenes, and the calm "not installed" prompt a missing feature shows.
+   their status in Reader Admin › Service & tools, and the calm "not installed" prompt a missing feature shows.
    Installs run as maintenance jobs on the server (/api/companions); this file only asks for them. */
 import {useEffect, useRef, useState} from 'react';
 import {CheckIcon, ChevronRightIcon, CopyIcon, ExternalLinkIcon, ListChecksIcon} from 'lucide-react';
@@ -45,7 +45,7 @@ function dismissedSet():Set<string>{try{return new Set(JSON.parse(localStorage.g
 export function isDismissed(name:string){return dismissedSet().has(name);}
 export function setDismissed(name:string,value=true){try{const set=dismissedSet();if(value)set.add(name);else set.delete(name);localStorage.setItem(DISMISSED,JSON.stringify([...set]));}catch{/* Private windows: the prompt shows again. */}}
 
-// Behind the scenes opens a card with its guide, path form or confirmation already showing.
+// Reader Admin opens a card with its guide, path form or confirmation already showing.
 let focus:{name:string;panel:string}|null=null;const focusListeners=new Set<()=>void>();
 export function focusCompanion(name:string,panel='guide'){focus={name,panel};focusListeners.forEach(l=>l());}
 

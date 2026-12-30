@@ -12,7 +12,7 @@ Contents: [HTTP routes](#http-routes) · [POST actions](#post-actions) · [reque
 
 ## HTTP routes
 
-100 method+path routes in `src/reader_mcp/web.py` (`WebHandler.handle_request` and its stream methods). `*` marks a prefix
+107 method+path routes in `src/reader_mcp/web.py` (`WebHandler.handle_request` and its stream methods). `*` marks a prefix
 route. **Pool** is the admission gate (`WebHandler.admission`). **Handler** is the WebLibrary attribute it calls, with the
 owning class. **Existing tests** counts browser suites (`tests/web_*.cjs`, `tests/*.test.mjs`) and pytest files naming the path;
 **Contract** names the `tests/contract/` files that call it.
@@ -22,103 +22,110 @@ owning class. **Existing tests** counts browser suites (`tests/web_*.cjs`, `test
 | GET | `/api/chat/stream` | streams (4, refuse 429) | id (SSE: hello, state, started, delta, posted, done, commit, ping) | conversations.chats.read, conversations.runner.wait | 400, 403, 429 | 0 / 3 | chat-heartbeat, chat-stream |
 | GET | `/api/jobs/stream` | streams (4, refuse 429) | id, after (SSE: hello, event, ping, end) | jobs.detail, jobs.events, jobs.live.wait | 400, 403, 429 | 0 / 1 | read |
 | POST | `/api/inbox/deliveries` | expensive (8, refuse 429) | — | — | — | 0 / 3 | **gap** |
-| POST | `/api/annotations` | expensive (8, refuse 429) | — | annotations.dispatch (Annotations) | — | 4 / 1 | vault-files, write |
-| POST | `/api/seen` | expensive (8, refuse 429) | — | engagement.seen (Engagement) | — | 11 / 2 | security, write |
+| POST | `/api/annotations` | expensive (8, refuse 429) | — | annotations.dispatch (Annotations) | — | 5 / 1 | vault-files, write |
+| POST | `/api/seen` | expensive (8, refuse 429) | — | engagement.seen (Engagement) | — | 13 / 2 | security, write |
+| POST | `/api/named-bookmarks` | expensive (8, refuse 429) | path | path, digest | — | 1 / 1 | **gap** |
 | POST | `/api/bookmark` | expensive (8, refuse 429) | source_sha256, path | digest, bookmarks.save (Bookmarks) | — | 8 / 2 | write |
 | POST | `/api/themes` | expensive (8, refuse 429) | — | themes.dispatch (Themes) | — | 2 / 4 | write |
 | POST | `/api/speech-voices` | expensive (8, refuse 429) | voice | speech.choose_voice (Speech) | — | 1 / 1 | **gap** |
 | POST | `/api/speak` | expensive (8, refuse 429) | path, source_sha256, scope, start, end, page, voice | speak | — | 0 / 2 | write |
-| POST | `/api/speak/*` | expensive (8, refuse 429) | action | speech.control (Speech) | — | 0 / 2 | write |
-| POST | `/api/chat` | expensive (8, refuse 429) | participant | conversations.dispatch (Conversations) | — | 2 / 5 | chat-heartbeat, chat-stream, vault-files |
-| POST | `/api/prose` | expensive (8, refuse 429) | — | colorize | — | 1 / 4 | write |
-| POST | `/api/queue` | expensive (8, refuse 429) | participant, action, path, index, request_id, added_by, reason, current | queue.change (ReadingQueue), queue_view | — | 3 / 3 | write |
-| POST | `/api/history` | expensive (8, refuse 429) | action, participant, path, sha256 | digest, queue.opened (ReadingQueue), queue.hide (ReadingQueue) | — | 2 / 3 | write |
+| POST | `/api/speak/*` | expensive (8, refuse 429) | action | speech.control (Speech) | — | 1 / 2 | write |
+| POST | `/api/chat` | expensive (8, refuse 429) | participant | conversations.dispatch (Conversations) | — | 3 / 5 | chat-heartbeat, chat-stream, vault-files |
+| POST | `/api/prose` | expensive (8, refuse 429) | — | colorize | — | 2 / 4 | write |
+| POST | `/api/queue` | expensive (8, refuse 429) | participant, action, path, index, request_id, added_by, reason, current | queue.change (ReadingQueue), queue_view | — | 4 / 3 | write |
+| POST | `/api/history` | expensive (8, refuse 429) | action, participant, path, sha256 | digest, queue.opened (ReadingQueue), queue.hide (ReadingQueue) | — | 3 / 3 | write |
 | POST | `/api/maintenance` | expensive (8, refuse 429) | action, kind | maintenance.start (Maintenance) | — | 5 / 2 | write |
 | POST | `/api/companions` | expensive (8, refuse 429) | — | companions.dispatch (Companions) | — | 1 / 3 | write |
-| POST | `/api/inbox` | expensive (8, refuse 429) | action, sandbox_mode, arrivals, arrival, choice | inbox.start (InboxView), inbox.stop (InboxView), inbox.choose (InboxView) | — | 5 / 5 | write |
-| POST | `/api/local-model` | expensive (8, refuse 429) | — | local_model.dispatch (LocalModel) | — | 1 / 3 | write |
+| POST | `/api/inbox` | expensive (8, refuse 429) | action, sandbox_mode, arrivals, arrival, choice | inbox.start (InboxView), inbox.stop (InboxView), inbox.choose (InboxView) | — | 6 / 5 | write |
+| POST | `/api/local-model` | expensive (8, refuse 429) | — | local_model.dispatch (LocalModel) | — | 2 / 3 | write |
+| POST | `/api/llm-check` | expensive (8, refuse 429) | — | llm_check.run (LLMCheck) | — | 0 / 0 | **gap** |
 | POST | `/api/upload-settings` | expensive (8, refuse 429) | — | — | — | 0 / 0 | **gap** |
-| POST | `/api/model-chain` | expensive (8, refuse 429) | — | — | — | 1 / 1 | **gap** |
+| POST | `/api/task-models` | expensive (8, refuse 429) | — | — | — | 1 / 0 | **gap** |
+| POST | `/api/model-chain` | expensive (8, refuse 429) | — | — | — | 2 / 1 | **gap** |
 | POST | `/api/private` | expensive (8, refuse 429) | — | — | — | 2 / 2 | **gap** |
-| POST | `/api/delivery-tokens` | expensive (8, refuse 429) | — | — | — | 0 / 1 | **gap** |
-| POST | `/api/art` | expensive (8, refuse 429) | participant | art.dispatch (Studio) | — | 5 / 2 | write |
+| POST | `/api/delivery-tokens` | expensive (8, refuse 429) | — | — | — | 0 / 2 | **gap** |
+| POST | `/api/art` | expensive (8, refuse 429) | participant | art.dispatch (Studio) | — | 6 / 2 | write |
 | POST | `/api/writing` | expensive (8, refuse 429) | participant | writing.dispatch (Writing) | — | 3 / 2 | write |
-| POST | `/api/jobs` | expensive (8, refuse 429) | — | jobs.dispatch (CodingJobs) | — | 1 / 2 | write |
-| POST | `/api/repositories` | expensive (8, refuse 429) | — | jobs.configure (CodingJobs) | — | 0 / 2 | write |
+| POST | `/api/jobs` | expensive (8, refuse 429) | — | jobs.dispatch (CodingJobs) | — | 2 / 2 | write |
+| POST | `/api/repositories` | expensive (8, refuse 429) | — | jobs.configure (CodingJobs) | — | 1 / 2 | write |
 | POST | `/api/quiz` | expensive (8, refuse 429) | participant | quizzes.dispatch (Quizzes) | — | 1 / 2 | write |
 | POST | `/api/prompt` | expensive (8, refuse 429) | participant | prompts.dispatch (Prompts) | — | 0 / 1 | write |
 | POST | `/api/service` | expensive (8, refuse 429) | action | service.act (Service) | — | 0 / 2 | write |
 | GET | `/api/library` | reads (32, wait 5.0 s then 429) | participant | bootstrap | — | 16 / 4 | read, security |
 | GET | `/api/token` | reads (32, wait 5.0 s then 429) | — | — | — | 1 / 1 | security |
-| GET | `/api/document` | reads (32, wait 5.0 s then 429) | — — when `parsed.path == '/api/document' and args.get('path', '').startswith('private/')` | — | — | 12 / 6 | read, security, vault-files, write |
-| GET | `/api/document` | reads (32, wait 5.0 s then 429) | path, participant | document | — | 12 / 6 | read, security, vault-files, write |
+| GET | `/api/document` | reads (32, wait 5.0 s then 429) | — — when `parsed.path == '/api/document' and args.get('path', '').startswith('private/')` | — | — | 14 / 6 | read, security, vault-files, write |
+| GET | `/api/document` | reads (32, wait 5.0 s then 429) | path, participant | document | — | 14 / 6 | read, security, vault-files, write |
 | GET | `/api/search` | expensive (8, refuse 429) | q, mode, path_prefix, participant | search, search_read_status | — | 3 / 2 | read |
 | GET | `/api/search/page` | expensive (8, refuse 429) | project[], author[], type[], (other filter keys), q, mode, offset, limit, participant | search_page | — | 1 / 3 | read |
 | GET | `/api/discussion` | reads (32, wait 5.0 s then 429) | path, participant | annotations.list (Annotations), engagement.attention (Engagement) | — | 5 / 2 | read |
+| GET | `/api/away` | reads (32, wait 5.0 s then 429) | participant, expected_snapshot | away | — | 0 / 1 | **gap** |
+| GET | `/api/highlights` | reads (32, wait 5.0 s then 429) | include_others, participant, order, path, document, project, kind, since, until, expected_snapshot | highlights | — | 0 / 0 | **gap** |
 | GET | `/api/resolve-batch` | reads (32, wait 5.0 s then 429) | from | resolve_many | — | 1 / 2 | read |
 | GET | `/api/portable-links` | reads (32, wait 5.0 s then 429) | path, sha256 | path, digest | — | 2 / 1 | **gap** |
 | GET | `/api/embeds` | reads (32, wait 5.0 s then 429) | depth, from, target[], ancestor[] | embeds | — | 1 / 3 | read |
-| GET | `/api/resolve` | reads (32, wait 5.0 s then 429) | from, target | resolve | — | 1 / 3 | read |
+| GET | `/api/resolve` | reads (32, wait 5.0 s then 429) | from, target | resolve | — | 2 / 3 | read |
 | GET | `/api/themes` | reads (32, wait 5.0 s then 429) | — | themes.list (Themes) | — | 2 / 4 | read, write |
 | GET | `/api/maintenance` | reads (32, wait 5.0 s then 429) | — | maintenance.status (Maintenance), local_model.brief (LocalModel) | — | 5 / 2 | read, write |
 | GET | `/api/readers` | expensive (8, refuse 429) | path, participant | readers | — | 2 / 2 | read |
 | GET | `/api/speech-voices` | reads (32, wait 5.0 s then 429) | — | speech.voices (Speech) | — | 1 / 1 | **gap** |
-| GET | `/api/speak/*` | reads (32, wait 5.0 s then 429) | — | speech.get (Speech) | — | 0 / 2 | read |
-| GET | `/api/inbox` | reads (32, wait 5.0 s then 429) | — | inbox.status (InboxView) | — | 5 / 5 | read, write |
+| GET | `/api/speak/*` | reads (32, wait 5.0 s then 429) | — | send_file(raw), speech.segment_audio (Speech), speech.get (Speech) | 404 | 1 / 2 | read |
+| GET | `/api/inbox` | reads (32, wait 5.0 s then 429) | — | inbox.status (InboxView) | — | 6 / 5 | read, write |
 | GET | `/api/inbox/deliveries` | reads (32, wait 5.0 s then 429) | id | delivery_tokens.verify | 401 | 0 / 3 | **gap** |
-| GET | `/api/delivery-tokens` | reads (32, wait 5.0 s then 429) | — | delivery_tokens.list | 404 | 0 / 1 | **gap** |
+| GET | `/api/delivery-tokens` | reads (32, wait 5.0 s then 429) | — | delivery_tokens.list | 404 | 0 / 2 | **gap** |
 | GET | `/api/private` | reads (32, wait 5.0 s then 429) | — — when `parsed.path == '/api/private' or parsed.path == '/api/private/item' or parsed.path == '/api/private/file'` | — | — | 2 / 2 | **gap** |
 | GET | `/api/private/item` | reads (32, wait 5.0 s then 429) | — — when `parsed.path == '/api/private' or parsed.path == '/api/private/item' or parsed.path == '/api/private/file'` | — | — | 0 / 2 | **gap** |
 | GET | `/api/private/file` | reads (32, wait 5.0 s then 429) | — — when `parsed.path == '/api/private' or parsed.path == '/api/private/item' or parsed.path == '/api/private/file'` | — | — | 0 / 1 | **gap** |
 | GET | `/api/upload-settings` | reads (32, wait 5.0 s then 429) | — | — | — | 0 / 0 | **gap** |
-| GET | `/api/model-chain` | reads (32, wait 5.0 s then 429) | — | — | — | 1 / 1 | **gap** |
+| GET | `/api/task-models` | reads (32, wait 5.0 s then 429) | — | — | — | 1 / 0 | **gap** |
+| GET | `/api/model-chain` | reads (32, wait 5.0 s then 429) | — | — | — | 2 / 1 | **gap** |
 | GET | `/api/links` | reads (32, wait 5.0 s then 429) | path | backlinks | — | 1 / 2 | read |
-| GET | `/api/preview` | reads (32, wait 5.0 s then 429) | path, fragment, participant | preview | — | 0 / 1 | read |
+| GET | `/api/preview` | reads (32, wait 5.0 s then 429) | path, fragment, participant | preview | — | 1 / 1 | read |
 | GET | `/api/link-counts` | reads (32, wait 5.0 s then 429) | — | link_counts | — | 0 / 1 | read |
-| GET | `/api/chats` | expensive (8, refuse 429) | path | conversations.list (Conversations) | — | 1 / 5 | read, vault-files |
-| GET | `/api/chat` | expensive (8, refuse 429) | id | conversations.get (Conversations) | — | 2 / 5 | chat-stream, read, vault-files |
+| GET | `/api/chats` | expensive (8, refuse 429) | path | conversations.list (Conversations) | — | 2 / 5 | read, vault-files |
+| GET | `/api/chat` | expensive (8, refuse 429) | id | conversations.get (Conversations) | — | 3 / 5 | chat-stream, read, vault-files |
 | GET | `/api/quiz` | expensive (8, refuse 429) | participant, path, task | quiz | — | 1 / 2 | read |
 | GET | `/api/prompt` | expensive (8, refuse 429) | participant, path, voice, task | prompt | — | 0 / 1 | read |
 | GET | `/api/writing` | expensive (8, refuse 429) | participant, responds_to | writing.list (Writing) | — | 3 / 2 | read, write |
-| GET | `/api/local-model` | reads (32, wait 5.0 s then 429) | — | local_model.status (LocalModel) | — | 1 / 3 | read |
+| GET | `/api/local-model` | reads (32, wait 5.0 s then 429) | — | local_model.status (LocalModel) | — | 2 / 3 | read |
+| GET | `/api/llm-check` | reads (32, wait 5.0 s then 429) | id | llm_check.status (LLMCheck) | — | 0 / 0 | **gap** |
 | GET | `/api/inbox/events` | reads (32, wait 5.0 s then 429) | after | inbox.events (InboxView) | — | 1 / 3 | read, write |
 | GET | `/api/chat/raw` | expensive (8, refuse 429) | id, turn | conversations.raw (Conversations) | — | 0 / 3 | read |
-| GET | `/api/prose` | expensive (8, refuse 429) | — | prose.status (Prose) | — | 1 / 4 | read |
+| GET | `/api/prose` | expensive (8, refuse 429) | — | prose.status (Prose) | — | 2 / 4 | read |
 | GET | `/api/companions` | reads (32, wait 5.0 s then 429) | name | companions.status (Companions) | — | 1 / 3 | read |
 | GET | `/api/companions/log` | reads (32, wait 5.0 s then 429) | name | companions.log (Companions) | — | 0 / 2 | read |
-| GET | `/api/health` | ungated | — | service.health | — | 0 / 3 | read, security |
+| GET | `/api/health` | ungated | — | service.health | — | 0 / 4 | read, security |
 | GET | `/api/service` | expensive (8, refuse 429) | — | service.status (Service), service.health | — | 0 / 2 | read, security |
 | GET | `/api/next` | expensive (8, refuse 429) | path, participant | next_reads | — | 1 / 3 | read |
 | GET | `/api/standfirst` | reads (32, wait 5.0 s then 429) | path | magazine.standfirst (Magazine) | — | 1 / 2 | read |
-| GET | `/api/art` | reads (32, wait 5.0 s then 429) | path, edition, generation | art.art (Studio) | — | 5 / 2 | read, write |
+| GET | `/api/art` | reads (32, wait 5.0 s then 429) | path, edition, generation | art.art (Studio) | — | 6 / 2 | read, write |
 | GET | `/api/art/prompt` | reads (32, wait 5.0 s then 429) | path, edition, generation | art.prompts (Studio) | — | 1 / 2 | read |
-| GET | `/api/art/jobs` | reads (32, wait 5.0 s then 429) | — | art.status (Studio) | — | 3 / 2 | read |
+| GET | `/api/art/jobs` | reads (32, wait 5.0 s then 429) | — | art.status (Studio) | — | 4 / 2 | read |
 | GET | `/api/art/still` | reads (32, wait 5.0 s then 429) | path, edition, generation | send_file(raw), art.still_file (Studio) | — | 0 / 3 | read |
-| GET | `/api/jobs` | reads (32, wait 5.0 s then 429) | repo, state, path, block | jobs.runs (CodingJobs) | — | 1 / 2 | read |
+| GET | `/api/jobs` | reads (32, wait 5.0 s then 429) | repo, state, path, block | jobs.runs (CodingJobs) | — | 2 / 2 | read |
 | GET | `/api/jobs/actions` | reads (32, wait 5.0 s then 429) | path | jobs.actions (CodingJobs) | — | 0 / 1 | read |
 | GET | `/api/jobs/run` | reads (32, wait 5.0 s then 429) | id | jobs.detail (CodingJobs) | — | 1 / 1 | read |
 | GET | `/api/jobs/events` | reads (32, wait 5.0 s then 429) | id | jobs.events (CodingJobs) | — | 0 / 1 | read |
 | GET | `/api/jobs/artifact` | reads (32, wait 5.0 s then 429) | id, name | jobs.artifact (CodingJobs) | — | 1 / 1 | read |
-| GET | `/api/repositories` | reads (32, wait 5.0 s then 429) | check | jobs.repositories (CodingJobs) | — | 0 / 2 | read |
+| GET | `/api/repositories` | reads (32, wait 5.0 s then 429) | check | jobs.repositories (CodingJobs) | — | 1 / 2 | read |
 | GET | `/api/logs` | reads (32, wait 5.0 s then 429) | kind, cursor | — | — | 0 / 2 | read |
 | GET | `/api/logs/run` | reads (32, wait 5.0 s then 429) | path | — | — | 0 / 1 | read |
 | GET | `/api/logs/artifact` | reads (32, wait 5.0 s then 429) | path, name | — | — | 0 / 1 | read |
 | GET | `/api/shape` | expensive (8, refuse 429) | path | shapes.shape (Shapes) | — | 0 / 1 | read |
 | GET | `/api/issue` | reads (32, wait 5.0 s then 429) | start, end | magazine.issue (Magazine) | — | 0 / 3 | read |
 | GET | `/api/editions` | reads (32, wait 5.0 s then 429) | path | family | — | 0 / 2 | read |
-| GET | `/api/versions` | reads (32, wait 5.0 s then 429) | path, participant, hashes | explore | — | 2 / 4 | read |
+| GET | `/api/versions` | reads (32, wait 5.0 s then 429) | path, participant, hashes | explore | — | 3 / 4 | read |
 | GET | `/api/version` | reads (32, wait 5.0 s then 429) | path, commit | version | — | 0 / 3 | read |
 | GET | `/api/changes?a&b` | reads (32, wait 5.0 s then 429) | a, b — when `parsed.path == '/api/changes' and ('a' in args or 'b' in args)` | compare_refs | — | 0 / 4 | read |
 | GET | `/api/changes` | reads (32, wait 5.0 s then 429) | path, participant, against, successor | changes | — | 0 / 4 | read |
 | GET | `/api/editions/diagnostics` | reads (32, wait 5.0 s then 429) | — | editions.diagnostics (Editions) | — | 0 / 2 | read |
-| GET | `/api/queue` | reads (32, wait 5.0 s then 429) | participant, current | queue_view | — | 3 / 3 | read |
-| GET | `/api/history` | reads (32, wait 5.0 s then 429) | participant, cursor, filter, tz | history_view | — | 2 / 3 | read |
+| GET | `/api/queue` | reads (32, wait 5.0 s then 429) | participant, current | queue_view | — | 4 / 3 | read |
+| GET | `/api/history` | reads (32, wait 5.0 s then 429) | participant, cursor, filter, tz | history_view | — | 3 / 3 | read |
 | GET | `/api/fonts` | reads (32, wait 5.0 s then 429) | q | themes.search (Themes) | — | 0 / 1 | read |
 | GET | `/fonts/*` | ungated | — — when `parsed.path.startswith('/fonts/') and parsed.path.count('/') == 3` | send_file, themes.font_file (Themes) | — | 1 / 2 | read, security |
 | GET | `/api/file` | reads (32, wait 5.0 s then 429) | path, download | path, send_file(raw) | — | 4 / 4 | read, security |
 | GET | `/api/attachment/*` | reads (32, wait 5.0 s then 429) | — | path, send_file | — | 1 / 2 | **gap** |
 | GET | `/` | ungated | — — when `parsed.path == '/' or parsed.path.startswith('/assets/')` | send_file | 404 | (page shell) | read, security |
-| GET | `/assets/*` | ungated | — — when `parsed.path == '/' or parsed.path.startswith('/assets/')` | send_file | 404 | 17 / 2 | read, security, write |
+| GET | `/assets/*` | ungated | — — when `parsed.path == '/' or parsed.path.startswith('/assets/')` | send_file | 404 | 25 / 2 | read, security, write |
 
 ## POST actions
 
@@ -127,10 +134,10 @@ the action accepts beyond `action`, where the code lists them.
 
 | Class (module) | Action: accepted fields |
 | - | - |
-| Annotations (`src/reader_mcp/annotations.py`) | `attention`; `seen`; `list`; `create`; `reply`; `resolve` |
+| Annotations (`src/reader_mcp/annotations.py`) | `list`: path; `create`: comment, end, expected_sha256, kind, owner, path, request_id, start; `reply`: author, body, reply_to, request_id, thread_id; `resolve`: expected_revision, resolved, thread_id; `attention`: limit, offset, participant, path; `seen`: items, participant, read |
 | CodingJobs (`src/reader_mcp/coding_api.py`) | `submit`; `stop` |
 | Companions (`src/reader_mcp/companions.py`) | `check`: name; `install`: name; `update`: name; `start`: name; `set-path`: name, path |
-| Conversations (`src/reader_mcp/voice_runner.py`) | `create`; `send`; `paste`; `cancel`; `retry`; `hand`; `settings`; `hush` |
+| Conversations (`src/reader_mcp/voice_runner.py`) | `create`: author, path, request_id, reuse; `send`: author, body, id, reply_to, request_id; `paste`: body, id, request_id, voice; `cancel`: id, turn_id; `retry`: id, message_id; `hand`: decision, id, message_id; `settings`: chime_ins, id; `hush`: id |
 | LocalModel (`src/reader_mcp/local_model.py`) | `server-start`; `server-stop`; `load`: model; `unload`: model; `enqueue`: path, scope, task; `run`: task; `pause`: task; `cancel`: id; `clear`: task; `prune`: task; `settings`: settings |
 | Prompts (`src/reader_mcp/prompts.py`) | `generate` |
 | Quizzes (`src/reader_mcp/quizzes.py`) | `generate`: difficulty, path, regenerate, request_id, voice; `review`: answer, edition, path, question_id, quiz_id, request_id, voice; `result`: answers, edition, expected_sha256, path, quiz_id, reviews |
@@ -186,7 +193,7 @@ prompts are registered. `--inline-only` makes
 | `reader_ingest` | submission: Submission | readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False | Deliver a report and explicitly selected local attachments to Reader's inbox. |
 | `reader_status` | request_id: str | readOnlyHint=True, openWorldHint=False | Look up a delivery UUID, location, filing state, and current payload integrity. |
 | `reader_search` | query: str, mode: Mode = 'hybrid', limit: int = 10, path_prefix: str = 'library/' | readOnlyHint=True, openWorldHint=False | Search indexed library paths and contents with keyword, fuzzy, or semantic matching. |
-| `reader_read` | path: str, start_line: int = 1, limit: int = 100, page: int \| None = None, expected_sha256: str \| None = None | readOnlyHint=True, openWorldHint=False | Read a library-relative source path, optionally verifying the search-result hash. |
+| `reader_read` | path: str, start_line: int = 1, limit: int = 100, page: int \| None = None, expected_sha256: str \| None = None, start_offset: int = 0 | readOnlyHint=True, openWorldHint=False | Read a library-relative source path, optionally verifying the search-result hash. |
 | `reader_curation` | participant: str, key: str \| None = None, offset: int = 0, limit: int = 25, since: str \| None = None, expected_snapshot: str \| None = None | readOnlyHint=True, openWorldHint=False | Discover filed works pending this curator, or inspect one work's exact source hashes. |
 | `reader_curate` | participant: str, key: str, expected_version: str, status: str, coverage: list[dict], note: str = '' | readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False | Record this curator's explicit scanned/studied coverage of the exact work version. |
 | `reader_attention` | participant: str, path: str \| None = None, offset: int = 0, limit: int = 100 | readOnlyHint=True, openWorldHint=False | List unread discussion summaries, or a document's versioned content and seen-by receipts. Never marks read. |
@@ -199,12 +206,12 @@ prompts are registered. `--inline-only` makes
 
 ## CLI
 
-`reader` (`reader_mcp.cli:main`, also `python -m reader_mcp.cli`). Global `--root` (or `READER_ROOT`). Prints one JSON document
+`reader` (`reader_mcp.cli:main`, also `python -m reader_mcp.cli`). Global `--root` (else `READER_ROOT`, the user default, the checkout binding). Prints one JSON document
 on stdout; errors print `Reader: <message>` on stderr and exit 1 (`browse --check` stale and `validate-metadata` invalid also exit 1).
 
 | Command | Option | Details |
 | - | - | - |
-| (global) | `--root` | default=os.environ.get('READER_ROOT') |
+| (global) | `--root` |  |
 | ingest | — | Read a submission JSON file; use - for stdin |
 | ingest | `request` |  |
 | annotate | — | Read/write shared passage annotations from JSON; - reads stdin |
@@ -217,9 +224,10 @@ on stdout; errors print `Reader: <message>` on stderr and exit 1 (`browse --chec
 | repair-links | `--apply` | action='store_true' |
 | repair-links | `--git-root` | type=Path |
 | repair-links | `--image-root` | type=Path; action='append'; default=[] |
-| inbox | — | Start, inspect or stop deterministic inbox processing |
+| inbox | — | Start, inspect, sync or stop deterministic inbox processing |
 | inbox | `action` | choices=['start', 'status', 'stop', 'hold', 'release', 'allow-cloud… |
 | inbox | `arrival` | nargs='?' |
+| inbox | `--trust-repo` | action='store_true' |
 | status | — | Inspect a receipt by UUID |
 | status | `request_id` |  |
 | serve | — | Run the local MCP server over stdio |
@@ -247,6 +255,7 @@ on stdout; errors print `Reader: <message>` on stderr and exit 1 (`browse --chec
 | read | — | Read source text at a search result |
 | read | `path` |  |
 | read | `--start-line` | type=int; default=1 |
+| read | `--start-offset` | type=int; default=0 |
 | read | `--limit` | type=int; default=100 |
 | read | `--page` | type=int |
 | read | `--expected-sha256` |  |
@@ -278,19 +287,46 @@ on stdout; errors print `Reader: <message>` on stderr and exit 1 (`browse --chec
 | queue add | `--reason` |  |
 | queue list | — | Print Now reading, Queued and Suggested |
 | queue list | `--participant` | required=True |
+| container | — | Set up, check or recover a registered coding devcontainer |
+| container | `--dir` |  |
+| container | `--port` | type=int |
+| container | `--open` | action='store_true' |
+| container | `--keep` | action='store_true' |
+| container | `--no-serve` | action='store_true' |
+| container | `--semantic` | action='store_true' |
+| container | `--export-static` | metavar='DIR' |
+| container | `--base-path` | default='/' |
+| container | `--site-url` |  |
+| container-image | — | Prepare Reader’s fixed managed image from cached pinned bases |
+| container-image | `--lock-store` | required=True |
+| doctor | — | Report what is installed and what each gap disables; changes nothing |
+| doctor | `--json` | action='store_true' |
+| init | — | Create a ready Reader vault or adopt an existing folder |
+| init | `path` | nargs='?' |
+| init | `--adopt` | action='store_true' |
+| init | `--trust-repo` | action='store_true' |
+| init | `--obsidian` | action='store_true' |
+| init | `--yes` | action='store_true' |
+| init | `--no-open` | action='store_true' |
+| init | `--port` | type=int; default=8766 |
+| init | `--json` | action='store_true' |
+| config | — | Read or change this user's Reader settings |
 
 ### Script and module entry points
 
 | File | Purpose (docstring) |
 | - | - |
+| `scripts/changelog_guard.py` | Fail when a pull request or push changes CHANGELOG.md, which only the release workflow writes. |
 | `scripts/check_container.py` | Run bounded copy-isolated checks using existing Python and Node Docker images. |
+| `scripts/demo_image.py` | Prepare a fresh Docker build context from Reader's synthetic static demo. |
 | `scripts/fetch_private_bridge.py` | Download the private shelf's pinned packages into .reader/npm-cache, so tests/web_private.cjs installs them offline. |
 | `scripts/generate_circle_mark.py` | Outline Reader's bundled Newsreader r into a theme-aware circle mark. |
-| `scripts/install.py` | Bind this code checkout to a private vault and install its local Codex integrations. |
+| `scripts/install.py` | Bind this code checkout to a private vault and install its local MCP integrations (Codex, Claude Code, or print config). |
 | `scripts/install_wide_md.py` | Build a pinned wide-md locally with bounded, monitored output and no global install. |
 | `scripts/port_inventory.py` | Mechanically inventory the Python Reader surface for the TypeScript port (D1). |
 | `scripts/reader_paths.py` | Resolve the software checkout separately from the user's private vault. |
 | `scripts/reader_service.py` | Run Reader web as an always-on macOS LaunchAgent, kept current by a smoke-gated updater, |
+| `scripts/release_changelog.py` | Write CHANGELOG.md for a release from the `## Changelog` sections of the pull requests it contains. |
 | `scripts/run_browser_suites.py` | Run the browser suites (tests/web_*.cjs) in parallel and report the result. |
 | `scripts/start_web.py` | Launch Reader web against the existing private-vault binding. |
 | `scripts/stray_work.py` | Report finished work that has not reached the base branch, and checkouts that can go. Reports only. |
@@ -302,6 +338,8 @@ on stdout; errors print `Reader: <message>` on stderr and exit 1 (`browse --chec
 | `src/reader_mcp/cli.py` | CLI fallback and stdio server entry point. |
 | `src/reader_mcp/inbox_runner.py` | Supervise one deterministic, model-assisted intake batch per vault. |
 | `src/reader_mcp/intake.py` | Deterministic inbox worker. The first available model in the chain supplies one validated editorial decision per bundle. |
+| `src/reader_mcp/llm_check.py` | Bounded, ephemeral chat with the saved provider; never grants the model tools. |
+| `src/reader_mcp/pdf_worker.py` | Extract a bounded PDF excerpt from snapshot-bound bytes in a disposable child. |
 
 `scripts/reader_service.py` arguments:
 
@@ -351,7 +389,9 @@ on stdout; errors print `Reader: <message>` on stderr and exit 1 (`browse --chec
 | Command | Option | Details |
 | - | - | - |
 | (top) | `--vault` | required=True; type=Path |
+| (top) | `--agent` | action='append'; choices=('codex', 'claude', 'print') |
 | (top) | `--replace-existing` | action='store_true' |
+| (top) | `--yes` | action='store_true' |
 
 `scripts/start_web.py` arguments:
 
@@ -379,8 +419,11 @@ The Obsidian plugin, skills and scripts invoke these CLI subcommands and modules
 | `plugins/reader/src/main.ts` | reading-copy |
 | `plugins/reader/src/main.ts` | search |
 | `plugins/reader/src/main.ts` | status |
+| `scripts/check_container.py` | web |
+| `scripts/demo_image.py` | module cli |
 | `scripts/install.py` | module cli |
 | `scripts/install.py` | serve |
+| `scripts/reader_paths.py` | module cli |
 | `scripts/start_web.py` | module web |
 | `scripts/verify_installation.py` | ingest |
 | `scripts/verify_installation.py` | module cli |
@@ -399,10 +442,12 @@ The Obsidian plugin, skills and scripts invoke these CLI subcommands and modules
 | `skills/reader/scripts/remote.py` | serve |
 | `skills/reader/scripts/remote.py` | status |
 | `skills/reflective-reading/scripts/annotate_quote.py` | annotate |
+| `skills/reflective-reading/scripts/annotate_quote.py` | module cli |
 | `skills/reflective-reading/scripts/read_session.py` | read |
 | `skills/reflective-reading/scripts/read_session.py` | status |
 | `skills/upkeep/scripts/check.py` | annotate |
 | `skills/upkeep/scripts/check.py` | curation |
+| `skills/upkeep/scripts/check.py` | module cli |
 | `skills/upkeep/scripts/check.py` | status |
 | `skills/you-got-mail/scripts/process.py` | module cli |
 | `skills/you-got-mail/scripts/process.py` | status |
@@ -419,33 +464,46 @@ String literals joined with `/` or shaped like vault paths. A starting point for
 | `src/reader_mcp/arrival_choices.py` | `.reader/arrival-choices.json` |
 | `src/reader_mcp/art.py` | `.reader`, `/favorite.json`, `art`, `brief.md`, `favorite.json`, `jobs.json`, `jobs.next.json`, `library/`, `prompts`, `provenance.json`, `repair-errors.txt`, `run.lock`, `scene-errors.txt`, `scene.json`, `staging`, `still.png`, `tmp`, `work` |
 | `src/reader_mcp/art_scene.py` | `art-scene.v1.json` |
-| `src/reader_mcp/bookmarks.py` | `*.json`, `bookmarks`, `library/` |
+| `src/reader_mcp/bookmarks.py` | `*.json`, `bookmarks`, `library/`, `named-bookmarks` |
 | `src/reader_mcp/browse.py` | `*.txt`, `.reader`, `README.md`, `browse.lock`, `catalog`, `catalog/metadata`, `coverage.json`, `index.md`, `indexes`, `intake-inspection.md`, `intake-record.md`, `library`, `originals/*.txt`, `preservation.md`, `reading-notes.md`, `reading-record.md`, `receipt.json`, `settings.json` |
 | `src/reader_mcp/catalog.py` | `.reader`, `.reader/catalog-migration-backup/`, `catalog`, `catalog.lock`, `catalog.sqlite3`, `catalog/`, `catalog/index.md`, `catalog/metadata`, `catalog/metadata/`, `index.md`, `library`, `library/`, `library/connections/`, `library/reactions/`, `library/reflections/`, `preservation.json`, `reading-record.md`, `receipt.json` |
 | `src/reader_mcp/chats.py` | `*.json`, `.reader`, `chat-commit.lock`, `chats`, `chats.lock`, `chats/`, `voice-runner` |
+| `src/reader_mcp/citations.py` | `citations` |
 | `src/reader_mcp/cli.py` | `catalog`, `curation`, `inbox`, `library`, `library/` |
+| `src/reader_mcp/coding_container.py` | `/last-message.md`, `git.log`, `last-message.md`, `stderr.log`, `stdin.txt`, `stdout.jsonl`, `system.txt` |
 | `src/reader_mcp/coding_jobs.py` | `.reader/coding-jobs`, `admit.lock`, `events.jsonl`, `events.jsonl.partial`, `git.log`, `last-message.md`, `meta.json`, `prompt.txt`, `request.json`, `result.json`, `stderr.log`, `stdout.jsonl`, `system.txt`, `verify.log` |
 | `src/reader_mcp/coding_publish.py` | `verify.log` |
 | `src/reader_mcp/coding_store.py` | `*.json`, `.reader/coding-jobs`, `events.jsonl`, `events.jsonl.gz`, `events.jsonl.partial`, `requests`, `runs` |
 | `src/reader_mcp/coding_workflow.py` | `git.log`, `last-message.md`, `stderr.log`, `stdin.txt`, `stdout.jsonl`, `system.txt` |
 | `src/reader_mcp/companions.py` | `.cargo/bin/cargo`, `.local/bin/ai-tts`, `.reader`, `.reader/companions.json`, `.reader/tooling`, `HEAD`, `Library/LaunchAgents`, `bin`, `bin/colorful`, `bin/wide-md`, `colorful-language`, `colorful-target`, `colorful.json`, `companions.json`, `companions.lock`, `git-locks`, `installed.json`, `logs`, `objects`, `release/colorful`, `scripts/install_wide_md.py`, `setup.lock` |
+| `src/reader_mcp/container_image.py` | `HEAD`, `build.log`, `cache`, `context`, `objects`, `runtime_image`, `tmp` |
+| `src/reader_mcp/container_registry.py` | `HEAD`, `\.devcontainer\.json\|\.devcontainer/(?:[^/]+/)?devcontainer\.json`, `objects` |
+| `src/reader_mcp/container_reset.py` | `.reader/coding-jobs`, `.reader/container-runtime`, `reset.json`, `setup.json`, `setup.lock` |
+| `src/reader_mcp/container_runtime.py` | `.reader/container-runtime`, `cache`, `cli`, `devcontainer.json`, `tmp` |
+| `src/reader_mcp/container_setup.py` | `setup.json`, `setup.lock` |
+| `src/reader_mcp/container_state.py` | `reset.json` |
 | `src/reader_mcp/curation.py` | `*.json`, `.reader`, `catalog`, `curation`, `curation.lock`, `index.md`, `intake-inspection.json`, `intake-inspection.md`, `intake-record.md`, `library/`, `preservation.json`, `reading-copy-outcomes.json`, `reading-copy-results.json`, `reading-record.md`, `receipt.json` |
 | `src/reader_mcp/delivery_tokens.py` | `.reader/delivery-tokens.json` |
+| `src/reader_mcp/devcontainer_config.py` | `package.json`, `requirements.txt` |
+| `src/reader_mcp/devcontainer_discovery.py` | `/devcontainer.json`, `devcontainer.json` |
+| `src/reader_mcp/doctor.py` | `library` |
 | `src/reader_mcp/editions.py` | `catalog`, `catalog/metadata`, `catalog/metadata/`, `library`, `library/` |
 | `src/reader_mcp/engagement.py` | `*.json`, `engagement`, `library/`, `voices.json` |
 | `src/reader_mcp/inbox_paths.py` | `.reader/inbox`, `README.md`, `inbox`, `inbox/` |
 | `src/reader_mcp/inbox_runner.py` | `.git`, `.reader`, `.reader/inbox-runner`, `.reader/inbox-runner/`, `.reader/upkeep-claims.json`, `.reader/upkeep.lock`, `.reader/voice-runner/run.lock`, `HEAD`, `README.md`, `cancel`, `events.jsonl`, `inbox/`, `last-message.md`, `model-chain.json`, `objects`, `pending.json`, `progress.json`, `queue.json`, `result.json`, `run.lock`, `selection.json`, `state.json`, `state.next.json`, `stderr.log`, `tmp` |
-| `src/reader_mcp/inbox_view.py` | `.cargo/bin/codex`, `.local/bin/codex`, `.reader`, `.reader/inbox-runner`, `.reader/upkeep-claims.json`, `/receipt.json`, `cancel`, `codex`, `events.jsonl`, `inbox/`, `last-message.md`, `pending.json`, `queue.json`, `receipt.json`, `skills/reader/scripts/remote.py`, `state.json`, `stderr.log` |
-| `src/reader_mcp/intake.py` | `.reader/inbox-runner`, `/index.md`, `README.md`, `catalog`, `catalog/`, `context.txt`, `editorial`, `inbox/`, `inbox/README.md`, `indexes/`, `indexes/settings.json`, `last-message.md`, `library`, `library/`, `library/index.md`, `library/intake-preview/originals/`, `pending.json`, `prepared`, `progress.json`, `queue.json`, `receipt.json`, `result.json`, `selection.json`, `state.json` |
+| `src/reader_mcp/inbox_view.py` | `.cargo/bin/codex`, `.git`, `.local/bin/codex`, `.reader`, `.reader/inbox-runner`, `.reader/upkeep-claims.json`, `/receipt.json`, `cancel`, `codex`, `events.jsonl`, `inbox/`, `last-message.md`, `pending.json`, `queue.json`, `receipt.json`, `skills/reader/scripts/remote.py`, `state.json`, `stderr.log` |
+| `src/reader_mcp/init.py` | `.git`, `.gitignore`, `.gitkeep`, `.obsidian`, `.reader`, `.reader/ .DS_Store `, `AGENTS.md`, `README.md`, `inbox`, `inbox/README.md`, `indexes/settings.json`, `library`, `library/.gitkeep`, `templates`, `vault-AGENTS.md`, `voices.json`, `voices.read-only.json` |
+| `src/reader_mcp/intake.py` | `.git`, `.reader/inbox-runner`, `/index.md`, `README.md`, `catalog`, `catalog/`, `catalog/metadata/`, `context.txt`, `editorial`, `inbox/`, `inbox/README.md`, `indexes/`, `indexes/settings.json`, `last-message.md`, `library`, `library/`, `library/index.md`, `library/intake-preview/originals/`, `pending.json`, `prepared`, `progress.json`, `queue.json`, `receipt.json`, `result.json`, `selection.json`, `state.json` |
 | `src/reader_mcp/intake_journal.py` | `/index.md`, `README.md`, `catalog/index.md`, `catalog/metadata/`, `indexes/`, `library/`, `library/index.md`, `pending.json`, `prepared` |
 | `src/reader_mcp/learning.py` | `library/` |
 | `src/reader_mcp/links.py` | `.reader`, `coverage.json`, `indexes`, `library`, `library/`, `links.sqlite3` |
+| `src/reader_mcp/llm_check.py` | `.reader/llm-check` |
 | `src/reader_mcp/llm_logs.py` | `.meta.next`, `.reader`, `art`, `chat-commit.lock`, `inbox`, `logs/llm`, `logs/llm/(`, `meta.json`, `voice-runner` |
-| `src/reader_mcp/local_model.py` | `.git`, `.lmstudio/bin/lms`, `.reader`, `.reader/gpu.lock`, `.reader/local-model/api-key`, `.reader/local-model/settings.json`, `api-key`, `local-model`, `logs`, `outputs.sqlite3`, `queue.jsonl`, `request-template.json`, `settings.json` |
+| `src/reader_mcp/local_model.py` | `.git`, `.lmstudio/bin/lms`, `.reader`, `.reader/gpu.lock`, `.reader/local-model/api-key`, `.reader/local-model/settings.json`, `api-key`, `local-model`, `logs`, `outputs.sqlite3`, `provider-save.pending`, `queue.jsonl`, `request-template.json`, `settings.json`, `settings.lock` |
 | `src/reader_mcp/magazine.py` | `*.md`, `library/newsletters` |
 | `src/reader_mcp/maintenance.py` | `*.json`, `.reader`, `README.md`, `annotations`, `catalog`, `catalog.sqlite3`, `coverage.json`, `embedding-cache.sqlite3`, `engagement`, `inbox`, `indexes`, `library`, `search.lock`, `search.sqlite3`, `search.v2.sqlite3`, `settings.json` |
 | `src/reader_mcp/metadata.py` | `catalog`, `index.md`, `library`, `library/`, `receipt.json` |
-| `src/reader_mcp/model_chain.py` | `.agents`, `.agents/hook.py`, `.agents/hooks.json`, `.lmstudio/bin`, `.reader/model-chain.json`, `agy`, `claude`, `decision.json`, `inbox`, `model-chain.json`, `output.json`, `prompt.txt`, `schema.json`, `steps.json` |
+| `src/reader_mcp/model_chain.py` | `.agents`, `.agents/hook.py`, `.agents/hooks.json`, `.lmstudio/bin`, `.reader/model-chain.json`, `agy`, `claude`, `decision.json`, `inbox`, `local-request.json`, `local-response.json`, `model-chain.json`, `output.json`, `prompt.txt`, `schema.json`, `steps.json` |
 | `src/reader_mcp/portable_links.py` | `.git`, `git`, `library`, `library/`, `receipt.json` |
 | `src/reader_mcp/private_store.py` | `bridge.mjs`, `hooks/pre-push`, `node_modules/@git-stunts/git-cas/index.js`, `package-lock.json`, `package.json`, `packed-refs`, `private.git`, `receipt.json`, `refs/cas/vault`, `tools/git-cas-bridge` |
 | `src/reader_mcp/process_table.py` | `stat` |
@@ -463,27 +521,33 @@ String literals joined with `/` or shaped like vault paths. A starting point for
 | `src/reader_mcp/shape.py` | `.reader`, `annotations`, `search.v2.sqlite3` |
 | `src/reader_mcp/speech.py` | `ai-tts.sock` |
 | `src/reader_mcp/store.py` | `.reader`, `inbox`, `inbox/`, `index.md`, `ingest.lock`, `library`, `receipt.json`, `report.md`, `staging` |
+| `src/reader_mcp/task_models.py` | `.reader/task-models.json`, `.reader/task-models.lock` |
 | `src/reader_mcp/themes.py` | `*.json`, `*/manifest.json`, `.catalog.json`, `.reader`, `LICENSE.txt`, `OFL.txt`, `UFL.txt`, `[a-z0-9-]{1,40}\.woff2\|font\.css\|LICENSE\.txt`, `famous-themes.json`, `font.css`, `fonts`, `manifest.json`, `theme-tokens.json`, `themes`, `themes.lock` |
 | `src/reader_mcp/uploads.py` | `.reader/upload-staging`, `.reader/uploads.json` |
+| `src/reader_mcp/vault_config.py` | `.config/reader`, `.reader/config.json`, `config.json`, `reader` |
+| `src/reader_mcp/vault_sync.py` | `.git`, `.reader`, `.reader/upkeep-claims.json`, `README.md`, `catalog/`, `inbox`, `inbox-runner`, `inbox/`, `indexes/`, `library/`, `run.lock`, `upkeep.lock` |
 | `src/reader_mcp/versions.py` | `catalog`, `history` |
 | `src/reader_mcp/voice_runner.py` | `.reader`, `.reader/`, `cancel`, `chats`, `chats/`, `inbox-runner`, `last-message.md`, `listening.1.jsonl`, `listening.jsonl`, `meta.json`, `prompt.txt`, `prompt.txt.partial`, `run.lock`, `state.json`, `state.next.json`, `stderr.log`, `stdout.jsonl`, `supervisor.lock`, `system.txt`, `tmp`, `upkeep.lock`, `voice-runner` |
 | `src/reader_mcp/voice_tasks.py` | `*.json`, `.reader`, `chat-commit.lock`, `tasks.lock`, `voice-tasks` |
 | `src/reader_mcp/voices.py` | `AGENTS.md`, `voices.json` |
-| `src/reader_mcp/web.py` | `.reader/speech.json`, `.reader/tooling/bin/colorful`, `annotations`, `draft.md`, `inbox/`, `indexes/coverage.json`, `library`, `library/`, `writing` |
+| `src/reader_mcp/web.py` | `.reader/speech.json`, `annotations`, `draft.md`, `inbox/`, `indexes/coverage.json`, `library`, `library/`, `writing` |
 | `src/reader_mcp/web_access.py` | `.reader/web-config.json` |
 | `src/reader_mcp/writing.py` | `*.md`, `.reader`, `chat-commit.lock`, `chats/`, `library`, `library/notebook`, `notebook`, `writing-requests`, `writing.lock` |
 | `src/reader_mcp/demo/__init__.py` | `vault`, `voices.json` |
 | `src/reader_mcp/demo/build.py` | `*.json`, `*.jsonl`, `.gitignore`, `.reader/ .DS_Store `, `.reader/demo-staging`, `.reader/models`, `AGENTS.md`, `NOTICE.md`, `README.md`, `analytical-engine/babbage-analytical-engine.md`, `analytical-engine/lovelace-note-g.md`, `analytical-engine/lovelace-note-g.reading.md`, `analytical-engine/reading-note-g.md`, `annotations`, `art`, `assets/darwin-diagram.png`, `assets/lantern-0.9-field-report.pdf`, `bin/art.json`, `bin/demo-voice`, `bin/demo-voice.py`, `bin/replies.json`, `catalog`, `catalog/metadata`, `catch-up-benchmark.md`, `catch-up.csv`, `content`, `engagement`, `essayists/bacon/of-studies.md`, `essayists/bacon/of-truth.md`, `essayists/montaigne/of-books.md`, `essayists/montaigne/of-idleness.md`, `essayists/montaigne/of-solitude.md`, `essayists/woolf/modern-fiction.md`, `essayists/woolf/montaigne.md`, `essayists/woolf/the-common-reader.md`, `essayists/woolf/the-modern-essay.md`, `history`, `inbox`, `inbox/README.md`, `inbox/autumn-reading-list.md`, `indexes`, `indexes/settings.json`, `lantern/decisions/adr-007.md`, `lantern/design/sync-design.md`, `lantern/design/sync-design.v1a.md`, `lantern/design/sync-design.v2.md`, `lantern/guides/keyboard-reading.md`, `lantern/journal/week.md`, `lantern/logs/sync-dry-run.log`, `lantern/research/spaced-rereading.md`, `library`, `library/`, `library/analytical-engine/babbage-analytical-engine.md`, `library/analytical-engine/lovelace-note-g.md`, `library/analytical-engine/lovelace-note-g.reading.md`, `library/analytical-engine/reading-note-g.md`, `library/essayists/bacon/of-truth.md`, `library/essayists/montaigne/of-books.md`, `library/essayists/montaigne/of-idleness.md`, `library/essayists/montaigne/of-solitude.md`, `library/essayists/woolf/modern-fiction.md`, `library/essayists/woolf/montaigne.md`, `library/essayists/woolf/the-common-reader.md`, `library/essayists/woolf/the-modern-essay.md`, `library/lantern/decisions/adr-007.md`, `library/lantern/design/sync-design.md`, `library/lantern/design/sync-design.v2.md`, `library/lantern/guides/keyboard-reading.md`, `library/lantern/journal/week-`, `library/lantern/reports/lantern-0.9-field-report.pdf`, `library/lantern/research/spaced-rereading.md`, `library/natural-history/darwin/darwin-diagram.png`, `library/natural-history/darwin/recapitulation.md`, `library/natural-history/darwin/struggle-for-existence.md`, `library/natural-history/darwin/the-only-figure.md`, `library/reading-room/on-keeping-the-margins.md`, `library/reading-room/solitude-twice.md`, `library/reading-room/the-engine-and-the-essay.md`, `library/reading-room/what-note-g-costs.md`, `library/walden/emerson/circles.md`, `library/walden/emerson/self-reliance.md`, `library/walden/thoreau/reading.md`, `library/walden/thoreau/solitude.md`, `library/walden/thoreau/where-i-lived.md`, `natural-history/darwin/darwin-diagram.png`, `natural-history/darwin/recapitulation.md`, `natural-history/darwin/struggle-for-existence.md`, `natural-history/darwin/the-only-figure.md`, `natural-history/the-only-figure.md`, `newsletters/weekly.md`, `of-gardens.md`, `prompts`, `reading-room/on-keeping-the-margins.md`, `reading-room/solitude-twice.md`, `reading-room/the-engine-and-the-essay.md`, `reading-room/what-note-g-costs.md`, `texts`, `texts/bacon-of-gardens.md`, `voice/demo-voice.py`, `voice/replies.json`, `voices.json`, `walden/emerson/circles.md`, `walden/emerson/self-reliance.md`, `walden/thoreau/reading.md`, `walden/thoreau/solitude.md`, `walden/thoreau/where-i-lived.md` |
 | `src/reader_mcp/demo/static.py` | `.nojekyll`, `.reader`, `art`, `assets`, `bin`, `chat.json`, `chats`, `data`, `files`, `history`, `inbox`, `index.html`, `library`, `manifest.json`, `manifest.webmanifest`, `paths.json`, `r`, `replies.json`, `resolve.json`, `robots.txt`, `search.json`, `search.v2.sqlite3`, `web_ui` |
-| `scripts/check_container.py` | `.reader/review`, `.reader/tooling/bin/wide-md`, `.reader/tooling/installed.json`, `AGENTS.md`, `CHANGELOG.md`, `README.md`, `controls`, `controls.next`, `manifest.json`, `package-lock.json`, `package.json`, `plugins/reader/dist`, `src/reader_mcp/web_ui/controls`, `uv.lock`, `validation.lock` |
+| `scripts/changelog_guard.py` | `CHANGELOG.md` |
+| `scripts/check_container.py` | `.reader/review`, `.reader/review/omitted-doc-images.json`, `.reader/tooling/bin/wide-md`, `.reader/tooling/installed.json`, `.reader/web-assets.tar.gz`, `AGENTS.md`, `CHANGELOG.md`, `README.md`, `controls`, `controls.next`, `manifest.json`, `package-lock.json`, `package.json`, `plugins/reader/dist`, `src/reader_mcp/web_ui/controls`, `src/reader_mcp/web_ui/controls/guide`, `uv.lock`, `validation.lock` |
+| `scripts/demo_image.py` | `Dockerfile`, `site` |
 | `scripts/fetch_private_bridge.py` | `.reader/npm-cache`, `src/reader_mcp/private_bridge/package-lock.json` |
 | `scripts/generate_circle_mark.py` | `src/reader_mcp/web_ui/mark-circle.svg`, `src/reader_mcp/web_ui/vendor/newsreader.woff2`, `web/src/circle-mark.tsx` |
-| `scripts/install.py` | `.codex`, `.reader`, `.venv/bin/python`, `config.json`, `library`, `skills`, `skills/reader/scripts/reader.py`, `skills/reader/scripts/remote.py` |
+| `scripts/install.py` | `.claude`, `.codex`, `.reader`, `.venv/bin/python`, `config.json`, `library`, `skills`, `skills/reader/scripts/reader.py`, `skills/reader/scripts/remote.py` |
 | `scripts/install_wide_md.py` | `.cargo`, `.reader`, `.reader/tooling`, `.venv`, `bin/wide-md`, `git`, `installed.json`, `launch.json`, `plugins/reader/node_modules`, `registry`, `release/wide-md`, `setup.lock`, `setup.log`, `src` |
-| `scripts/reader_paths.py` | `.reader/config.json`, `library` |
+| `scripts/reader_paths.py` | `.reader/config.json`, `.venv/bin/python`, `library`, `src`, `src/reader_mcp/vault_config.py` |
 | `scripts/reader_service.py` | `.local/bin`, `.local/bin/git-locks`, `.reader/config.json`, `.reader/web-config.json`, `.venv/bin/python`, `Library/LaunchAgents`, `Library/Logs/Reader`, `backups`, `git-locks`, `git.lock`, `library`, `live`, `scripts/reader_service.py`, `scripts/start_web.py`, `service.json`, `skills/reader/scripts/remote.py`, `src`, `test_jail.py`, `tree`, `update.lock`, `updater.log`, `updates.jsonl`, `web.log` |
+| `scripts/release_changelog.py` | `CHANGELOG.md`, `plugins/reader/manifest.json`, `pyproject.toml` |
 | `scripts/run_browser_suites.py` | `.reader/web-dev/suites`, `.venv/bin/python`, `durations.json`, `tests` |
-| `scripts/test_jail.py` | `.agy`, `.cache`, `.claude`, `.claude.json`, `.codex`, `.config`, `.config/gh`, `.gemini`, `.lmstudio/bin`, `.local/bin`, `.local/share`, `.npm`, `.ssh`, `Library/Caches/ms-playwright`, `Library/Logs/Reader`, `home`, `probe`, `profile.sb`, `reader-home`, `tmp` |
+| `scripts/test_jail.py` | `.agy`, `.cache`, `.claude`, `.claude.json`, `.codex`, `.config`, `.config/gh`, `.gemini`, `.lmstudio/bin`, `.local/bin`, `.local/share`, `.npm`, `.reader/config.json`, `.ssh`, `Library/Caches/ms-playwright`, `Library/Logs/Reader`, `home`, `probe`, `profile.sb`, `reader`, `reader-home`, `src/reader_mcp/vault_config.py`, `tmp` |
 | `scripts/ui_debt.py` | `harvest.css`, `index.html`, `src/reader_mcp/web_ui`, `style.css`, `styles.css`, `web/src` |
 | `scripts/vendor_web.py` | `gsap-UPSTREAM-README.md`, `manifest.json`, `package/README.md`, `src/reader_mcp/web_ui/vendor` |
 | `scripts/verify_installation.py` | `.codex`, `.reader/inbox`, `.venv/bin/python`, `assets/sample.bin`, `report.md`, `sample.bin`, `scripts/reader.py`, `skills/reader`, `submission.json` |
@@ -609,36 +673,52 @@ Occurrences per module of each durability/concurrency mechanism (regex counts ov
 | `src/reader_mcp/arrival_choices.py` | 1 | 1 |  |  |  | 2 |  |  |  |
 | `src/reader_mcp/art.py` | 4 |  |  |  |  | 12 |  | 2 | 5 |
 | `src/reader_mcp/bookmarks.py` |  | 1 | 1 | 1 |  | 2 |  |  |  |
-| `src/reader_mcp/browse.py` | 1 | 1 |  | 1 |  | 10 |  |  |  |
-| `src/reader_mcp/catalog.py` | 1 | 1 | 1 | 1 |  | 6 |  |  |  |
+| `src/reader_mcp/browse.py` |  | 1 |  | 1 |  | 10 |  |  |  |
+| `src/reader_mcp/catalog.py` |  | 1 | 1 | 1 |  | 6 |  |  |  |
 | `src/reader_mcp/changes.py` |  |  |  |  |  |  |  | 2 |  |
 | `src/reader_mcp/chats.py` | 2 | 1 | 1 | 2 |  | 4 |  |  | 13 |
-| `src/reader_mcp/cli.py` |  |  |  |  |  | 1 |  |  |  |
+| `src/reader_mcp/cli.py` |  |  |  |  |  | 1 |  |  | 1 |
 | `src/reader_mcp/clock.py` |  |  |  |  |  |  |  | 1 |  |
 | `src/reader_mcp/coding_agents.py` |  |  |  |  |  |  |  |  | 1 |
-| `src/reader_mcp/coding_jobs.py` | 1 |  |  |  |  |  |  | 1 | 12 |
+| `src/reader_mcp/coding_container.py` |  |  |  |  |  | 1 |  |  | 2 |
+| `src/reader_mcp/coding_jobs.py` | 1 |  |  |  |  |  |  | 1 | 14 |
 | `src/reader_mcp/coding_publish.py` |  |  |  |  |  |  |  |  | 1 |
-| `src/reader_mcp/coding_store.py` |  |  | 1 |  |  | 4 |  | 4 |  |
+| `src/reader_mcp/coding_store.py` |  |  | 2 |  |  | 4 |  | 4 |  |
 | `src/reader_mcp/coding_workflow.py` |  |  |  |  |  | 1 |  |  | 5 |
 | `src/reader_mcp/companions.py` | 2 | 2 |  | 1 |  | 7 |  | 1 | 39 |
+| `src/reader_mcp/container_clients.py` |  |  |  |  |  |  |  | 1 |  |
+| `src/reader_mcp/container_host_storage.py` |  |  |  |  |  | 2 |  |  |  |
+| `src/reader_mcp/container_image.py` |  |  |  |  | 2 | 2 |  |  | 3 |
+| `src/reader_mcp/container_lease.py` |  |  |  |  |  |  |  |  | 1 |
+| `src/reader_mcp/container_recovery.py` |  |  |  |  |  |  |  |  | 1 |
+| `src/reader_mcp/container_registry.py` |  |  |  |  |  |  |  |  | 1 |
+| `src/reader_mcp/container_reset.py` | 1 |  |  |  | 1 | 1 |  |  | 7 |
+| `src/reader_mcp/container_runtime.py` |  |  |  |  | 1 | 3 |  | 1 |  |
+| `src/reader_mcp/container_setup.py` | 1 |  | 2 |  | 2 | 2 |  |  | 5 |
+| `src/reader_mcp/container_state.py` |  |  |  |  | 1 | 1 |  |  |  |
 | `src/reader_mcp/curation.py` | 1 | 1 | 1 | 1 |  | 4 |  |  |  |
 | `src/reader_mcp/delivery_tokens.py` | 1 | 1 |  |  |  | 1 |  |  |  |
+| `src/reader_mcp/doctor.py` |  |  |  |  |  | 1 |  |  |  |
 | `src/reader_mcp/editions.py` |  |  |  |  |  | 1 |  | 1 |  |
 | `src/reader_mcp/embeds.py` |  |  |  |  |  |  |  | 1 |  |
 | `src/reader_mcp/engagement.py` |  | 1 | 1 | 1 |  | 4 |  |  |  |
 | `src/reader_mcp/inbox_paths.py` |  |  |  |  |  | 4 |  |  |  |
 | `src/reader_mcp/inbox_runner.py` | 4 |  |  |  |  | 8 |  |  | 5 |
 | `src/reader_mcp/inbox_view.py` |  |  |  |  | 3 | 2 |  | 1 |  |
-| `src/reader_mcp/intake.py` |  |  |  |  |  | 7 |  |  | 3 |
+| `src/reader_mcp/index_lock.py` | 2 |  |  |  |  |  |  |  |  |
+| `src/reader_mcp/init.py` |  | 1 |  |  |  | 9 |  |  |  |
+| `src/reader_mcp/intake.py` |  |  |  |  |  | 12 | 1 |  | 3 |
 | `src/reader_mcp/intake_journal.py` |  |  | 2 | 2 |  | 4 |  |  |  |
 | `src/reader_mcp/links.py` |  |  |  |  | 1 | 3 | 1 | 1 |  |
+| `src/reader_mcp/llm_check.py` |  |  |  |  |  |  |  | 2 |  |
 | `src/reader_mcp/llm_inventory.py` |  |  |  |  |  | 5 |  |  |  |
-| `src/reader_mcp/llm_logs.py` | 1 |  | 1 | 1 |  | 7 |  | 1 | 8 |
-| `src/reader_mcp/local_model.py` | 2 | 3 | 1 |  | 1 | 6 |  | 2 | 15 |
+| `src/reader_mcp/llm_logs.py` | 1 |  | 1 | 1 |  | 8 |  | 1 | 8 |
+| `src/reader_mcp/local_model.py` | 4 | 3 | 2 |  | 3 | 7 |  | 2 | 15 |
 | `src/reader_mcp/magazine.py` |  |  |  |  |  | 1 |  | 1 |  |
 | `src/reader_mcp/maintenance.py` | 1 |  |  |  |  | 6 |  | 1 |  |
 | `src/reader_mcp/metadata.py` |  |  |  |  |  | 2 |  |  |  |
 | `src/reader_mcp/model_chain.py` |  |  |  |  |  | 2 |  |  |  |
+| `src/reader_mcp/pdf_context.py` |  |  |  |  | 1 |  | 1 |  |  |
 | `src/reader_mcp/portable_links.py` |  |  | 2 | 2 |  | 9 |  |  |  |
 | `src/reader_mcp/private_store.py` |  |  |  |  |  |  |  | 1 |  |
 | `src/reader_mcp/prompts.py` | 1 |  | 1 | 1 |  | 7 |  |  |  |
@@ -647,15 +727,18 @@ Occurrences per module of each durability/concurrency mechanism (regex counts ov
 | `src/reader_mcp/reading.py` |  |  | 1 | 2 | 1 | 3 |  |  |  |
 | `src/reader_mcp/reading_queue.py` |  | 2 | 3 | 2 |  | 2 |  |  |  |
 | `src/reader_mcp/related.py` |  |  |  |  |  |  |  | 1 |  |
-| `src/reader_mcp/repositories.py` | 1 |  |  |  |  | 1 |  | 1 | 4 |
+| `src/reader_mcp/repositories.py` | 1 |  |  |  |  | 1 |  | 1 | 1 |
 | `src/reader_mcp/search.py` | 1 |  |  |  |  | 4 | 1 |  |  |
 | `src/reader_mcp/search_guard.py` | 1 |  |  |  |  | 1 |  |  |  |
 | `src/reader_mcp/service.py` | 2 |  |  |  |  | 1 |  |  |  |
 | `src/reader_mcp/shape.py` |  |  |  |  |  | 2 |  | 1 |  |
-| `src/reader_mcp/speech.py` | 1 | 1 |  | 1 |  | 3 |  | 1 |  |
+| `src/reader_mcp/speech.py` | 1 | 1 |  | 1 |  | 4 |  | 1 |  |
 | `src/reader_mcp/store.py` | 1 |  | 2 |  | 1 | 7 |  |  |  |
+| `src/reader_mcp/task_models.py` | 1 |  |  |  |  | 1 |  |  |  |
 | `src/reader_mcp/themes.py` | 1 | 2 | 1 | 1 |  | 11 |  | 1 |  |
 | `src/reader_mcp/uploads.py` |  |  |  |  |  | 1 |  |  |  |
+| `src/reader_mcp/vault_config.py` |  | 1 | 1 | 1 |  |  |  |  |  |
+| `src/reader_mcp/vault_sync.py` | 3 |  |  |  |  | 5 |  |  | 7 |
 | `src/reader_mcp/versions.py` |  |  |  |  |  |  |  | 2 |  |
 | `src/reader_mcp/voice_runner.py` | 9 |  |  |  | 3 | 4 |  | 4 | 7 |
 | `src/reader_mcp/voice_tasks.py` | 2 | 1 | 1 | 1 |  | 6 |  |  | 4 |
@@ -666,53 +749,61 @@ Occurrences per module of each durability/concurrency mechanism (regex counts ov
 | `src/reader_mcp/demo/__init__.py` |  |  |  | 1 |  |  |  |  |  |
 | `src/reader_mcp/demo/build.py` |  | 4 |  |  |  | 4 |  |  |  |
 | `src/reader_mcp/demo/static.py` |  |  |  |  |  | 5 |  |  |  |
-| `scripts/check_container.py` | 1 |  |  |  |  | 1 |  |  |  |
+| `scripts/check_container.py` | 1 |  |  |  |  | 3 |  |  |  |
 | `scripts/install.py` |  | 2 |  | 1 |  | 4 |  |  |  |
 | `scripts/install_wide_md.py` | 1 | 1 |  |  |  | 1 |  |  |  |
+| `scripts/reader_paths.py` |  |  |  |  |  | 1 |  |  |  |
 | `scripts/reader_service.py` | 2 | 3 |  | 1 |  | 6 |  |  | 12 |
 | `scripts/test_jail.py` |  |  |  |  |  |  |  |  | 6 |
 | `scripts/verify_installation.py` |  |  |  | 1 |  |  |  |  |  |
 | `scripts/verify_search_installation.py` |  |  |  | 2 |  |  |  |  |  |
 
-Lock file names: `.lock`, `.reader/gpu.lock`, `.reader/inbox-runner/run.lock`, `.reader/prompts.lock`, `.reader/upkeep.lock`, `.reader/voice-runner/run.lock`, `admit.lock`, `annotations.lock`, `browse.lock`, `catalog.lock`, `chat-commit.lock`, `chats.lock`, `companions.lock`, `curation.lock`, `git.lock`, `ingest.lock`, `quizzes.lock`, `repositories.lock`, `run.lock`, `search-run.lock`, `search.lock`, `setup.lock`, `supervisor.lock`, `tasks.lock`, `themes.lock`, `update.lock`, `upkeep.lock`, `uv.lock`, `validation.lock`, `writing.lock`.
+Lock file names: `.lock`, `.reader/gpu.lock`, `.reader/inbox-runner/run.lock`, `.reader/prompts.lock`, `.reader/task-models.lock`, `.reader/upkeep.lock`, `.reader/voice-runner/run.lock`, `admit.lock`, `annotations.lock`, `browse.lock`, `catalog.lock`, `chat-commit.lock`, `chats.lock`, `companions.lock`, `curation.lock`, `git.lock`, `ingest.lock`, `quizzes.lock`, `repositories.lock`, `run.lock`, `search-run.lock`, `search.lock`, `settings.lock`, `setup.lock`, `supervisor.lock`, `tasks.lock`, `themes.lock`, `update.lock`, `upkeep.lock`, `uv.lock`, `validation.lock`, `writing.lock`.
 
 ## Subprocesses and external programs
 
 | Site | Call | argv (start) | Timeout |
 | - | - | - | - |
-| `src/reader_mcp/art.py:734` | run | `['git', 'init', '-q']` | `20` |
-| `src/reader_mcp/art.py:821` | run | `[voice['executable'], *voice['version_argv']]` | `10` |
+| `src/reader_mcp/art.py:756` | run | `['git', 'init', '-q']` | `20` |
+| `src/reader_mcp/art.py:846` | run | `[voice['executable'], *voice['version_argv']]` | `10` |
+| `src/reader_mcp/art.py:930` | run | `argv` | `—` |
 | `src/reader_mcp/changes.py:200` | run | `[self.git, '-C', self.root, *args]` | `remaining` |
 | `src/reader_mcp/changes.py:259` | Popen | `[self.git, '-C', self.root, 'cat-file', '--batch']` | `—` |
 | `src/reader_mcp/chats.py:226` | run | `[git, 'rev-parse', '--show-toplevel']` | `10` |
 | `src/reader_mcp/chats.py:256` | run | `[git, 'log', '-1', '--format=%H', '--', relative, *logs]` | `10` |
 | `src/reader_mcp/chats.py:249` | run | `command` | `180` |
 | `src/reader_mcp/coding_agents.py:36` | run | `[path, '--version']` | `10` |
-| `src/reader_mcp/coding_workflow.py:123` | run | `command` | `GIT_TIMEOUT + 130` |
-| `src/reader_mcp/coding_workflow.py:319` | Popen | `command` | `—` |
-| `src/reader_mcp/coding_workflow.py:96` | run | `[self.git_exe, *args]` | `timeout` |
-| `src/reader_mcp/coding_workflow.py:170` | run | `[self.git_exe, '--version']` | `10` |
-| `src/reader_mcp/companions.py:551` | Popen | `argv` | `—` |
-| `src/reader_mcp/companions.py:245` | run | `[path, *argv]` | `5` |
-| `src/reader_mcp/companions.py:611` | run | `[git, '-C', str(source), 'remote', 'get-url', 'origin']` | `10` |
-| `src/reader_mcp/companions.py:614` | run | `[git, '-C', str(source), 'status', '--porcelain']` | `30` |
-| `src/reader_mcp/companions.py:673` | run | `[self.launchctl, 'print', f'{domain}/{AI_TTS_LABEL}']` | `10` |
-| `src/reader_mcp/companions.py:619` | run | `[git, '-C', str(source), 'rev-parse', 'HEAD']` | `10` |
+| `src/reader_mcp/coding_workflow.py:135` | run | `command` | `GIT_TIMEOUT + 130` |
+| `src/reader_mcp/coding_workflow.py:333` | Popen | `command` | `—` |
+| `src/reader_mcp/coding_workflow.py:108` | run | `[self.git_exe, *args]` | `timeout` |
+| `src/reader_mcp/coding_workflow.py:182` | run | `[self.git_exe, '--version']` | `10` |
+| `src/reader_mcp/companions.py:566` | Popen | `argv` | `—` |
+| `src/reader_mcp/companions.py:252` | run | `[path, *argv]` | `5` |
+| `src/reader_mcp/companions.py:626` | run | `[git, '-C', str(source), 'remote', 'get-url', 'origin']` | `10` |
+| `src/reader_mcp/companions.py:629` | run | `[git, '-C', str(source), 'status', '--porcelain']` | `30` |
+| `src/reader_mcp/companions.py:688` | run | `[self.launchctl, 'print', f'{domain}/{AI_TTS_LABEL}']` | `10` |
+| `src/reader_mcp/companions.py:634` | run | `[git, '-C', str(source), 'rev-parse', 'HEAD']` | `10` |
+| `src/reader_mcp/container_process.py:25` | Popen | `argv` | `—` |
+| `src/reader_mcp/container_process.py:110` | Popen | `launch` | `—` |
+| `src/reader_mcp/debate_run.py:105` | Popen | `argv` | `—` |
+| `src/reader_mcp/doctor.py:63` | Popen | `list(argv)` | `—` |
 | `src/reader_mcp/inbox_runner.py:73` | run | `[tool, 'store']` | `10` |
 | `src/reader_mcp/inbox_runner.py:63` | run | `[git, 'rev-parse', '--path-format=absolute', option]` | `10` |
 | `src/reader_mcp/inbox_runner.py:262` | Popen | `args` | `—` |
-| `src/reader_mcp/inbox_view.py:584` | self.spawn | `argv` | `—` |
-| `src/reader_mcp/inbox_view.py:459` | run | `[git, 'log', '-1', '--format=%H%x00%s', match.group(1) + '^{commit}',…` | `5` |
-| `src/reader_mcp/intake.py:308` | run | `['git', '--literal-pathspecs', *args]` | `120` |
-| `src/reader_mcp/intake.py:644` | run | `args` | `30` |
-| `src/reader_mcp/intake.py:658` | run | `[tool, 'release', '--job', job, '--acquisition', receipt['acquisition…` | `30` |
-| `src/reader_mcp/llm_logs.py:188` | run | `[git, 'rev-parse', '--show-toplevel']` | `10` |
-| `src/reader_mcp/llm_logs.py:215` | run | `[git, 'rev-parse', 'HEAD']` | `10` |
-| `src/reader_mcp/llm_logs.py:208` | run | `command` | `180` |
-| `src/reader_mcp/local_model.py:516` | run | `[self.executable, *args]` | `60` |
-| `src/reader_mcp/local_model.py:1007` | run | `['git', '-C', str(self.root), 'check-ignore', '-q', '.reader/local-mo…` | `10` |
-| `src/reader_mcp/model_chain.py:182` | Popen | `command` | `—` |
-| `src/reader_mcp/model_chain.py:391` | run | `[os.path.expanduser(local['command'][0]), *local['command'][1:]]` | `START_TIMEOUT` |
+| `src/reader_mcp/inbox_view.py:652` | self.spawn | `argv` | `—` |
+| `src/reader_mcp/inbox_view.py:514` | run | `[git, 'log', '-1', '--format=%H%x00%s', match.group(1) + '^{commit}',…` | `5` |
+| `src/reader_mcp/init.py:46` | run | `['git', *args]` | `—` |
+| `src/reader_mcp/intake.py:524` | run | `['git', '--literal-pathspecs', *args]` | `120` |
+| `src/reader_mcp/intake.py:941` | run | `args` | `30` |
+| `src/reader_mcp/intake.py:955` | run | `[tool, 'release', '--job', job, '--acquisition', receipt['acquisition…` | `30` |
+| `src/reader_mcp/llm_logs.py:204` | run | `[git, 'rev-parse', '--show-toplevel']` | `10` |
+| `src/reader_mcp/llm_logs.py:231` | run | `[git, 'rev-parse', 'HEAD']` | `10` |
+| `src/reader_mcp/llm_logs.py:224` | run | `command` | `180` |
+| `src/reader_mcp/local_model.py:545` | run | `[self.executable, *args]` | `60` |
+| `src/reader_mcp/local_model.py:1050` | run | `['git', '-C', str(self.root), 'check-ignore', '-q', '.reader/local-mo…` | `10` |
+| `src/reader_mcp/model_chain.py:195` | Popen | `command` | `—` |
+| `src/reader_mcp/model_chain.py:458` | run | `[os.path.expanduser(local['command'][0]), *local['command'][1:]]` | `START_TIMEOUT` |
+| `src/reader_mcp/pdf_context.py:50` | Popen | `command` | `—` |
 | `src/reader_mcp/portable_links.py:86` | run | `['git', '-C', str(root), *args]` | `10` |
 | `src/reader_mcp/private_store.py:112` | run | `[node, str(BRIDGE / 'bridge.mjs'), str(self.repo), str(self.tool)]` | `CALL_TIMEOUT` |
 | `src/reader_mcp/private_store.py:129` | run | `['git', '--git-dir', str(self.repo), 'remote']` | `30` |
@@ -720,47 +811,56 @@ Lock file names: `.lock`, `.reader/gpu.lock`, `.reader/inbox-runner/run.lock`, `
 | `src/reader_mcp/private_store.py:96` | run | `[npm, 'ci', '--ignore-scripts', '--no-audit', '--no-fund']` | `INSTALL_TIMEOUT` |
 | `src/reader_mcp/private_store.py:134` | run | `['git', '--git-dir', str(self.repo), 'config', name, value]` | `30` |
 | `src/reader_mcp/private_store.py:177` | run | `['git', 'init', '-q', '--bare', str(self.repo)]` | `30` |
-| `src/reader_mcp/prose.py:425` | Popen | `[binary, 'ir', '-']` | `—` |
-| `src/reader_mcp/prose.py:340` | run | `[str(path), '--version']` | `5` |
+| `src/reader_mcp/prose.py:455` | Popen | `[binary, 'ir', '-']` | `—` |
+| `src/reader_mcp/prose.py:346` | run | `[str(path), '--version']` | `5` |
 | `src/reader_mcp/reading.py:46` | run | `[str(tool)]` | `15` |
-| `src/reader_mcp/repositories.py:57` | run | `[shutil.which('git') or 'git', *args]` | `timeout` |
+| `src/reader_mcp/repositories.py:52` | run | `[shutil.which('git') or 'git', *args]` | `timeout` |
 | `src/reader_mcp/search_guard.py:117` | Popen | `cmd` | `—` |
-| `src/reader_mcp/service.py:82` | run | `[self.python, str(self.script), *argv]` | `timeout` |
+| `src/reader_mcp/service.py:96` | run | `[self.python, str(self.script), *argv]` | `timeout` |
+| `src/reader_mcp/vault_sync.py:42` | run | `['git', '--literal-pathspecs', *args]` | `timeout` |
+| `src/reader_mcp/vault_sync.py:143` | run | `args` | `timeout` |
+| `src/reader_mcp/vault_sync.py:159` | run | `[tool, 'release', '--job', job, '--acquisition', acquisition]` | `timeout` |
 | `src/reader_mcp/versions.py:156` | Popen | `[self.changes.git, '-C', self.changes.root, 'cat-file', '--batch']` | `—` |
-| `src/reader_mcp/voice_runner.py:276` | Popen | `command` | `—` |
-| `src/reader_mcp/voice_runner.py:796` | run | `[git, '--no-optional-locks', *args]` | `30` |
-| `src/reader_mcp/voice_runner.py:889` | run | `[executable, *voice['version_argv']]` | `10` |
-| `src/reader_mcp/voice_tasks.py:267` | run | `['git', 'rev-parse', '--show-toplevel']` | `10` |
-| `src/reader_mcp/voice_tasks.py:284` | run | `command` | `180` |
-| `src/reader_mcp/voice_tasks.py:287` | check_output | `['git', 'log', '-1', '--format=%H', '--', *paths]` | `10` |
+| `src/reader_mcp/voice_runner.py:278` | Popen | `command` | `—` |
+| `src/reader_mcp/voice_runner.py:801` | run | `[git, '--no-optional-locks', *args]` | `30` |
+| `src/reader_mcp/voice_runner.py:894` | run | `[executable, *voice['version_argv']]` | `10` |
+| `src/reader_mcp/voice_tasks.py:311` | run | `['git', 'rev-parse', '--show-toplevel']` | `10` |
+| `src/reader_mcp/voice_tasks.py:328` | run | `command` | `180` |
+| `src/reader_mcp/voice_tasks.py:331` | check_output | `['git', 'log', '-1', '--format=%H', '--', *paths]` | `10` |
 | `src/reader_mcp/writing.py:340` | run | `[git, 'rev-parse', '--show-toplevel']` | `10` |
 | `src/reader_mcp/writing.py:368` | run | `[git, 'log', '-1', '--format=%H', '--', relative]` | `10` |
 | `src/reader_mcp/writing.py:361` | run | `command` | `180` |
 | `src/reader_mcp/writing.py:313` | run | `[git, 'config', 'user.name']` | `10` |
-| `src/reader_mcp/demo/build.py:225` | run | `['git', '-C', str(self.root), *args]` | `—` |
-| `scripts/check_container.py:49` | run | `['docker', *args]` | `—` |
-| `scripts/check_container.py:81` | run | `['docker', 'inspect', name]` | `—` |
-| `scripts/check_container.py:209` | run | `['docker', 'rm', '-f', name]` | `—` |
-| `scripts/check_container.py:155` | Popen | `['docker', 'exec', name, 'sh', '-c', cmd]` | `—` |
-| `scripts/fetch_private_bridge.py:29` | run | `[npm, 'cache', 'add', '--cache', str(CACHE), *wanted]` | `—` |
-| `scripts/install.py:40` | run | `[codex, 'mcp', 'get', 'reader', '--json']` | `—` |
-| `scripts/install.py:58` | run | `[codex, 'mcp', 'remove', 'reader']` | `—` |
-| `scripts/install.py:61` | run | `[codex, 'mcp', 'add', 'reader', '--', *command]` | `—` |
-| `scripts/install.py:64` | run | `[codex, 'mcp', 'add', 'reader', '--', *old]` | `—` |
+| `src/reader_mcp/demo/build.py:228` | run | `['git', '-C', str(self.root), *args]` | `—` |
+| `scripts/changelog_guard.py:22` | run | `['git', '-C', str(repo), 'diff', '--quiet', f'{base}...{head}', '--',…` | `—` |
+| `scripts/check_container.py:51` | run | `['docker', *args]` | `—` |
+| `scripts/check_container.py:84` | run | `['docker', 'inspect', name]` | `—` |
+| `scripts/check_container.py:269` | run | `['docker', 'rm', '-f', name]` | `—` |
+| `scripts/check_container.py:215` | Popen | `['docker', 'exec', name, 'sh', '-c', cmd]` | `—` |
+| `scripts/fetch_private_bridge.py:46` | run | `[npm, 'cache', 'add', '--cache', str(CACHE), *wanted]` | `—` |
+| `scripts/fetch_private_bridge.py:34` | run | `[npm, 'cache', 'ls', '--cache', str(CACHE)]` | `—` |
+| `scripts/install.py:44` | run | `[codex, 'mcp', 'get', 'reader', '--json']` | `—` |
+| `scripts/install.py:122` | run | `[claude, 'mcp', 'get', 'reader']` | `—` |
+| `scripts/install.py:146` | run | `[cli, 'mcp', 'remove', *scope_args, 'reader']` | `—` |
+| `scripts/install.py:149` | run | `[cli, 'mcp', 'add', *scope_args, 'reader', '--', *command]` | `—` |
+| `scripts/install.py:152` | run | `[cli, 'mcp', 'add', *scope_args, 'reader', '--', *old]` | `—` |
 | `scripts/install_wide_md.py:62` | Popen | `args` | `—` |
 | `scripts/install_wide_md.py:86` | check_output | `['git', 'status', '--porcelain']` | `—` |
 | `scripts/install_wide_md.py:84` | check_output | `['git', 'remote', 'get-url', 'origin']` | `—` |
+| `scripts/reader_paths.py:22` | run | `['git', '-C', str(path), 'rev-parse', '--path-format=absolute', '--gi…` | `10` |
 | `scripts/reader_service.py:156` | run | `[str(a) for a in argv]` | `timeout` |
-| `scripts/reader_service.py:434` | Popen | `jailed([state['python'], 'tests/web_fixture.py'])` | `—` |
-| `scripts/reader_service.py:559` | Popen | `[sys.executable, str(Path(__file__).resolve()), 'restart', '--delay',…` | `—` |
-| `scripts/reader_service.py:425` | run | `jailed([state['python'], '-m', 'pytest', '-q', '-p', 'no:cacheprovide…` | `remaining()` |
-| `scripts/reader_service.py:719` | run | `[executable('git'), '-C', str(here), 'rev-parse', '--path-format=abso…` | `10` |
-| `scripts/run_browser_suites.py:62` | Popen | `['node', f'tests/{name}.cjs']` | `—` |
+| `scripts/reader_service.py:439` | Popen | `jailed([state['python'], 'tests/web_fixture.py'])` | `—` |
+| `scripts/reader_service.py:564` | Popen | `[sys.executable, str(Path(__file__).resolve()), 'restart', '--delay',…` | `—` |
+| `scripts/reader_service.py:430` | run | `jailed([state['python'], '-m', 'pytest', '-q', '-p', 'no:cacheprovide…` | `remaining()` |
+| `scripts/reader_service.py:724` | run | `[executable('git'), '-C', str(here), 'rev-parse', '--path-format=abso…` | `10` |
+| `scripts/release_changelog.py:166` | run | `args` | `—` |
+| `scripts/run_browser_suites.py:73` | Popen | `['node', f'tests/{name}.cjs']` | `—` |
 | `scripts/stray_work.py:26` | run | `['git', '-C', str(repo), *args]` | `—` |
 | `scripts/stray_work.py:81` | run | `['gh', 'pr', 'list', '--state', 'open', '--limit', '200', '--json', '…` | `—` |
-| `scripts/test_jail.py:238` | Popen | `command_for(run, command)` | `—` |
-| `scripts/test_jail.py:149` | run | `[mise, 'which', tool]` | `—` |
-| `scripts/test_jail.py:283` | call | `command` | `—` |
+| `scripts/test_jail.py:267` | Popen | `['/bin/ps', '-axo', 'pid=,pgid=,ppid=,stat=']` | `—` |
+| `scripts/test_jail.py:382` | Popen | `command_for(run, command)` | `—` |
+| `scripts/test_jail.py:169` | run | `[mise, 'which', tool]` | `—` |
+| `scripts/test_jail.py:433` | call | `command` | `—` |
 | `scripts/verify_installation.py:23` | check_output | `['codex', 'mcp', 'get', 'reader', '--json']` | `—` |
 | `scripts/verify_installation.py:60` | check_output | `[sys.executable, str(helper), 'ingest', str(request_file)]` | `—` |
 | `scripts/verify_installation.py:63` | check_output | `[sys.executable, str(helper), 'status', request_id]` | `—` |
@@ -776,12 +876,21 @@ Programs named as string literals per module:
 | `src/reader_mcp/chats.py` | git, git-locks |
 | `src/reader_mcp/coding_agents.py` | codex, claude |
 | `src/reader_mcp/coding_api.py` | git |
+| `src/reader_mcp/coding_container.py` | git, codex, claude, python3 |
 | `src/reader_mcp/coding_jobs.py` | git |
 | `src/reader_mcp/coding_publish.py` | git, open |
 | `src/reader_mcp/coding_workflow.py` | git, claude |
 | `src/reader_mcp/companions.py` | git, git-locks, launchctl, tailscale, codex, claude, agy, wide-md, colorful, ai-tts, cargo |
+| `src/reader_mcp/container_image.py` | git-locks |
+| `src/reader_mcp/container_process.py` | ps |
+| `src/reader_mcp/container_registry.py` | codex |
+| `src/reader_mcp/container_reset.py` | git-locks |
+| `src/reader_mcp/container_runtime.py` | npm, python3 |
+| `src/reader_mcp/container_setup.py` | git, git-locks, codex |
+| `src/reader_mcp/doctor.py` | git, codex, uv |
 | `src/reader_mcp/inbox_runner.py` | git, codex |
 | `src/reader_mcp/inbox_view.py` | git, codex |
+| `src/reader_mcp/init.py` | git |
 | `src/reader_mcp/intake.py` | git, codex |
 | `src/reader_mcp/llm_logs.py` | git |
 | `src/reader_mcp/local_model.py` | git, git-locks, lms, ollama, ps |
@@ -791,8 +900,10 @@ Programs named as string literals per module:
 | `src/reader_mcp/prompt_blocks.py` | open |
 | `src/reader_mcp/prose.py` | colorful, cargo |
 | `src/reader_mcp/reading.py` | wide-md |
-| `src/reader_mcp/repositories.py` | git, codex, claude, python3 |
+| `src/reader_mcp/repositories.py` | git, codex, claude |
 | `src/reader_mcp/speech.py` | ai-tts |
+| `src/reader_mcp/task_models.py` | codex, claude, agy |
+| `src/reader_mcp/vault_sync.py` | git |
 | `src/reader_mcp/versions.py` | git |
 | `src/reader_mcp/voice_runner.py` | git, agy |
 | `src/reader_mcp/voice_tasks.py` | git, python3 |
@@ -802,14 +913,17 @@ Programs named as string literals per module:
 | `src/reader_mcp/writing.py` | git, git-locks |
 | `src/reader_mcp/demo/build.py` | git, codex, claude |
 | `src/reader_mcp/demo/static.py` | codex |
+| `scripts/changelog_guard.py` | git |
 | `scripts/check_container.py` | git, wide-md, node |
 | `scripts/fetch_private_bridge.py` | npm |
-| `scripts/install.py` | codex |
+| `scripts/install.py` | codex, claude |
 | `scripts/install_wide_md.py` | git, wide-md, cargo |
+| `scripts/reader_paths.py` | git |
 | `scripts/reader_service.py` | git, git-locks, launchctl, tailscale |
+| `scripts/release_changelog.py` | git |
 | `scripts/run_browser_suites.py` | node |
 | `scripts/stray_work.py` | git, open |
-| `scripts/test_jail.py` | git-locks, lms, codex, claude, agy, ollama, ai-tts, npm, node, python3 |
+| `scripts/test_jail.py` | git-locks, lms, codex, claude, agy, ollama, ai-tts, npm, node, ps, python3 |
 | `scripts/verify_installation.py` | codex |
 | `scripts/verify_search_installation.py` | codex |
 
@@ -820,9 +934,12 @@ Programs named as string literals per module:
 | `src/reader_mcp/browse.py` | `http://www.w3.org/2000/svg` |
 | `src/reader_mcp/coding_agents.py` | `https://github` |
 | `src/reader_mcp/coding_api.py` | `https://github.com/` |
+| `src/reader_mcp/coding_container.py` | `https://github.com/` |
 | `src/reader_mcp/coding_publish.py` | `https://github` |
 | `src/reader_mcp/companions.py` | `https://docs.anthropic.com/en/docs/claude-code`, `https://github.com/flyingrobots/AI-TTS`, `https://github.com/flyingrobots/AI-TTS.git`, `https://github.com/flyingrobots/colorful-language`, `https://github.com/flyingrobots/colorful-language.git`, `https://github.com/flyingrobots/wide-md`, `https://github.com/git-stunts/locks`, `https://github.com/git-stunts/locks.git`, `https://github.com/openai/codex`, `https://rustup.rs` |
-| `src/reader_mcp/github.py` | `https://github` |
+| `src/reader_mcp/container_setup.py` | `https://github.com/` |
+| `src/reader_mcp/doctor.py` | `https://docs.astral.sh/uv/` |
+| `src/reader_mcp/github.py` | `https://docs.github.com/en/rest/commits/commits`, `https://github` |
 | `src/reader_mcp/local_model.py` | `HTTPConnection`, `HTTPSConnection`, `http://127.0.0.1:`, `http://127.0.0.1:11434/v1`, `http://127.0.0.1:1234/v1`, `http://127.0.0.1:8080/v1` |
 | `src/reader_mcp/portable_links.py` | `https://github`, `https://github.com/` |
 | `src/reader_mcp/speech.py` | `AF_UNIX` |
@@ -849,39 +966,47 @@ Programs named as string literals per module:
 | `CARGO_INCREMENTAL` | companions.py, install_wide_md.py | Companion builds: no incremental cache. |
 | `CARGO_TARGET_DIR` | companions.py, install_wide_md.py | Companion builds: an owned, disposable target folder. |
 | `CARGO_TERM_COLOR` | companions.py | Companion builds: plain logs. |
+| `CLAUDE_CONFIG_DIR` | install.py | undocumented |
 | `CODEX_HOME` | install.py, verify_installation.py, verify_search_installation.py | Where install scripts register the MCP server/skills for Codex. |
+| `DOCKER_BUILDKIT` | container_image.py | undocumented |
+| `GIT_AUTHOR_EMAIL` | init.py | Commit attribution for voice/vault commits. |
+| `GIT_AUTHOR_NAME` | init.py | Commit attribution for voice/vault commits. |
+| `GIT_COMMITTER_EMAIL` | init.py | Commit attribution for voice/vault commits. |
+| `GIT_COMMITTER_NAME` | init.py | Commit attribution for voice/vault commits. |
 | `GIT_CONFIG_GLOBAL` | demo/build.py | Isolates git from the user's global config for vault commits/demo builds. |
 | `GIT_CONFIG_NOSYSTEM` | demo/build.py | Isolates git from the system config. |
-| `GIT_LOCKS_STORE` | coding_publish.py, companions.py, local_model.py | Passed through to git-locks for shared-resource locks. |
-| `GIT_TERMINAL_PROMPT` | coding_workflow.py, demo/build.py | Never lets git prompt for credentials. |
+| `GIT_LOCKS_STORE` | coding_publish.py, companions.py, container_lease.py, local_model.py | Passed through to git-locks for shared-resource locks. |
+| `GIT_TERMINAL_PROMPT` | coding_workflow.py, demo/build.py, vault_config.py | Never lets git prompt for credentials. |
 | `HF_HOME` | search_guard.py | Set by search_guard to the index worker's own runtime folder. |
 | `HF_HUB_DISABLE_TELEMETRY` | search_guard.py | Set by search_guard: no Hugging Face telemetry from the index worker. |
 | `HF_HUB_DISABLE_XET` | search_guard.py | Set by search_guard: plain HTTP downloads for the embedding model. |
 | `HF_HUB_OFFLINE` | demo/__init__.py, verify_search_installation.py | Set by the demo so fastembed never downloads unless asked. |
-| `HOME` | companions.py, prose.py, test_jail.py, voices.py, writing.py | Resolves ~ for CLI folders, companions and service state. |
+| `HOME` | companions.py, prose.py, test_jail.py, vault_config.py, voices.py, writing.py | Resolves ~ for CLI folders, companions and service state. |
 | `OMP_NUM_THREADS` | search_guard.py | Index worker thread cap (ONNX runtime). |
-| `PATH` | changes.py, companions.py, inbox_view.py, model_chain.py, private_store.py, prose.py, reader_service.py, test_jail.py, voices.py, writing.py | Executable lookup; narrowed for child processes. |
+| `PATH` | changes.py, companions.py, doctor.py, inbox_view.py, model_chain.py, private_store.py, prose.py, reader_service.py, test_jail.py, voices.py, writing.py | Executable lookup; narrowed for child processes. |
 | `PLAYWRIGHT_BROWSERS_PATH` | test_jail.py | undocumented |
 | `PYTHONPATH` | inbox_runner.py, inbox_view.py | Propagated to the inbox runner child. |
 | `READER_CHROME` | run_browser_suites.py | undocumented |
 | `READER_CLI_CANDIDATES` | voices.py | Folders searched for agent CLIs (claude/codex/agy) beyond PATH. |
+| `READER_CODE` | reader_paths.py | undocumented |
 | `READER_CODEX` | inbox_view.py | Codex CLI used by the inbox runner (web Inbox page). |
 | `READER_COLORFUL` | prose.py | Colorful Language (prose colouring) binary. |
+| `READER_CONFIG_DIR` | test_jail.py, vault_config.py | User settings directory holding the default vault (`config.json`); else XDG_CONFIG_HOME/reader or the platform directory. |
 | `READER_DEBUG` | local_model.py, maintenance.py, voice_runner.py | Keeps extra diagnostics (stderr tails) in runner/maintenance errors. |
 | `READER_GIT_LOCKS` | companions.py | git-locks executable for companions/voice commits. |
 | `READER_GIT_LOCKS_CANDIDATES` | companions.py, reader_service.py | Folders searched for git-locks. |
 | `READER_GIT_LOCKS_STORE` | companions.py | git-locks store for companion installs. |
 | `READER_HOME` | private_store.py, reader_service.py, test_jail.py | undocumented |
-| `READER_INBOX` | inbox_paths.py | undocumented |
+| `READER_INBOX` | inbox_paths.py, vault_sync.py | undocumented |
 | `READER_INDEX_DEADLINE` | search.py, search_guard.py | Deadline (epoch seconds) the index worker must finish by. |
-| `READER_INDEX_WORKER` | cli.py, search_guard.py | Set by search_guard for the bounded index child process. |
+| `READER_INDEX_WORKER` | cli.py, init.py, search_guard.py | Set by search_guard for the bounded index child process. |
 | `READER_LAUNCHCTL` | companions.py | launchctl used to probe/start the AI-TTS agent. |
 | `READER_LLM_API_KEY` | local_model.py | API key for the configured local-model provider (else the git-ignored key file). |
 | `READER_LMS` | local_model.py | LM Studio `lms` CLI path. |
 | `READER_LMSTUDIO_URL` | local_model.py | Default OpenAI-compatible base URL for local models. |
 | `READER_MODEL_CHAIN` | model_chain.py | undocumented |
 | `READER_PYTHON` | run_browser_suites.py | undocumented |
-| `READER_ROOT` | cli.py, companions.py, reader_paths.py, reader_service.py, test_jail.py | Vault path for the CLI and scripts (`--root` wins). |
+| `READER_ROOT` | cli.py, companions.py, doctor.py, reader_paths.py, reader_service.py, test_jail.py, vault_config.py | Vault path for the CLI and scripts (`--root` wins). |
 | `READER_SERVICE_BUSY_POLL` | reader_service.py | reader_service.py: poll interval while waiting for a busy server. |
 | `READER_SERVICE_BUSY_WAIT` | reader_service.py | reader_service.py: how long an update waits for a busy server. |
 | `READER_SERVICE_GIT` | reader_service.py | reader_service.py: git path. |
@@ -891,7 +1016,7 @@ Programs named as string literals per module:
 | `READER_SERVICE_SMOKE_TIMEOUT` | reader_service.py | reader_service.py: smoke-test timeout before an update lands. |
 | `READER_SERVICE_TAILSCALE` | reader_service.py | reader_service.py: tailscale path. |
 | `READER_TEST_CLOCK` | clock.py | Tests only: pins calendar time to an ISO instant (clock.py). |
-| `READER_TEST_JAIL` | check_container.py, test_jail.py | undocumented |
+| `READER_TEST_JAIL` | check_container.py, reader_service.py, test_jail.py | undocumented |
 | `READER_TEST_JAIL_PORTS` | test_jail.py | undocumented |
 | `READER_TEST_JAIL_PROBE` | test_jail.py | undocumented |
 | `READER_TEST_JAIL_PROGRAMS` | test_jail.py | undocumented |
@@ -906,14 +1031,15 @@ Programs named as string literals per module:
 | `READER_WEB_ALLOWED_HOSTS` | web_access.py | Override web-config allowed_hosts (tailnet names). |
 | `READER_WEB_ALLOWED_LOGINS` | web_access.py | Override web-config allowed_logins (Tailscale logins). |
 | `READER_WEB_ALLOWED_ORIGINS` | web_access.py | Override web-config allowed_origins. |
+| `READER_WEB_BASE_PATH` | web_access.py | undocumented |
 | `READER_WEB_FRONT_SECRET` | web_access.py | Turn on the trusted front: requests must prove this secret (32+ characters). |
 | `READER_WEB_FRONT_TOKEN` | web_access.py | With the front secret, the write token the front hands out (32+ characters). |
 | `READER_WEB_TRUSTED_PROXY` | web_access.py | Override web-config trusted_proxy (`tailscale` or empty). |
 | `READER_WORKSTATION_LOCK_STORE` | inbox_view.py | git-locks store for shared host resources during inbox runs. |
-| `TMPDIR` | art.py, inbox_runner.py, install_wide_md.py, reader_service.py, search_guard.py, test_jail.py, voice_runner.py | Set for children to an owned, bounded temp folder. |
+| `TMPDIR` | art.py, container_image.py, container_reset.py, container_runtime.py, inbox_runner.py, install_wide_md.py, reader_service.py, search_guard.py, test_jail.py, voice_runner.py | Set for children to an owned, bounded temp folder. |
 | `TOKENIZERS_PARALLELISM` | search_guard.py | Disables tokenizer thread pools in the index worker. |
-| `XDG_CACHE_HOME` | search_guard.py, test_jail.py | Set for bounded child processes to an owned runtime folder. |
-| `XDG_CONFIG_HOME` | test_jail.py | undocumented |
+| `XDG_CACHE_HOME` | container_image.py, container_reset.py, container_runtime.py, search_guard.py, test_jail.py | Set for bounded child processes to an owned runtime folder. |
+| `XDG_CONFIG_HOME` | test_jail.py, vault_config.py | undocumented |
 | `XDG_DATA_HOME` | test_jail.py | undocumented |
 
 Config files: `<vault>/voices.json` (voice registry), `<vault>/.reader/web-config.json` (proxy/tailnet access),
@@ -928,14 +1054,16 @@ companions.py), `<vault>/indexes/settings.json` (browse), `<code>/.reader/config
 | `fastembed` | yes | search.py | ONNX text embeddings (BAAI/bge-small-en-v1.5) for semantic search, related works, shapes; optional at runtime. |
 | `fontTools` | no (transitive) | generate_circle_mark.py | undocumented |
 | `fonttools` | yes | generate_circle_mark.py | Embedded CFF Type1 font decoding through pypdf; also used by the circle-mark asset generator. Theme fonts are served as downloaded woff2 files. |
+| `hatchling` | yes | — | undocumented |
 | `markdown-it-py` | yes | — | undocumented |
-| `markdown_it` | no (transitive) | portable_links.py, prompt_blocks.py | undocumented |
+| `markdown_it` | no (transitive) | intake_decision.py, portable_links.py, prompt_blocks.py | undocumented |
 | `mcp` | yes | server.py, verify_installation.py, verify_search_installation.py | FastMCP stdio server (reader serve) and the install verifiers' MCP client. |
 | `numpy` | yes | magazine.py, related.py, search.py, shape.py, web.py | Vector maths over embeddings: float16 pack/unpack of stored vectors, cosine similarity, SVD/PCA for document shapes, mean vectors for related/magazine diversity. Imported directly and declared independently of fastembed. |
 | `PIL` | no (transitive) | art.py | Same as pillow (import name). |
 | `pillow` | yes | art.py | Art still images: decode/validate/re-encode data-URL PNG/JPEG/WebP. |
-| `pydantic` | yes | metadata.py, store.py, uploads.py | Validated models: ingest Submission, catalog metadata, frontmatter. |
-| `pypdf` | yes | search.py, web.py | PDF text extraction per page (search index, read, speech, PDF reading). |
+| `pydantic` | yes | metadata.py, source_dates.py, store.py, uploads.py | Validated models: ingest Submission, catalog metadata, frontmatter. |
+| `pypdf` | yes | pdf_worker.py, search.py, web.py | PDF text extraction per page (search index, read, speech, PDF reading). |
+| `pytest` | yes | — | Dev only: the Python test suite. |
 | `pyyaml` | yes | catalog.py, intake.py, metadata.py, reading.py, writing.py | YAML frontmatter parsing/writing. |
 | `rapidfuzz` | yes | search.py, web.py | Fuzzy title/path matching (search fuzzy mode, link resolution suggestions). |
 | `yaml` | no (transitive) | catalog.py, intake.py, metadata.py, reading.py, writing.py | Same as pyyaml (import name). |
@@ -951,100 +1079,133 @@ exercise modules through HTTP, so see the route table for those.
 
 | Module | Lines | Code | Chars | Mean len | Max len | Stmts/line | Defs | Classes | Pytest files | Tests |
 | - | - | - | - | - | - | - | - | - | - | - |
-| `src/reader_mcp/annotations.py` | 160 | 142 | 9156 | 63 | 217 | 1.29 | 15 | 1 | 5 | 34 |
-| `src/reader_mcp/arrival_choices.py` | 80 | 64 | 3385 | 50 | 240 | 0.94 | 6 | 0 | 2 | 44 |
-| `src/reader_mcp/art.py` | 964 | 865 | 54690 | 60 | 215 | 0.89 | 54 | 4 | 4 | 53 |
-| `src/reader_mcp/art_scene.py` | 351 | 294 | 14728 | 49 | 134 | 1.01 | 34 | 2 | 4 | 53 |
-| `src/reader_mcp/bookmarks.py` | 75 | 68 | 4229 | 61 | 163 | 0.97 | 5 | 1 | 1 | 50 |
-| `src/reader_mcp/browse.py` | 470 | 436 | 32507 | 72 | 545 | 1.03 | 23 | 1 | 3 | 52 |
-| `src/reader_mcp/catalog.py` | 392 | 354 | 20854 | 55 | 174 | 0.86 | 15 | 2 | 7 | 89 |
+| `src/reader_mcp/annotations.py` | 172 | 154 | 9882 | 63 | 217 | 1.23 | 15 | 1 | 7 | 46 |
+| `src/reader_mcp/arrival_choices.py` | 80 | 64 | 3385 | 50 | 240 | 0.94 | 6 | 0 | 3 | 69 |
+| `src/reader_mcp/art.py` | 1017 | 910 | 57603 | 61 | 238 | 0.89 | 59 | 4 | 5 | 77 |
+| `src/reader_mcp/art_scene.py` | 351 | 294 | 14728 | 49 | 134 | 1.01 | 34 | 2 | 4 | 57 |
+| `src/reader_mcp/away.py` | 163 | 146 | 6034 | 40 | 101 | 0.66 | 3 | 0 | 0 | 0 |
+| `src/reader_mcp/bookmarks.py` | 158 | 143 | 8327 | 56 | 163 | 0.92 | 10 | 2 | 1 | 54 |
+| `src/reader_mcp/browse.py` | 552 | 503 | 35800 | 69 | 545 | 1.02 | 31 | 1 | 5 | 102 |
+| `src/reader_mcp/catalog.py` | 490 | 437 | 27060 | 56 | 174 | 0.84 | 19 | 2 | 9 | 151 |
 | `src/reader_mcp/changes.py` | 292 | 261 | 13048 | 47 | 136 | 0.88 | 14 | 2 | 2 | 23 |
-| `src/reader_mcp/chats.py` | 257 | 225 | 12698 | 53 | 153 | 0.94 | 18 | 1 | 3 | 76 |
-| `src/reader_mcp/cli.py` | 207 | 201 | 12819 | 63 | 141 | 0.92 | 1 | 0 | 13 | 187 |
-| `src/reader_mcp/clock.py` | 31 | 27 | 1399 | 51 | 106 | 0.81 | 1 | 0 | 0 | 0 |
-| `src/reader_mcp/coding_agents.py` | 107 | 89 | 5925 | 65 | 299 | 0.70 | 5 | 0 | 0 | 0 |
-| `src/reader_mcp/coding_api.py` | 140 | 122 | 8330 | 65 | 151 | 0.86 | 10 | 1 | 0 | 0 |
-| `src/reader_mcp/coding_jobs.py` | 429 | 385 | 24576 | 60 | 160 | 0.84 | 18 | 3 | 2 | 36 |
-| `src/reader_mcp/coding_publish.py` | 234 | 212 | 14075 | 64 | 181 | 0.87 | 13 | 1 | 1 | 30 |
-| `src/reader_mcp/coding_store.py` | 279 | 238 | 11419 | 46 | 151 | 0.92 | 27 | 4 | 3 | 61 |
-| `src/reader_mcp/coding_workflow.py` | 391 | 357 | 22295 | 60 | 149 | 0.92 | 21 | 2 | 1 | 28 |
-| `src/reader_mcp/companions.py` | 697 | 610 | 39499 | 62 | 222 | 0.82 | 43 | 1 | 3 | 61 |
-| `src/reader_mcp/curation.py` | 334 | 308 | 19256 | 60 | 130 | 0.83 | 10 | 1 | 2 | 50 |
+| `src/reader_mcp/chats.py` | 257 | 225 | 12663 | 53 | 153 | 0.94 | 18 | 1 | 4 | 97 |
+| `src/reader_mcp/citations.py` | 53 | 47 | 1822 | 38 | 87 | 0.62 | 2 | 0 | 1 | 6 |
+| `src/reader_mcp/cli.py` | 268 | 262 | 17122 | 64 | 148 | 0.92 | 1 | 0 | 20 | 301 |
+| `src/reader_mcp/clock.py` | 31 | 27 | 1399 | 51 | 106 | 0.81 | 1 | 0 | 1 | 20 |
+| `src/reader_mcp/coding_agents.py` | 108 | 90 | 6005 | 66 | 299 | 0.70 | 5 | 0 | 1 | 17 |
+| `src/reader_mcp/coding_api.py` | 161 | 143 | 10084 | 68 | 178 | 0.86 | 10 | 1 | 1 | 55 |
+| `src/reader_mcp/coding_container.py` | 246 | 226 | 15592 | 66 | 299 | 0.91 | 18 | 1 | 3 | 25 |
+| `src/reader_mcp/coding_jobs.py` | 601 | 531 | 36225 | 62 | 161 | 0.84 | 27 | 3 | 3 | 80 |
+| `src/reader_mcp/coding_publish.py` | 244 | 218 | 14865 | 65 | 193 | 0.87 | 14 | 1 | 3 | 68 |
+| `src/reader_mcp/coding_store.py` | 289 | 246 | 11842 | 47 | 151 | 0.92 | 27 | 5 | 4 | 119 |
+| `src/reader_mcp/coding_workflow.py` | 406 | 369 | 23027 | 60 | 152 | 0.92 | 22 | 2 | 3 | 101 |
+| `src/reader_mcp/companions.py` | 712 | 623 | 40462 | 62 | 222 | 0.82 | 44 | 1 | 5 | 116 |
+| `src/reader_mcp/container_clients.py` | 90 | 79 | 5047 | 62 | 158 | 1.08 | 6 | 2 | 2 | 18 |
+| `src/reader_mcp/container_host_storage.py` | 130 | 121 | 6332 | 51 | 150 | 1.05 | 4 | 0 | 1 | 3 |
+| `src/reader_mcp/container_image.py` | 145 | 136 | 9287 | 66 | 265 | 0.96 | 6 | 0 | 2 | 19 |
+| `src/reader_mcp/container_lease.py` | 55 | 49 | 2591 | 52 | 109 | 0.86 | 4 | 1 | 1 | 2 |
+| `src/reader_mcp/container_process.py` | 168 | 151 | 7424 | 46 | 136 | 0.91 | 4 | 1 | 10 | 75 |
+| `src/reader_mcp/container_recovery.py` | 131 | 123 | 7095 | 55 | 206 | 0.89 | 5 | 0 | 2 | 26 |
+| `src/reader_mcp/container_registry.py` | 79 | 74 | 5926 | 78 | 175 | 0.85 | 1 | 0 | 0 | 0 |
+| `src/reader_mcp/container_reset.py` | 142 | 136 | 8860 | 63 | 164 | 1.13 | 5 | 0 | 1 | 15 |
+| `src/reader_mcp/container_runtime.py` | 337 | 312 | 20194 | 63 | 192 | 0.77 | 18 | 1 | 2 | 18 |
+| `src/reader_mcp/container_setup.py` | 114 | 106 | 6496 | 60 | 165 | 0.96 | 5 | 0 | 2 | 26 |
+| `src/reader_mcp/container_state.py` | 51 | 46 | 2305 | 49 | 108 | 0.89 | 2 | 0 | 2 | 16 |
+| `src/reader_mcp/container_storage.py` | 78 | 67 | 3584 | 44 | 143 | 0.06 | 0 | 0 | 1 | 4 |
+| `src/reader_mcp/curation.py` | 340 | 311 | 19659 | 60 | 130 | 0.83 | 10 | 1 | 2 | 66 |
+| `src/reader_mcp/debate_run.py` | 187 | 172 | 6246 | 35 | 86 | 0.63 | 5 | 1 | 0 | 0 |
 | `src/reader_mcp/delivery_tokens.py` | 139 | 119 | 6379 | 52 | 155 | 0.96 | 14 | 2 | 1 | 15 |
+| `src/reader_mcp/devcontainer_config.py` | 152 | 133 | 9076 | 66 | 135 | 0.86 | 6 | 1 | 1 | 11 |
+| `src/reader_mcp/devcontainer_discovery.py` | 92 | 77 | 4623 | 57 | 114 | 0.90 | 5 | 0 | 1 | 9 |
 | `src/reader_mcp/display.py` | 56 | 45 | 2199 | 46 | 104 | 0.87 | 5 | 0 | 1 | 4 |
-| `src/reader_mcp/editions.py` | 359 | 325 | 16852 | 49 | 174 | 0.92 | 17 | 1 | 2 | 58 |
+| `src/reader_mcp/doctor.py` | 238 | 206 | 12399 | 59 | 150 | 0.81 | 11 | 3 | 1 | 21 |
+| `src/reader_mcp/editions.py` | 359 | 325 | 16852 | 49 | 174 | 0.92 | 17 | 1 | 2 | 62 |
 | `src/reader_mcp/embeds.py` | 324 | 274 | 14375 | 50 | 133 | 0.89 | 19 | 1 | 1 | 9 |
-| `src/reader_mcp/engagement.py` | 159 | 137 | 8851 | 63 | 198 | 1.12 | 16 | 1 | 4 | 47 |
-| `src/reader_mcp/github.py` | 149 | 119 | 7615 | 63 | 143 | 0.93 | 24 | 4 | 2 | 31 |
+| `src/reader_mcp/engagement.py` | 159 | 137 | 8851 | 63 | 198 | 1.12 | 16 | 1 | 5 | 56 |
+| `src/reader_mcp/github.py` | 170 | 135 | 8855 | 63 | 143 | 0.97 | 30 | 4 | 6 | 128 |
 | `src/reader_mcp/inbox_paths.py` | 45 | 37 | 1817 | 48 | 135 | 0.89 | 3 | 0 | 1 | 6 |
-| `src/reader_mcp/inbox_runner.py` | 365 | 335 | 20028 | 57 | 268 | 0.98 | 16 | 1 | 7 | 138 |
-| `src/reader_mcp/inbox_view.py` | 615 | 555 | 31682 | 54 | 162 | 0.87 | 31 | 2 | 2 | 27 |
-| `src/reader_mcp/intake.py` | 826 | 726 | 44347 | 57 | 188 | 0.91 | 36 | 1 | 2 | 61 |
-| `src/reader_mcp/intake_journal.py` | 162 | 144 | 6693 | 45 | 118 | 0.95 | 11 | 1 | 1 | 34 |
+| `src/reader_mcp/inbox_runner.py` | 365 | 335 | 19963 | 56 | 268 | 0.98 | 16 | 1 | 7 | 152 |
+| `src/reader_mcp/inbox_view.py` | 683 | 619 | 35716 | 55 | 162 | 0.88 | 36 | 2 | 3 | 81 |
+| `src/reader_mcp/index_lock.py` | 33 | 26 | 1092 | 41 | 91 | 0.88 | 1 | 1 | 1 | 48 |
+| `src/reader_mcp/init.py` | 392 | 343 | 14842 | 42 | 120 | 0.70 | 15 | 0 | 2 | 43 |
+| `src/reader_mcp/intake.py` | 1130 | 992 | 60011 | 56 | 199 | 0.89 | 50 | 1 | 6 | 153 |
+| `src/reader_mcp/intake_decision.py` | 358 | 319 | 14058 | 43 | 137 | 0.57 | 16 | 0 | 1 | 26 |
+| `src/reader_mcp/intake_journal.py` | 169 | 150 | 7126 | 46 | 119 | 0.95 | 12 | 1 | 1 | 48 |
 | `src/reader_mcp/junk.py` | 13 | 9 | 581 | 63 | 106 | 0.56 | 1 | 0 | 1 | 3 |
-| `src/reader_mcp/learning.py` | 39 | 31 | 2105 | 61 | 127 | 0.87 | 2 | 0 | 1 | 14 |
-| `src/reader_mcp/links.py` | 609 | 536 | 30975 | 55 | 173 | 0.88 | 31 | 3 | 2 | 20 |
-| `src/reader_mcp/llm_inventory.py` | 106 | 89 | 5522 | 58 | 138 | 0.85 | 6 | 0 | 2 | 34 |
-| `src/reader_mcp/llm_logs.py` | 278 | 240 | 12497 | 50 | 136 | 0.95 | 18 | 1 | 10 | 170 |
-| `src/reader_mcp/local_model.py` | 1793 | 1573 | 90684 | 55 | 187 | 0.87 | 115 | 13 | 4 | 55 |
+| `src/reader_mcp/learning.py` | 39 | 31 | 2105 | 61 | 127 | 0.87 | 2 | 0 | 1 | 15 |
+| `src/reader_mcp/links.py` | 609 | 536 | 30940 | 55 | 173 | 0.88 | 31 | 3 | 3 | 40 |
+| `src/reader_mcp/llm_check.py` | 120 | 104 | 5532 | 51 | 157 | 0.90 | 7 | 1 | 4 | 60 |
+| `src/reader_mcp/llm_inventory.py` | 106 | 89 | 5522 | 58 | 138 | 0.85 | 6 | 0 | 2 | 59 |
+| `src/reader_mcp/llm_logs.py` | 294 | 254 | 13055 | 50 | 136 | 0.95 | 19 | 1 | 11 | 240 |
+| `src/reader_mcp/local_model.py` | 1879 | 1643 | 94750 | 55 | 187 | 0.88 | 124 | 15 | 8 | 169 |
 | `src/reader_mcp/magazine.py` | 202 | 175 | 9086 | 49 | 138 | 0.94 | 10 | 1 | 0 | 0 |
-| `src/reader_mcp/maintenance.py` | 348 | 311 | 18858 | 57 | 170 | 0.77 | 20 | 1 | 4 | 37 |
-| `src/reader_mcp/metadata.py` | 384 | 329 | 16405 | 48 | 127 | 0.88 | 24 | 6 | 4 | 48 |
-| `src/reader_mcp/model_chain.py` | 518 | 438 | 26309 | 57 | 146 | 0.89 | 37 | 3 | 1 | 26 |
-| `src/reader_mcp/portable_links.py` | 407 | 368 | 20823 | 54 | 163 | 0.91 | 20 | 1 | 3 | 100 |
+| `src/reader_mcp/maintenance.py` | 359 | 321 | 19439 | 57 | 170 | 0.77 | 20 | 1 | 6 | 61 |
+| `src/reader_mcp/metadata.py` | 677 | 583 | 29877 | 49 | 167 | 0.84 | 35 | 9 | 6 | 105 |
+| `src/reader_mcp/model_chain.py` | 649 | 556 | 34097 | 58 | 183 | 0.89 | 41 | 3 | 6 | 139 |
+| `src/reader_mcp/pdf_context.py` | 123 | 109 | 6499 | 58 | 168 | 0.83 | 4 | 1 | 2 | 15 |
+| `src/reader_mcp/pdf_worker.py` | 87 | 72 | 3334 | 43 | 114 | 0.99 | 4 | 0 | 1 | 6 |
+| `src/reader_mcp/portable_links.py` | 407 | 368 | 20823 | 54 | 163 | 0.91 | 20 | 1 | 4 | 144 |
 | `src/reader_mcp/private_store.py` | 314 | 270 | 15790 | 55 | 168 | 0.92 | 25 | 2 | 1 | 20 |
-| `src/reader_mcp/process_table.py` | 154 | 122 | 6741 | 53 | 130 | 0.83 | 11 | 2 | 5 | 114 |
+| `src/reader_mcp/process_table.py` | 209 | 165 | 9138 | 52 | 130 | 0.83 | 16 | 2 | 5 | 129 |
 | `src/reader_mcp/prompt_blocks.py` | 265 | 229 | 11760 | 49 | 134 | 0.87 | 11 | 0 | 1 | 6 |
 | `src/reader_mcp/prompts.py` | 165 | 151 | 8521 | 55 | 183 | 0.92 | 10 | 1 | 0 | 0 |
-| `src/reader_mcp/prose.py` | 479 | 433 | 23571 | 52 | 160 | 0.93 | 20 | 3 | 2 | 32 |
-| `src/reader_mcp/quizzes.py` | 351 | 321 | 20288 | 61 | 172 | 0.88 | 17 | 2 | 1 | 14 |
-| `src/reader_mcp/reading.py` | 147 | 136 | 8005 | 56 | 144 | 0.93 | 4 | 0 | 2 | 29 |
+| `src/reader_mcp/prose.py` | 509 | 456 | 25154 | 51 | 160 | 0.93 | 21 | 3 | 3 | 59 |
+| `src/reader_mcp/quizzes.py` | 355 | 325 | 20569 | 61 | 172 | 0.87 | 17 | 2 | 1 | 15 |
+| `src/reader_mcp/reading.py` | 147 | 136 | 7970 | 56 | 144 | 0.93 | 4 | 0 | 5 | 118 |
 | `src/reader_mcp/reading_queue.py` | 225 | 208 | 11301 | 52 | 158 | 0.94 | 11 | 1 | 1 | 11 |
 | `src/reader_mcp/related.py` | 170 | 150 | 8533 | 55 | 137 | 0.88 | 7 | 1 | 2 | 18 |
-| `src/reader_mcp/repositories.py` | 259 | 229 | 14749 | 63 | 170 | 0.86 | 16 | 2 | 1 | 4 |
+| `src/reader_mcp/repositories.py` | 288 | 254 | 16075 | 62 | 170 | 0.88 | 18 | 3 | 3 | 27 |
+| `src/reader_mcp/request_fields.py` | 11 | 9 | 570 | 62 | 110 | 1.00 | 1 | 0 | 0 | 0 |
 | `src/reader_mcp/resources.py` | 28 | 22 | 1065 | 43 | 97 | 1.00 | 2 | 0 | 0 | 0 |
-| `src/reader_mcp/search.py` | 1076 | 983 | 60068 | 58 | 242 | 0.84 | 46 | 2 | 12 | 131 |
-| `src/reader_mcp/search_guard.py` | 157 | 140 | 7372 | 49 | 123 | 0.83 | 6 | 0 | 3 | 34 |
-| `src/reader_mcp/server.py` | 140 | 111 | 8446 | 75 | 145 | 0.51 | 14 | 0 | 0 | 0 |
-| `src/reader_mcp/service.py` | 121 | 108 | 4875 | 44 | 118 | 0.87 | 7 | 1 | 0 | 0 |
+| `src/reader_mcp/search.py` | 1121 | 1021 | 61891 | 58 | 242 | 0.84 | 47 | 2 | 13 | 162 |
+| `src/reader_mcp/search_guard.py` | 157 | 140 | 7372 | 49 | 123 | 0.83 | 6 | 0 | 3 | 38 |
+| `src/reader_mcp/server.py` | 142 | 113 | 8643 | 75 | 145 | 0.50 | 14 | 0 | 0 | 0 |
+| `src/reader_mcp/service.py` | 130 | 115 | 5111 | 43 | 118 | 0.87 | 8 | 1 | 2 | 25 |
 | `src/reader_mcp/shape.py` | 410 | 361 | 21084 | 55 | 158 | 0.87 | 21 | 1 | 1 | 11 |
-| `src/reader_mcp/speech.py` | 209 | 189 | 11039 | 56 | 140 | 0.90 | 12 | 2 | 2 | 31 |
-| `src/reader_mcp/store.py` | 233 | 204 | 11089 | 52 | 144 | 0.91 | 11 | 4 | 7 | 91 |
-| `src/reader_mcp/themes.py` | 342 | 310 | 17985 | 56 | 163 | 0.92 | 19 | 1 | 2 | 57 |
-| `src/reader_mcp/uploads.py` | 179 | 160 | 9484 | 58 | 136 | 0.91 | 7 | 0 | 5 | 85 |
+| `src/reader_mcp/source_dates.py` | 58 | 51 | 2769 | 52 | 136 | 0.82 | 2 | 0 | 0 | 0 |
+| `src/reader_mcp/speech.py` | 268 | 244 | 14152 | 56 | 146 | 0.85 | 15 | 2 | 2 | 32 |
+| `src/reader_mcp/store.py` | 238 | 207 | 11298 | 52 | 144 | 0.91 | 11 | 5 | 8 | 139 |
+| `src/reader_mcp/task_models.py` | 171 | 149 | 7278 | 48 | 112 | 0.91 | 10 | 0 | 1 | 5 |
+| `src/reader_mcp/themes.py` | 342 | 310 | 17950 | 56 | 163 | 0.92 | 19 | 1 | 3 | 81 |
+| `src/reader_mcp/uploads.py` | 179 | 160 | 9472 | 58 | 136 | 0.91 | 7 | 0 | 6 | 106 |
+| `src/reader_mcp/vault_config.py` | 142 | 116 | 6027 | 51 | 121 | 0.87 | 10 | 1 | 4 | 72 |
+| `src/reader_mcp/vault_sync.py` | 392 | 347 | 15283 | 43 | 131 | 0.62 | 14 | 0 | 1 | 22 |
 | `src/reader_mcp/versions.py` | 307 | 284 | 14746 | 50 | 131 | 0.88 | 13 | 1 | 1 | 10 |
-| `src/reader_mcp/voice_runner.py` | 1525 | 1377 | 79623 | 54 | 181 | 0.90 | 86 | 5 | 4 | 107 |
-| `src/reader_mcp/voice_tasks.py` | 288 | 263 | 15125 | 55 | 201 | 0.89 | 17 | 1 | 1 | 20 |
-| `src/reader_mcp/voices.py` | 364 | 308 | 19248 | 60 | 143 | 0.88 | 21 | 1 | 1 | 47 |
-| `src/reader_mcp/web.py` | 1959 | 1820 | 114649 | 60 | 258 | 0.91 | 90 | 5 | 27 | 416 |
-| `src/reader_mcp/web_access.py` | 211 | 186 | 11085 | 57 | 129 | 0.82 | 10 | 1 | 0 | 0 |
-| `src/reader_mcp/writing.py` | 369 | 342 | 21207 | 60 | 237 | 0.91 | 18 | 2 | 1 | 7 |
+| `src/reader_mcp/voice_runner.py` | 1548 | 1396 | 80759 | 54 | 181 | 0.90 | 87 | 5 | 6 | 169 |
+| `src/reader_mcp/voice_tasks.py` | 332 | 300 | 17313 | 55 | 201 | 0.87 | 19 | 1 | 1 | 26 |
+| `src/reader_mcp/voices.py` | 364 | 308 | 19248 | 60 | 143 | 0.88 | 21 | 1 | 2 | 53 |
+| `src/reader_mcp/web.py` | 2201 | 2047 | 126374 | 59 | 258 | 0.89 | 99 | 5 | 32 | 502 |
+| `src/reader_mcp/web_access.py` | 233 | 205 | 12427 | 57 | 129 | 0.83 | 11 | 1 | 0 | 0 |
+| `src/reader_mcp/writing.py` | 369 | 342 | 21217 | 60 | 237 | 0.91 | 18 | 2 | 1 | 7 |
 | `src/reader_mcp/demo/__init__.py` | 137 | 116 | 6014 | 50 | 149 | 0.89 | 9 | 0 | 0 | 0 |
-| `src/reader_mcp/demo/build.py` | 718 | 625 | 49845 | 77 | 170 | 0.64 | 29 | 1 | 0 | 0 |
-| `src/reader_mcp/demo/static.py` | 379 | 335 | 20169 | 58 | 177 | 0.90 | 19 | 1 | 0 | 0 |
-| `scripts/check_container.py` | 212 | 187 | 14267 | 69 | 317 | 0.92 | 4 | 0 | 0 | 0 |
-| `scripts/fetch_private_bridge.py` | 34 | 25 | 1154 | 44 | 119 | 0.88 | 2 | 0 | 0 | 0 |
+| `src/reader_mcp/demo/build.py` | 721 | 628 | 50068 | 77 | 170 | 0.63 | 29 | 1 | 0 | 0 |
+| `src/reader_mcp/demo/static.py` | 367 | 325 | 19571 | 58 | 177 | 0.90 | 18 | 1 | 0 | 0 |
+| `scripts/changelog_guard.py` | 46 | 36 | 1876 | 50 | 186 | 0.81 | 2 | 0 | 0 | 0 |
+| `scripts/check_container.py` | 272 | 244 | 18645 | 69 | 374 | 0.92 | 4 | 0 | 0 | 0 |
+| `scripts/demo_image.py` | 24 | 18 | 804 | 41 | 94 | 0.94 | 1 | 0 | 0 | 0 |
+| `scripts/fetch_private_bridge.py` | 51 | 38 | 2140 | 54 | 199 | 0.92 | 4 | 0 | 0 | 0 |
 | `scripts/generate_circle_mark.py` | 60 | 51 | 2961 | 53 | 166 | 0.71 | 1 | 0 | 0 | 0 |
-| `scripts/install.py` | 88 | 82 | 4365 | 51 | 124 | 0.98 | 1 | 0 | 0 | 0 |
+| `scripts/install.py` | 260 | 221 | 11748 | 51 | 141 | 0.94 | 11 | 0 | 0 | 0 |
 | `scripts/install_wide_md.py` | 101 | 93 | 5187 | 54 | 140 | 0.92 | 5 | 0 | 0 | 0 |
-| `scripts/reader_paths.py` | 23 | 19 | 879 | 45 | 112 | 1.00 | 1 | 0 | 0 | 0 |
-| `scripts/reader_service.py` | 941 | 787 | 43026 | 52 | 188 | 0.89 | 65 | 1 | 0 | 0 |
-| `scripts/run_browser_suites.py` | 124 | 102 | 6078 | 55 | 179 | 0.81 | 6 | 0 | 0 | 0 |
+| `scripts/reader_paths.py` | 86 | 71 | 3619 | 50 | 139 | 0.90 | 6 | 0 | 0 | 0 |
+| `scripts/reader_service.py` | 946 | 791 | 43367 | 52 | 188 | 0.89 | 65 | 1 | 0 | 0 |
+| `scripts/release_changelog.py` | 326 | 266 | 17029 | 61 | 196 | 0.84 | 23 | 0 | 0 | 0 |
+| `scripts/run_browser_suites.py` | 140 | 113 | 6800 | 55 | 146 | 0.81 | 7 | 0 | 0 | 0 |
 | `scripts/start_web.py` | 18 | 13 | 509 | 36 | 67 | 1.00 | 1 | 0 | 0 | 0 |
 | `scripts/stray_work.py` | 193 | 163 | 9630 | 58 | 137 | 0.91 | 10 | 0 | 0 | 0 |
-| `scripts/test_jail.py` | 299 | 249 | 14226 | 53 | 137 | 0.83 | 16 | 1 | 0 | 0 |
+| `scripts/test_jail.py` | 449 | 384 | 20981 | 51 | 140 | 0.86 | 23 | 1 | 0 | 0 |
 | `scripts/ui_debt.py` | 93 | 80 | 5229 | 63 | 259 | 0.85 | 3 | 0 | 0 | 0 |
 | `scripts/vendor_web.py` | 77 | 68 | 4132 | 58 | 186 | 0.88 | 2 | 0 | 0 | 0 |
 | `scripts/verify_installation.py` | 80 | 72 | 4436 | 60 | 264 | 0.92 | 1 | 0 | 0 | 0 |
 | `scripts/verify_search_installation.py` | 74 | 66 | 4190 | 59 | 138 | 0.82 | 1 | 0 | 0 | 0 |
-| **total** | 27884 | 24723 | 1473317 | | | | | | | |
+| **total** | 35437 | 31372 | 1847691 | | | | | | | |
 
-Language-neutral code that a port keeps as is: `src/reader_mcp/web_ui/` (46 hand-written JS/CSS/HTML files, 8129 lines, excluding vendor/) plus the built `web_ui/controls/` bundle from `web/`.
-Tests: 82 pytest files, 944 test functions; 100 browser suites; 21 node unit files.
+Language-neutral code that a port keeps as is: `src/reader_mcp/web_ui/` (49 hand-written JS/CSS/HTML files, 9054 lines, excluding vendor/) plus the built `web_ui/controls/` bundle from `web/`.
+Tests: 124 pytest files, 1504 test functions; 123 browser suites; 26 node unit files.
 
 ## Contract coverage
 
-**84 of 100 routes** have at least one test in `tests/contract/`.
+**84 of 107 routes** have at least one test in `tests/contract/`.
 
 A route counts as covered when at least one contract test requests it. Where success needs a real companion or would act
 on the host (speech, prose colouring, an inbox run, service actions, companion installs, local-model server control), the
@@ -1052,19 +1213,20 @@ suite checks validation and refusals only; `docs/port/plan.md` lists what each p
 
 | Area | GET covered | POST covered |
 | - | - | - |
-| annotations | 1/1 | 1/1 |
+| annotations | 1/2 | 1/1 |
 | art | 4/4 | 1/1 |
 | chat | 4/4 | 1/1 |
 | coding jobs | 7/7 | 2/2 |
 | companions | 2/2 | 1/1 |
-| engagement | 1/1 | 1/1 |
+| engagement | 1/2 | 1/1 |
 | inbox | 2/9 | 1/6 |
-| library | 4/5 | 1/1 |
+| library | 4/5 | 1/2 |
 | links | 6/7 | — |
 | llm logs | 3/3 | — |
 | local model | 1/1 | 1/1 |
 | magazine | 2/2 | — |
 | maintenance | 1/1 | 1/1 |
+| models | 0/2 | 0/2 |
 | prompts | 1/1 | 1/1 |
 | prose | 1/1 | 1/1 |
 | queue | 3/3 | 2/2 |
@@ -1078,16 +1240,16 @@ suite checks validation and refusals only; `docs/port/plan.md` lists what each p
 | versions | 6/6 | — |
 | writing | 1/1 | 1/1 |
 
-CLI subcommands with a contract test: 16 of 18 (annotate, browse, catalog, curation, demo, index, ingest, metadata-schema, queue, read, reading-copy, search, serve, status, validate-metadata, web). MCP tools named in contract tests: 13 of 13.
+CLI subcommands with a contract test: 17 of 23 (annotate, browse, catalog, config, curation, demo, index, ingest, metadata-schema, queue, read, reading-copy, search, serve, status, validate-metadata, web). MCP tools named in contract tests: 13 of 13.
 
 POST actions named anywhere in contract tests (a route can be covered while some of its actions are not):
 
 | Class | Covered | Not yet covered |
 | - | - | - |
-| Annotations | 4/6 | `attention`, `seen` |
+| Annotations | 6/6 | — |
 | CodingJobs | 1/2 | `submit` |
 | Companions | 4/5 | `update` |
-| Conversations | 4/8 | `paste`, `retry`, `hand`, `hush` |
+| Conversations | 5/8 | `paste`, `retry`, `hand` |
 | LocalModel | 3/11 | `server-start`, `server-stop`, `load`, `unload`, `enqueue`, `run`, `clear`, `prune` |
 | Prompts | 1/1 | — |
 | Quizzes | 1/3 | `review`, `result` |
@@ -1098,11 +1260,16 @@ POST actions named anywhere in contract tests (a route can be covered while some
 Routes without a contract test (gaps):
 
 - `POST /api/inbox/deliveries` (inbox)
+- `POST /api/named-bookmarks` (library)
 - `POST /api/speech-voices` (speech)
+- `POST /api/llm-check` (models)
 - `POST /api/upload-settings` (inbox)
+- `POST /api/task-models` (models)
 - `POST /api/model-chain` (inbox)
 - `POST /api/private` (inbox)
 - `POST /api/delivery-tokens` (inbox)
+- `GET /api/away` (engagement)
+- `GET /api/highlights` (annotations)
 - `GET /api/portable-links` (links)
 - `GET /api/speech-voices` (speech)
 - `GET /api/inbox/deliveries` (inbox)
@@ -1111,5 +1278,7 @@ Routes without a contract test (gaps):
 - `GET /api/private/item` (inbox)
 - `GET /api/private/file` (inbox)
 - `GET /api/upload-settings` (inbox)
+- `GET /api/task-models` (models)
 - `GET /api/model-chain` (inbox)
+- `GET /api/llm-check` (models)
 - `GET /api/attachment/*` (library)

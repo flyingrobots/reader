@@ -21,7 +21,9 @@ Start with hybrid search:
 
 Modes: `keyword` matches path/content tokens, `fuzzy` tolerates spelling errors, `semantic` finds similar meaning, and `hybrid` combines all three. Keyword mode is token search, not exact phrase or regex matching. Use a collection's `path_prefix` to narrow results. Limits are 1–50 files; each file contributes one excerpt. Distinct editions remain distinct results.
 
-Read promising results before making substantive claims. Pass the returned `path`, `start_line`, and `sha256` to `reader_read` as `path`, `start_line`, and `expected_sha256`. Pass `page` for PDF results; omit it for text files. Use `limit` for line count (maximum 500), and `next_line` to continue within the current text/page. PDF pages are one-based physical pages; line numbers refer to extracted page text. Read surrounding context when a qualification could fall outside the excerpt.
+Read promising results before making substantive claims. Pass the returned `path`, `start_line`, and `sha256` to `reader_read` as `path`, `start_line`, and `expected_sha256`. Pass `page` for PDF results and omit it for text files. PDF pages are one-based physical pages with lines numbered within extracted page text. Read surrounding context when a qualification could fall outside the excerpt.
+
+Use `limit` for the line count (maximum 500). To continue within the same text or PDF page, pass `next_line` as `start_line` until `next_line` is null. When a line spans responses, `next_line` repeats. Pass `next_offset` as `start_offset` (CLI `--start-offset`) whenever present and omit it otherwise. Keep the same source hash and concatenate the returned text without adding line breaks.
 
 CLI equivalents (replace `/path/to/this/skill` with this skill's location):
 

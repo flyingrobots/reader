@@ -54,6 +54,8 @@ def main(argv=None):
     read = commands.add_parser("read", help="Read source text at a search result")
     read.add_argument("path")
     read.add_argument("--start-line", type=int, default=1)
+    read.add_argument("--start-offset", type=int, default=0,
+                      help="Resume within --start-line at the previous read's next_offset")
     read.add_argument("--limit", type=int, default=100)
     read.add_argument("--page", type=int)
     read.add_argument("--expected-sha256")
@@ -252,7 +254,8 @@ def main(argv=None):
             elif args.command == "search":
                 result = engine.search(args.query, args.mode, args.limit, args.path_prefix)
             else:
-                result = engine.read(args.path, args.start_line, args.limit, args.page, args.expected_sha256)
+                result = engine.read(args.path, args.start_line, args.limit, args.page, args.expected_sha256,
+                                     start_offset=args.start_offset)
         print(json.dumps(result, ensure_ascii=False, indent=2))
         if args.command == 'repair-links' and result['failed']:
             sys.exit(1)

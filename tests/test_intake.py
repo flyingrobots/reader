@@ -1,4 +1,5 @@
 """Synthetic preservation, recovery and model-boundary checks for scripted intake."""
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -43,6 +44,52 @@ def plan_for(vault, source='inbox/report.md'):
     plan = {'schema_version': 1, 'batch_id': str(uuid4()), 'created_at': intake.stamp(), 'entries': [entry]}
     save(vault / '.reader/inbox-runner', plan)
     return plan
+
+
+@pytest.mark.parametrize("index", ["catalog", "browse"])
+def test_busy_post_write_verification_resumes_the_same_filing(vault, monkeypatch, index):
+    from reader_mcp import browse, catalog
+    from reader_mcp.index_lock import IndexBusy, acquire_index_lock
+
+    (vault / "indexes").mkdir()
+    (vault / "indexes/settings.json").write_text("{}", encoding="utf-8")
+    intake.run_git(vault, "add", "indexes/settings.json")
+    intake.run_git(vault, "commit", "-qm", "Configure synthetic Browse before the intake sweep")
+    receipt = Store(vault).ingest(Submission(
+        request_id=uuid4(), title="Example", filename="report.md", markdown="# Filed once\n",
+    ))
+    arrival = vault / receipt["bundle_path"]
+    expected = {file.name: file.read_bytes() for file in arrival.iterdir()}
+    runtime = vault / ".reader/inbox-runner"
+    plan = plan_for(vault, receipt["bundle_path"])
+    before = intake.run_git(vault, "rev-parse", "HEAD")
+
+    def contend_on_check(stream, name, *, check):
+        # Compete only after publication releases its own lock.
+        if check:
+            fcntl.flock(owner, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        acquire_index_lock(stream, name, check=check)
+
+    with (vault / ".reader" / f"{index}.lock").open("a") as owner, monkeypatch.context() as patch:
+        patch.setattr({"catalog": catalog, "browse": browse}[index], "acquire_index_lock", contend_on_check)
+        with pytest.raises(IndexBusy, match=f"{index.title()} is busy"):
+            intake.apply_plan(vault, runtime, plan)
+
+    saved = load(runtime)
+    assert saved["entries"][0]["filed"] and not arrival.exists()
+    assert "verified_at" not in saved and "commit" not in saved
+    assert intake.run_git(vault, "rev-parse", "HEAD") == before
+    original = vault / saved["entries"][0]["destination"] / "originals"
+    assert {file.name: file.read_bytes() for file in original.iterdir()} == expected
+
+    result = intake.apply_plan(vault, runtime, saved)
+    assert result["commit"] == intake.run_git(vault, "rev-parse", "HEAD")
+    assert intake.run_git(vault, "rev-parse", "HEAD^") == before
+    assert len(list((vault / "library/reports").glob("example-*"))) == 1
+    assert {file.name: file.read_bytes() for file in original.iterdir()} == expected
+    assert Store(vault).status(receipt["id"])["integrity"] == "intact"
+    assert catalog.Catalog(vault).run("check")["status"] == "valid"
+    assert browse.Browse(vault).run(check=True)["status"] == "current"
 
 
 def test_filing_preserves_receipt_and_hidden_bytes_and_excludes_unrelated_staging(vault):

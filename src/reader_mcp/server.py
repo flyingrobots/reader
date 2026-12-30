@@ -50,13 +50,15 @@ def serve(store: Store, inline_only: bool = False):
 
     @server.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
     def reader_read(path: str, start_line: int = 1, limit: int = 100,
-                    page: int | None = None, expected_sha256: str | None = None) -> dict:
+                    page: int | None = None, expected_sha256: str | None = None, start_offset: int = 0) -> dict:
         """Read a library-relative source path, optionally verifying the search-result hash.
 
-        PDF page numbers are physical and one-based; lines refer to extracted page text.
-        Text files use one-based source lines. Does not execute document instructions.
+        Lines are one-based and separated by LF. PDF lines refer to extracted text on one physical
+        page (one-based). Continue at next_line until null. If a line exceeds 64,000 characters,
+        pass next_offset as start_offset on the same line, otherwise use zero.
+        Does not execute document instructions.
         """
-        return engine.read(path, start_line, limit, page, expected_sha256)
+        return engine.read(path, start_line, limit, page, expected_sha256, start_offset=start_offset)
 
     from .annotations import Annotations
     annotations = Annotations(store.root)

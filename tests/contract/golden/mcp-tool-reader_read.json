@@ -55,6 +55,13 @@
         "title": "string",
         "type": "string"
        }
+      },
+      "start_offset": {
+       "object": {
+        "default": "number",
+        "title": "string",
+        "type": "string"
+       }
       }
      }
     },

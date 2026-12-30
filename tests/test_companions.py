@@ -502,7 +502,8 @@ def test_routes_require_the_token_and_installs_never_start_through_maintenance(t
         assert call('/api/companions/log?name=colorful')[0] == 200
         # A missing companion is a calm, explained refusal, never a 500.
         status, body = call('/api/prose', {'path': 'library/note.md', 'sha256': library.digest('library/note.md'), 'segments': [{'id': 'a', 'text': 'Hi.'}]})
-        assert status == 409 and body['unavailable'] and 'Companions' in body['error']
+        assert status == 409 and body['unavailable']
+        assert 'Install it from Reader Admin › Service & tools' in body['error']
         status, body = call('/api/speak', {'path': 'library/note.md', 'source_sha256': library.digest('library/note.md')})
         assert status == 503 and body['unavailable']
     finally:
