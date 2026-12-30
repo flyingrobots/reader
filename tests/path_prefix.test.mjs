@@ -49,3 +49,10 @@ test('a browser close error still releases the proxy and fixture', () => {
   assert.equal(status, 1, stderr);
   assert.match(stderr, /synthetic close failure/);
 });
+
+test('a browser close failure preserves the rejected seen status', () => {
+  const {status, stderr} = run(403, 'close');
+  assert.equal(status, 1, stderr);
+  assert.match(stderr, /POST \/reader\/api\/seen.*403/);
+  assert.match(stderr, /synthetic close failure/);
+});

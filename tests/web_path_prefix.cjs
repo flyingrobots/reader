@@ -12,6 +12,8 @@ const {chromium}=require(process.env.READER_PLAYWRIGHT||'playwright-core');
 const PREFIX='/reader/';
 (async()=>{
  const fixture=spawn(process.env.READER_PYTHON||'.venv/bin/python',['tests/web_fixture.py'],{stdio:['ignore','pipe','inherit']});let browser,proxy;
+ const failures=[];
+ let count;
  try{
   const {url}=await new Promise((resolve,reject)=>{createInterface({input:fixture.stdout}).once('line',line=>resolve(JSON.parse(line)));fixture.once('exit',code=>reject(new Error('Fixture exited '+code)));});
   const upstream=new URL(url),outside=[];
@@ -43,18 +45,20 @@ const PREFIX='/reader/';
   assert.ok(requests.some(path=>path.startsWith(PREFIX+'api/')),'witness: the page called the API under the prefix');
   assert.ok(requests.some(path=>path.startsWith(PREFIX+'assets/')),'witness: the page loaded assets under the prefix');
   assert.deepEqual(errors,[]);
-  return requests.length;
- }finally{
-  try{await browser?.close();}
-  finally{
-   proxy?.close();
-   proxy?.closeAllConnections?.();
-   if(fixture.exitCode===null&&fixture.signalCode===null){
-    const exited=new Promise(resolve=>fixture.once('exit',resolve));
-    fixture.kill('SIGTERM');
-    await exited;
-   }
+  count=requests.length;
+ }catch(error){failures.push(error);}
+ // A teardown failure must not replace the seen status or prevent later cleanup.
+ try{await browser?.close();}catch(error){failures.push(error);}
+ try{proxy?.close();proxy?.closeAllConnections?.();}catch(error){failures.push(error);}
+ try{
+  if(fixture.exitCode===null&&fixture.signalCode===null){
+   const exited=new Promise(resolve=>fixture.once('exit',resolve));
+   fixture.kill('SIGTERM');
+   await exited;
   }
- }
+ }catch(error){failures.push(error);}
+ if(failures.length===1)throw failures[0];
+ if(failures.length)throw new AggregateError(failures,'Path prefix and cleanup errors');
+ return count;
 })().then(count=>console.log(`Path prefix passed: ${count} requests, all under ${PREFIX}; the document opened.`))
  .catch(error=>{console.error(error);process.exitCode=1;});
