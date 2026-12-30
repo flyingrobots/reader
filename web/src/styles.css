@@ -361,7 +361,7 @@ body:has(#changes-panel[data-side=right]) [data-slot=sheet-overlay] { display: n
 }
 
 /* Server card: the tailnet address and identity can be long; give them the full row. */
-/* Companions (Behind the scenes) and the not-installed prompt. */
+/* Companions (Reader Admin › Service & tools) and the not-installed prompt. */
 /* Article prompt cards and coding jobs (RW-44). Theme tokens only; the card is a form inside the article column. */
 .prompt-card { display: block; margin: 1.4em 0; min-width: 0; border-radius: var(--radius-xl); }
 .prompt-card:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }

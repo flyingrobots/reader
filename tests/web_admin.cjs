@@ -1,4 +1,4 @@
-/* Reader Admin (RW-45): routed sections in a sidebar layout instead of the long Behind the scenes page. Covers the entry
+/* Reader Admin (RW-45): routed sections in a sidebar layout. Covers the entry
    points and legacy route, Settings opening at its top without scrollIntoView, Back/Forward and direct reloads, Back to
    Library restoring the document's saved place (and a split layout) without new reading progress, no reading chrome or
    smoother in Admin, unavailable backends, a read-only Overview, focus and keyboard use, and phone width (synthetic data). */
@@ -6,7 +6,21 @@ require('./jail_guard.cjs');
 const assert=require('node:assert/strict');
 const {spawn}=require('node:child_process');
 const {createInterface}=require('node:readline');
-const {mkdirSync}=require('node:fs');
+const {globSync,mkdirSync,readFileSync}=require('node:fs');
+const {join}=require('node:path');
+
+// Check shipped copy, including tooltips and messages that only appear on error paths.
+const ui=join(__dirname,'../src/reader_mcp/web_ui');
+const files=globSync(['*.html','*.mjs','*.js','controls/**/*.js'],{cwd:ui});
+assert.ok(files.includes('app.mjs')&&files.includes(join('controls','reader-controls.js')),'Check both the app and the built controls');
+const stale=files.filter(file=>{
+ const text=readFileSync(join(ui,file),'utf8').replace(/<!--[\s\S]*?-->|\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm,'');
+ return /behind\s+the\s+scenes/i.test(text);
+});
+assert.deepEqual(stale,[],'Shipped UI still calls Reader Admin “Behind the scenes”');
+console.log('ok   Reader Admin labels in '+files.length+' shipped files');
+if(process.argv.includes('--labels-only'))return;
+
 const {chromium}=require(process.env.READER_PLAYWRIGHT||'playwright-core');
 const shots=process.env.READER_SHOTS||'.reader/web-dev';
 (async()=>{
