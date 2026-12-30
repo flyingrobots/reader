@@ -15,7 +15,9 @@ export function installWritingPrompts({api,document:currentDocument,participant,
     if(task&&!['done','failed','timeout','cancelled'].includes(task.state)){
       update({busy:true});timer=setTimeout(()=>load(token,task.id).catch(error=>fail(error,token)),650);
     }else{
-      update({busy:false,error:task&&task.state!=='done'?task.error||'The question could not be generated.':''});
+      const error=task&&task.state!=='done'?task.error||'The question could not be generated.':'';
+      const previousFailure=!taskId&&task?.state==='failed';
+      update({busy:false,error:previousFailure?'Previous attempt failed. Reader hasn’t tried again. '+error:error});
       // Opening the dialog, or choosing another voice, asks at once when that voice has no question yet.
       // Only once per request, so a failed generation never loops.
       if(ask&&!data.prompt&&!task&&state.voices.length){ask=false;await generate();}

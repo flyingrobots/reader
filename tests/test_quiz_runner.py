@@ -4,6 +4,7 @@ import hashlib
 from http.client import HTTPConnection
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import threading
@@ -15,6 +16,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parent))
 from chat_vault import calls, default_voices, make_vault
 from test_quizzes import TEXT, proposed
+from reader_mcp.demo.build import CONTENT
 from reader_mcp.voice_tasks import strict_json
 from reader_mcp.web import WebLibrary, WebServer
 
@@ -132,6 +134,117 @@ def test_unreliable_output_stops_after_two_attempts(library):
     assert len(job['rejected']) == 2 and len(job['runs']) == 2
     assert library.quizzes.get(PATH) is None
     assert job['commit']['status'] == 'committed'  # Failed raw output is retained too.
+
+
+@pytest.mark.parametrize('kind, voice, stream, attempts', [
+    ('quiz', 'Archivist', 'codex', 2),
+    ('prompt', 'Architect', 'claude', 1),
+])
+def test_demo_dialog_explains_how_to_configure_a_real_voice(
+    tmp_path: Path, kind: str, voice: str, stream: str, attempts: int,
+) -> None:
+    root = tmp_path / 'demo'
+    cli = root / 'bin/demo-voice'
+    make_vault(root, git=False, voices=[{
+        'name': voice, 'cli': str(cli), 'stream': stream,
+        'argv': ['--style', stream, '--name', voice, '--delay', '0'],
+    }])
+    shutil.copyfile(CONTENT / 'voice/demo-voice.py', cli)
+    cli.chmod(0o755)
+    shutil.copyfile(CONTENT / 'voice/replies.json', cli.with_name('replies.json'))
+    app = WebLibrary(root, chat_options={'git_locks': False})
+    handler, view = {'quiz': (app.quizzes, app.quiz), 'prompt': (app.prompts, app.prompt)}[kind]
+    task = handler.dispatch(dict(action='generate', path=PATH, voice=voice), 'Reader')['task']
+    settle(app, task)
+    public = view(PATH, 'Reader', task_id=task['id'])['task']
+    assert public['state'] == 'failed' and public['attempts'] == attempts, public
+    assert 'Scripted demo voices' in public['error'] and 'real AI voice' in public['error'], public['error']
+    assert 'complete entry' in public['error'] and 'templates/voices.read-only.json' in public['error']
+    assert 'voices.json' in public['error'] and 'signed-in' in public['error']
+    assert 'new name' in public['error'] and 'select the new voice' in public['error']
+    assert public['rejected'][0]['questions'][0]['reason'] == public['error']
+    assert 'line 1 column' not in json.dumps(public)  # Task details also show every rejection.
+
+
+@pytest.mark.parametrize('reply', ['Plain text', '{"question":', '{} trailing text'])
+def test_unparseable_voice_reply_has_a_readable_error(reply: str) -> None:
+    with pytest.raises(ValueError) as raised:
+        strict_json(reply)
+    assert str(raised.value) == (
+        'The voice did not return valid JSON. Check that the tool configured in voices.json supports structured replies.'
+    )
+
+
+@pytest.mark.parametrize('kind', ['quiz', 'prompt'])
+@pytest.mark.parametrize('message', [
+    'Expecting value: line 1 column 1 (char 0)',
+    'Extra data: line 2 column 1 (char 3)',
+])
+def test_reopened_task_explains_old_parse_errors_without_rewriting_history(
+    library: WebLibrary, kind: str, message: str,
+) -> None:
+    task_id = str(uuid4())
+    # A kept demo can have failed jobs from before the dialog translated JSON errors.
+    with library.voice_tasks.locked():
+        library.voice_tasks.write(dict(
+            schema_version=1, id=task_id, kind=kind, path=PATH, participant='Reader',
+            voice='Claude', source_sha256=library.digest(PATH), state='failed',
+            created_at='2026-01-01T00:00:00Z', attempts=1, error=message,
+            rejected=[dict(attempt=1, questions=[dict(reason=message), dict(reason='Missing evidence')])],
+        ))
+    path = library.voice_tasks.file(task_id)
+    before = path.read_bytes()
+    view = {'quiz': library.quiz, 'prompt': library.prompt}[kind]
+    task = view(PATH, 'Reader')['task']
+    assert task['id'] == task_id
+    assert view(PATH, 'Reader', task_id=task_id)['task'] == task
+    assert 'voices.json' in task['error'] and 'real AI voice' in task['error']
+    assert 'complete entry' in task['error'] and 'templates/voices.read-only.json' in task['error']
+    assert 'new name' in task['error'] and 'select the new voice' in task['error']
+    assert task['rejected'][0]['questions'] == [dict(reason=task['error']), dict(reason='Missing evidence')]
+    assert message not in json.dumps(task)
+    assert path.read_bytes() == before
+    assert not calls(library.root)
+
+
+@pytest.mark.parametrize('kind', ['quiz', 'prompt'])
+@pytest.mark.parametrize('rejected', [1, [None], [{'questions': None}], [{'questions': [None]}]])
+def test_malformed_rejection_history_does_not_hide_a_saved_task(
+    library: WebLibrary, kind: str, rejected: object,
+) -> None:
+    task_id = str(uuid4())
+    message = 'Expecting value: line 1 column 1 (char 0)'
+    if isinstance(rejected, list):
+        rejected = [*rejected, dict(questions=[None, dict(reason=message)])]
+    with library.voice_tasks.locked():
+        library.voice_tasks.write(dict(
+            schema_version=1, id=task_id, kind=kind, path=PATH, participant='Reader',
+            voice='Claude', source_sha256=library.digest(PATH), state='failed',
+            created_at='2026-01-01T00:00:00Z', attempts=1, error=message, rejected=rejected,
+        ))
+    path = library.voice_tasks.file(task_id)
+    before = path.read_bytes()
+    view = {'quiz': library.quiz, 'prompt': library.prompt}[kind]
+    latest = view(PATH, 'Reader')['task']
+    assert latest['id'] == task_id and 'voices.json' in latest['error']
+    if isinstance(rejected, list):
+        assert latest['rejected'][-1]['questions'][1]['reason'] == latest['error']
+    assert view(PATH, 'Reader', task_id=task_id)['task'] == latest
+    assert path.read_bytes() == before and not calls(library.root)
+
+
+def test_successful_quiz_explains_an_old_rejected_attempt_without_changing_other_reasons(library: WebLibrary) -> None:
+    message = 'Expecting value: line 1 column 1 (char 0)'
+    other = 'Missing evidence: line 1 column 1 (char 0)'
+    attempts = [
+        dict(attempt=1, questions=[dict(reason=message)]),
+        dict(attempt=2, questions=[dict(question=2, reason=other)]),
+    ]
+    job = dict(id=str(uuid4()), kind='quiz', state='done', rejected=attempts)
+    task = library.voice_tasks.public(job)
+    assert 'real AI voice' in task['rejected'][0]['questions'][0]['reason']
+    assert task['rejected'][1] == dict(attempt=2, questions=[dict(question=2, reason=other)])
+    assert attempts[0]['questions'][0]['reason'] == message
 
 
 def test_short_answer_review_is_participant_and_edition_bound(library):

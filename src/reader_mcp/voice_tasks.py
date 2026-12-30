@@ -4,12 +4,14 @@ Handlers own validation and durable artifacts. Jobs keep their outcome across se
 restarts; they do not create chat messages or acquire conversational authority.
 Configured CLI permissions still apply: prompt instructions are not a sandbox.
 """
+from collections.abc import Iterator
 from contextlib import contextmanager
 import fcntl
 import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import shutil
 import subprocess
@@ -27,8 +29,37 @@ MAX_JOB = 128 * 1024
 MAX_JOBS = 5000
 TERMINAL = ('done', 'failed', 'cancelled', 'timeout')
 
+# Older jobs stored JSONDecodeError text without the identity of the CLI.
+_OLD_JSON_ERROR = re.compile(
+    r"(?:Expecting (?:value|property name enclosed in double quotes|'[:,]' delimiter)"
+    r"|Extra data|Unterminated string starting at|Invalid control character at"
+    r"|Invalid \\(?:escape|uXXXX escape)|Illegal trailing comma before end of (?:array|object)"
+    r"|Unexpected UTF-8 BOM \(decode using utf-8-sig\))"
+    r": line \d+ column \d+ \(char \d+\)"
+)
+_VOICE_SETUP = (
+    'For a real AI voice, add a complete entry from Reader’s templates/voices.read-only.json '
+    'to voices.json under a new name. Use an installed, signed-in tool. '
+    'Reopen the dialog and select the new voice.'
+)
+_OLD_REPLY_HELP = 'The voice did not return valid JSON. ' + _VOICE_SETUP
 
-def strict_json(text):
+
+def _history_records(value: object) -> Iterator[dict[str, object]]:
+    """Skip malformed history entries without hiding the rest of a saved task."""
+    if isinstance(value, list):
+        for entry in value:
+            if isinstance(entry, dict):
+                yield entry
+
+
+def _explain_old_error(record: dict[str, object], field: str) -> None:
+    message = record.get(field)
+    if isinstance(message, str) and _OLD_JSON_ERROR.fullmatch(message):
+        record[field] = _OLD_REPLY_HELP
+
+
+def strict_json(text: str, *, cli: str | None = None) -> dict[str, object]:
     def pairs(items):
         result = {}
         for key, value in items:
@@ -42,7 +73,13 @@ def strict_json(text):
 
     if not isinstance(text, str) or len(text.encode()) > 64 * 1024:
         raise ValueError('Generated JSON exceeds 64 KiB')
-    result = json.loads(text, object_pairs_hook=pairs, parse_constant=constant)
+    try:
+        result = json.loads(text, object_pairs_hook=pairs, parse_constant=constant)
+    except json.JSONDecodeError as exc:
+        if cli == 'demo-voice':
+            raise ValueError('Scripted demo voices can’t generate quizzes or writing prompts. ' + _VOICE_SETUP) from exc
+        raise ValueError('The voice did not return valid JSON. Check that the tool configured in voices.json '
+                         'supports structured replies.') from exc
     if not isinstance(result, dict):
         raise ValueError('Generated JSON must be an object')
     return result
@@ -101,7 +138,13 @@ class VoiceTasks:
                   'state', 'created_at', 'finished_at', 'attempts', 'rejected', 'result', 'error', 'commit', 'runs', 'changed_paths', 'voice_commits')}
         if self.runner:
             result['pending'] = self.runner.pending(job['id'])
-        return shown(result, self.root)
+        # Only update the display copy. A successful retry can still show an earlier rejection.
+        public = shown(result, self.root)
+        _explain_old_error(public, 'error')
+        for attempt in _history_records(public.get('rejected')):
+            for question in _history_records(attempt.get('questions')):
+                _explain_old_error(question, 'reason')
+        return public
 
     def choose(self, path, requested):
         registry = self.runner.registry.load()
@@ -207,7 +250,8 @@ class VoiceTasks:
                 job['voice_commits'] = list(dict.fromkeys([*job.get('voice_commits', []), *commits]))
                 try:
                     if state == 'done':
-                        result = self.handlers[job['kind']].task_result(job, strict_json(body), runtime)
+                        output = strict_json(body, cli=(runtime or {}).get('cli'))
+                        result = self.handlers[job['kind']].task_result(job, output, runtime)
                         job.update(state='done', result=result)
                     else:
                         job.update(state=state, error=error or 'The voice task did not finish')
