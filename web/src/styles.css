@@ -2,6 +2,7 @@
 @import "tailwindcss/utilities.css" layer(utilities);
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+@config "../footer.config.mjs";
 @source "./";
 /* The reader surfaces outside web/src are plain modules. Utilities they name are built too. */
 @source "../../src/reader_mcp/web_ui/*.mjs";
@@ -70,6 +71,48 @@
   :where(.reader-admin, [data-ui="shadcn"], [data-slot$="-content"][data-slot^="sheet"], [data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="popover-content"]) :where(*, ::before, ::after) { border-color: var(--border); }
 }
 @utility scrollbar-thin { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+/* Footer geometry (#420). Only the floating overlays follow the optional rail.
+   Find adds its own 12px margin. Keep the dock and embedded-pane overrides. */
+@layer reader-legacy {
+  .statusline { min-height: calc(theme(footer.desktop.status) + env(safe-area-inset-bottom,0px)); }
+  .reading-progress { position: absolute; left: 0; right: 0; bottom: 100%; height: theme(footer.desktop.progress); z-index: 25; transition: opacity .2s; }
+  .find-bar, .queue-panel, .chat-panel { bottom: calc(theme(footer.desktop.status) + env(safe-area-inset-bottom,0px)); }
+  :where(:root:has(#reading-progress:not([hidden]))) :is(.find-bar, .queue-panel, .chat-panel) {
+    bottom: calc(theme(footer.desktop.status) + theme(footer.desktop.progress) + env(safe-area-inset-bottom,0px));
+  }
+  .document-shell { padding-bottom: calc(theme(footer.desktop.status) + 92px + env(safe-area-inset-bottom,0px)); }
+  .summon { bottom: calc(theme(footer.desktop.status) + 15px); }
+  .file-explorer {
+    position: fixed; inset: 0 auto calc(theme(footer.desktop.status) + 3px) 0;
+    width: min(22rem,46vw); min-width: 0; z-index: 15; border-right: 1px solid var(--border); overflow: hidden;
+  }
+  body.two-page #smooth-wrapper {
+    position: fixed !important; inset: 0 var(--dock-width,0px) calc(theme(footer.desktop.status) + 3px) 0 !important;
+    overflow: hidden !important;
+  }
+  .scratch {
+    display: grid; grid-template-rows: auto minmax(0,1fr);
+    height: calc(100vh - theme(footer.desktop.status));
+    padding: 14px 24px 12px; box-sizing: border-box; gap: 10px; position: relative;
+    @supports (height: 100dvh) { height: calc(100dvh - theme(footer.desktop.status)); }
+  }
+  .split-root.split-narrow .split-pane.focused {
+    left: 0 !important; top: 0 !important; width: 100% !important;
+    height: calc(100% - theme(footer.phone.status)) !important;
+  }
+  @media (max-width: 700px) {
+    .statusline { min-height: calc(theme(footer.phone.status) + env(safe-area-inset-bottom,0px)); }
+    .reading-progress { height: theme(footer.phone.progress); }
+    .find-bar, .queue-panel, .chat-panel { bottom: calc(theme(footer.phone.status) + env(safe-area-inset-bottom,0px)); }
+    :where(:root:has(#reading-progress:not([hidden]))) :is(.find-bar, .queue-panel, .chat-panel) {
+      bottom: calc(theme(footer.phone.status) + theme(footer.phone.progress) + env(safe-area-inset-bottom,0px));
+    }
+    .summon { right: 14px; bottom: calc(theme(footer.phone.status) + 40px); }
+    .file-explorer { bottom: calc(theme(footer.phone.status) + 3px + env(safe-area-inset-bottom,0px)); }
+    body.two-page #smooth-wrapper { bottom: calc(theme(footer.phone.status) + 3px) !important; }
+    .scratch { padding: 10px 16px; height: calc(100dvh - theme(footer.phone.status)); }
+  }
+}
 #progress-controls-slot { position: absolute; inset: 0; }
 .reader-progress { position: absolute; bottom: 0; left: 0; right: 0; pointer-events: none; }
 .reader-progress [data-slot="progress-track"] { height: 3px; border-radius: 0; }
@@ -99,6 +142,7 @@
 .reader-skeleton.search { padding: 24px 16px; gap: 16px; }
 .file-results:focus-visible [data-doc-node][data-active] { outline: 1px solid var(--primary); outline-offset: -1px; }
 @media(max-width: 700px) {
+  .document-shell { padding-bottom: calc(theme(footer.phone.status) + 60px + env(safe-area-inset-bottom,0px)); }
   #quick-theme { padding: 0 6px; gap: 2px; }
   #quick-theme [data-slot="select-value"] { display: none; }
   #pagination-slot .page-neighbor { display: none; }
@@ -287,7 +331,6 @@ body:has(#changes-panel[data-side=right]) [data-slot=sheet-overlay] { display: n
 :root[data-dock] #changes-panel[data-side=right], :root[data-dock] .chat-panel { top: 0; bottom: 0; width: var(--dock-width); max-width: none; box-shadow: none; }
 
 /* Chat with the voices: a right-side panel, a bottom sheet on phones. */
-/* Its bottom comes from the bottom inset rules in style.css (#222). */
 .chat-panel { position: fixed; top: 0; right: 0; z-index: 31; width: min(440px, 100vw); display: flex; flex-direction: column; gap: 10px; padding: 20px 20px 12px; background: var(--card); color: var(--foreground); border-left: 1px solid var(--border); box-shadow: -20px 0 90px #0003; font-family: var(--font-sans); }
 .chat-markdown { font-size: 13.5px; line-height: 1.55; overflow-wrap: anywhere; }
 .chat-markdown > :first-child { margin-top: 0; }
@@ -302,9 +345,6 @@ body:has(#changes-panel[data-side=right]) [data-slot=sheet-overlay] { display: n
 [data-chat-flash] { animation: chat-flash 1.6s ease-out; border-radius: 8px; }
 @keyframes chat-flash { from { background: color-mix(in srgb, var(--primary) 22%, transparent); } to { background: transparent; } }
 @media (prefers-reduced-motion: reduce) { [data-chat-flash] { animation: none; outline: 2px solid var(--primary); outline-offset: 4px; } }
-@media (max-width: 700px) {
-  .chat-panel { top: auto; left: 0; right: 0; width: auto; height: min(74vh, 640px, calc(100dvh - 137px - env(safe-area-inset-bottom,0px))); padding: 14px 16px 10px; border-left: 0; border-top: 1px solid var(--border); border-radius: 14px 14px 0 0; box-shadow: 0 -20px 60px #0004; }
-}
 .thread-actions { display: flex; align-items: center; flex: none; }
 
 /* Search page */
@@ -343,14 +383,19 @@ body:has(#changes-panel[data-side=right]) [data-slot=sheet-overlay] { display: n
 /* The right-hand panels' Sheets (panel-sheet.tsx). The geometry the asides had as .thread-panel moves to the popup: above
    the status line, docked as a column beside the page (dock.mjs), and Versions as a bottom sheet on phones. The aside
    inside keeps its padding and scrolling, not its position. */
-[data-panel-sheet] { inset: 0 0 48px auto; height: auto; width: min(410px, 100vw); max-width: none; z-index: 30; gap: 0; overflow: hidden; }
+[data-panel-sheet] { inset: 0 0 theme(footer.desktop.status) auto; height: auto; width: min(410px, 100vw); max-width: none; z-index: 30; gap: 0; overflow: hidden; }
 [data-panel-sheet="versions-panel"] { width: min(440px, 100vw); }
 [data-panel-sheet] > .thread-panel { flex: 1; min-height: 0; }
 html.embedded-pane [data-panel-sheet] { bottom: 0; }
 :root[data-dock] [data-panel-sheet] { top: 0; bottom: 0; width: var(--dock-width); box-shadow: none; }
-@media (max-width: 700px) { [data-panel-sheet] { bottom: calc(112px + env(safe-area-inset-bottom,0px)); } }
+@media (max-width: 700px) {
+  [data-panel-sheet] { bottom: calc(theme(footer.phone.status) + env(safe-area-inset-bottom,0px)); }
+  .queue-panel { top: auto; left: 0; width: auto; height: min(70vh,680px); border-left: 0; border-top: 1px solid var(--border); border-radius: 14px 14px 0 0; box-shadow: 0 -18px 60px #0003; }
+  /* Stretch between top and the shared bottom, then push a capped sheet down. */
+  .chat-panel { left: 0; right: 0; width: auto; margin-top: auto; max-height: min(74vh, 640px); padding: 14px 16px 10px; border-left: 0; border-top: 1px solid var(--border); border-radius: 14px 14px 0 0; box-shadow: 0 -20px 60px #0004; }
+}
 @media (max-width: 640px) {
-  [data-panel-sheet="versions-panel"] { inset: auto 0 calc(112px + env(safe-area-inset-bottom,0px)) 0; width: auto; max-height: min(72vh, calc(100dvh - 112px - env(safe-area-inset-bottom,0px))); border-left: 0; border-top: 1px solid var(--border); border-radius: 16px 16px 0 0; }
+  [data-panel-sheet="versions-panel"] { top: auto; left: 0; width: auto; max-height: min(72vh, calc(100dvh - theme(footer.phone.status) - env(safe-area-inset-bottom,0px))); border-left: 0; border-top: 1px solid var(--border); border-radius: 16px 16px 0 0; }
 }
 
 /* Index documentation is prose inside its own scrolling pane, independent of the dashboard. */

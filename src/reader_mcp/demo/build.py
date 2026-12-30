@@ -87,8 +87,10 @@ NOTICE.md lists every source and license.
 
 The voices in chat are **scripted**: `bin/demo-voice` picks canned replies from
 `bin/replies.json` and never calls a model. Wren is a manual voice: you paste Wren's replies by
-hand. To talk to a real model, edit `voices.json` and point a voice at an installed agent CLI
-(for example `claude` or `codex`); see "Voice registry" in Reader's docs/web.md.
+hand. To add a real voice, copy a complete entry for an installed, signed-in tool from Reader's
+`templates/voices.read-only.json` into the `voices` array in `voices.json`. Use a new name and
+unique mentions. Leave the scripted entries intact. A real tool can send material to its provider.
+See "Voice registry" in Reader's docs/web.md. Restart with `--keep` to retain your changes.
 
 ## Art
 

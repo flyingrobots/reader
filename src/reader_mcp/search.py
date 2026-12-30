@@ -286,9 +286,10 @@ def pdf_warnings():
         logger.propagate = propagate
 
 
-def extract(path, data, warning_counts=None):
+def extract(path, data, warning_counts=None, *, include_metadata: bool = True):
     """Return (page number or None, text) sections and untrusted source metadata.
 
+    Set `include_metadata=False` when the caller already inspected the header.
     `warning_counts`, when given, receives {path: number of suppressed PDF warnings}."""
     suffix = Path(path).suffix.lower()
     if suffix == '.pdf':
@@ -307,7 +308,7 @@ def extract(path, data, warning_counts=None):
     text = data.decode('utf-8-sig')
     if '\x00' in text:
         raise ValueError('Binary content in text file')
-    metadata = parse_metadata(data).metadata if suffix == '.md' else {}
+    metadata = parse_metadata(data).metadata if include_metadata and suffix == '.md' else {}
     return [(None, text)], metadata
 
 
@@ -662,7 +663,7 @@ class Search:
                     if previous['status'] != 'text':
                         run['issues'].append({'path': path, 'reason': previous['status']})
                     return 0
-                sections, _ = extract(path, data, run['pdf_warnings'])
+                sections, _ = extract(path, data, run['pdf_warnings'], include_metadata=False)
                 parts = list(chunks(sections))
                 status = 'text' if parts else UNSUPPORTED
             else:
