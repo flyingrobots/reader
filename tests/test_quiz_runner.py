@@ -202,6 +202,32 @@ def test_reopened_task_explains_old_parse_errors_without_rewriting_history(
     assert not calls(library.root)
 
 
+@pytest.mark.parametrize('kind', ['quiz', 'prompt'])
+@pytest.mark.parametrize('rejected', [1, [None], [{'questions': None}], [{'questions': [None]}]])
+def test_malformed_rejection_history_does_not_hide_a_saved_task(
+    library: WebLibrary, kind: str, rejected: object,
+) -> None:
+    task_id = str(uuid4())
+    message = 'Expecting value: line 1 column 1 (char 0)'
+    if isinstance(rejected, list):
+        rejected = [*rejected, dict(questions=[None, dict(reason=message)])]
+    with library.voice_tasks.locked():
+        library.voice_tasks.write(dict(
+            schema_version=1, id=task_id, kind=kind, path=PATH, participant='Reader',
+            voice='Claude', source_sha256=library.digest(PATH), state='failed',
+            created_at='2026-01-01T00:00:00Z', attempts=1, error=message, rejected=rejected,
+        ))
+    path = library.voice_tasks.file(task_id)
+    before = path.read_bytes()
+    view = {'quiz': library.quiz, 'prompt': library.prompt}[kind]
+    latest = view(PATH, 'Reader')['task']
+    assert latest['id'] == task_id and 'voices.json' in latest['error']
+    if isinstance(rejected, list):
+        assert latest['rejected'][-1]['questions'][1]['reason'] == latest['error']
+    assert view(PATH, 'Reader', task_id=task_id)['task'] == latest
+    assert path.read_bytes() == before and not calls(library.root)
+
+
 def test_successful_quiz_explains_an_old_rejected_attempt_without_changing_other_reasons(library: WebLibrary) -> None:
     message = 'Expecting value: line 1 column 1 (char 0)'
     other = 'Missing evidence: line 1 column 1 (char 0)'

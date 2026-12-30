@@ -4,6 +4,7 @@ Handlers own validation and durable artifacts. Jobs keep their outcome across se
 restarts; they do not create chat messages or acquire conversational authority.
 Configured CLI permissions still apply: prompt instructions are not a sandbox.
 """
+from collections.abc import Iterator
 from contextlib import contextmanager
 import fcntl
 import hashlib
@@ -40,6 +41,14 @@ _OLD_REPLY_HELP = (
     'The voice did not return valid JSON. Quizzes and writing prompts need a real AI voice. '
     'Check cli and argv in voices.json for an installed, signed-in AI tool.'
 )
+
+
+def _history_records(value: object) -> Iterator[dict[str, object]]:
+    """Skip malformed history entries without hiding the rest of a saved task."""
+    if isinstance(value, list):
+        for entry in value:
+            if isinstance(entry, dict):
+                yield entry
 
 
 def _explain_old_error(record: dict[str, object], field: str) -> None:
@@ -131,8 +140,8 @@ class VoiceTasks:
         # Only update the display copy. A successful retry can still show an earlier rejection.
         public = shown(result, self.root)
         _explain_old_error(public, 'error')
-        for attempt in public.get('rejected') or []:
-            for question in attempt.get('questions', []):
+        for attempt in _history_records(public.get('rejected')):
+            for question in _history_records(attempt.get('questions')):
                 _explain_old_error(question, 'reason')
         return public
 
