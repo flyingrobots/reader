@@ -781,21 +781,26 @@ def test_stop_during_terminal_save_observes_the_finished_run(
 
 def test_stop_at_cancellation_cleanup_cannot_renew_the_request(active_job: tuple[CodingJobs, str]) -> None:
     jobs, run_id = active_job
-    observations: list[tuple[str, bool, bool, bool]] = []
+    cleared = threading.Barrier(2, timeout=5)
 
     class PendingStops(set[str]):
         def discard(self, key: str) -> None:
             super().discard(key)
-            # Issue Stop at the first opportunity after cleanup (#432).
-            reply = jobs.stop(key)
-            observations.append((reply['status'], reply['stopped'], reply['stopping'], key in self))
+            # Start a separate Stop request here. Reentry could see state hidden by the runner lock.
+            cleared.wait()
 
     jobs.cancels = PendingStops()
     assert jobs.stop(run_id)['stopping'] is True
     assert run_id in jobs.cancels
-    jobs.finish(jobs.store.load(run_id), 'cancelled', 'Stopped by you.')
-    assert observations == [('finished', False, False, False)]
-    assert run_id not in jobs.cancels
+    run = jobs.store.load(run_id)
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        finished = worker.submit(jobs.finish, run, 'cancelled', 'Stopped by you.')
+        cleared.wait()
+        reply = jobs.dispatch({'action': 'stop', 'id': run_id})
+        finished.result(timeout=5)
+
+    assert (reply['status'], reply['outcome']) == ('finished', 'cancelled')
+    assert (reply['stopped'], reply['stopping'], run_id in jobs.cancels) == (False, False, False)
 
 
 def test_stop_of_a_queued_run_answers_stopped_not_stopping(world):

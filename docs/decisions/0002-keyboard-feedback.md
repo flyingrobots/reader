@@ -55,8 +55,9 @@ key forwarded to a command is that key, not the Tab used to accept it.
 
 ### Sequence lifecycle
 
-A valid continuation extends the current sequence. If the sequence already
-names a command, [ADR 0004](0004-sequences-do-not-time-out.md#a-command-that-also-starts-a-longer-one)
+For a mapped shortcut, a valid continuation extends the current sequence.
+If the sequence already names a command,
+[ADR 0004](0004-sequences-do-not-time-out.md#a-command-that-also-starts-a-longer-one)
 defines how to run it. Otherwise, a key that cannot continue the sequence but
 can start a fresh command or prefix cancels the previous sequence and starts
 the new one. This also applies to leader sequences. Reader consumes unknown
