@@ -1,5 +1,8 @@
 import json
+import os
 from pathlib import Path
+import select
+import signal
 import subprocess
 import sys
 import time
@@ -93,24 +96,76 @@ def test_stalled_model_still_hits_the_progress_deadline(vault, executable):
     assert 'time limit' in state['message'] and (vault / 'inbox/test.md').is_file()
 
 
-def test_shutdown_allows_lock_release_cleanup_to_finish(tmp_path, monkeypatch):
+@pytest.mark.parametrize('cleanup_seconds', [30, None], ids=['release', 'stalled'])
+def test_shutdown_grace_period(cleanup_seconds: int | None, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Allow a full lease release, but reap a worker that never completes it."""
+    from reader_mcp.inbox_runner import WorkerProcesses
+
+    class Worker:
+        pid = 321
+        terminated = False
+        released = False
+        killed = False
+        signals = 0
+
+        def send(self, group: int, sig: int) -> None:
+            assert group == self.pid
+            self.signals += 1
+            if self.released or self.killed:
+                raise ProcessLookupError
+            if sig == signal.SIGTERM:
+                self.terminated = True
+            elif sig == signal.SIGKILL:
+                self.killed = True
+
+        def wait(self, timeout: float | None = None) -> int:
+            if self.killed:
+                return -signal.SIGKILL
+            assert self.terminated
+            if not self.released:
+                assert timeout is not None and 0 < timeout <= 35
+                if cleanup_seconds is None or timeout < cleanup_seconds:
+                    raise subprocess.TimeoutExpired('worker', timeout)
+                self.released = True
+            return 0
+
+    worker = Worker()
+    monkeypatch.setattr(os, 'killpg', worker.send)
+    monkeypatch.setattr(process_table, 'rows', lambda: [(worker.pid, 1, worker.pid, 0)])
+    tree = WorkerProcesses(worker)
+    tree.stop()
+    assert worker.released == (cleanup_seconds is not None)
+    assert worker.killed == (cleanup_seconds is None)
+    signals = worker.signals
+    tree.stop()
+    assert worker.signals == signals
+
+
+def test_shutdown_allows_lock_release_cleanup_to_finish(tmp_path: Path) -> None:
+    """Exercise real process-group delivery separately from the grace-period test."""
     from reader_mcp.inbox_runner import WorkerProcesses
     marker = tmp_path / 'released'
-    code = "import signal,time,pathlib\ndef stop(*args):\n time.sleep(4)\n pathlib.Path(" + repr(str(marker)) + ").write_text('released')\n raise SystemExit(0)\nsignal.signal(signal.SIGTERM,stop)\nprint('ready',flush=True)\ntime.sleep(60)"
-    child = subprocess.Popen([sys.executable, '-c', code], stdout=subprocess.PIPE, text=True, start_new_session=True)
-    try:
-        assert child.stdout.readline().strip() == 'ready'
-        tree = WorkerProcesses(child)
-        tree.stop()
-        assert marker.read_text() == 'released'
-        def no_more_signals(*args):
-            raise AssertionError('Shutdown must not signal retained process IDs again')
-        monkeypatch.setattr(tree, 'signal_group', no_more_signals)
-        tree.stop()
-    finally:
-        if child.poll() is None:
-            child.kill()
-        child.wait()
+    # Queue TERM even if it arrives between announcing readiness and waiting.
+    code = """
+import pathlib, signal, sys
+stop = {signal.SIGTERM}
+signal.pthread_sigmask(signal.SIG_BLOCK, stop)
+print('ready', flush=True)
+signal.sigwait(stop)
+pathlib.Path(sys.argv[1]).write_text('released', encoding='utf-8')
+"""
+    with subprocess.Popen([sys.executable, '-c', code, str(marker)], stdout=subprocess.PIPE,
+                          text=True, start_new_session=True) as child:
+        try:
+            assert child.stdout is not None
+            assert select.select([child.stdout], [], [], 10)[0], 'worker did not announce readiness'
+            assert child.stdout.readline().strip() == 'ready'
+            WorkerProcesses(child).stop()
+            assert child.returncode == 0
+            assert marker.read_text(encoding='utf-8') == 'released'
+        finally:
+            if child.poll() is None:
+                child.kill()
 
 
 def test_bad_model_response_and_failure_never_claim_success(vault, executable):
@@ -211,8 +266,6 @@ def test_runner_preserves_a_lower_inherited_cpu_limit(vault, executable):
 
 def test_group_permission_error_requires_proof_that_group_is_gone(monkeypatch):
     from reader_mcp.inbox_runner import WorkerProcesses
-    import os
-    import signal
     def denied(*args):
         raise PermissionError('group disappeared or remains protected')
     monkeypatch.setattr(os, 'killpg', denied)
