@@ -34,6 +34,8 @@ for (const [base, request] of [
   ['/café/', '/caf%C3%A9/api/library'],
   ['/docs/café/', 'api/library'],
   ['/docs/caf%C3%A9/', '/docs/café/api/library'],
+  ['/docs/caf%c3%a9/', '/docs/café/api/library'],
+  ['/docs/café/', '/docs/caf%c3%a9/api/library'],
 ]) {
   test(`static demo at ${base} replays the library for ${request}`, async () => {
     const response = await mountedDemo(base).fetch(request);
@@ -42,7 +44,15 @@ for (const [base, request] of [
   });
 }
 
+test('a query in the configured base cannot remove the mount boundary', async () => {
+  const request = 'https://demo.example/docsapi/library';
+  const response = await mountedDemo('/docs?preview/').fetch(request);
+  assert.deepEqual(await response.json(), {forwarded: request});
+});
+
 for (const request of [
+  'https://demo.example/docs/Caf%C3%A9/api/library',
+  'https://demo.example/docs/caf%C3%A9%2Fapi/library',
   'https://demo.example/docs/caf%C3%A9api/library',
   'https://demo.example/docs/caf%C3%A9-extra/api/library',
   'https://other.example/docs/caf%C3%A9/api/library',

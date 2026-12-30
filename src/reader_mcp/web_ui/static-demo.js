@@ -21,12 +21,15 @@
     return cache.get(name);
   };
   const manifest = () => load('manifest.json');
-  // Match the browser's encoded pathname, keeping the exporter's trailing slash as the mount boundary.
-  const basePath = new URL(BASE, location.href).pathname;
+  // URL encodes Unicode but preserves existing escapes. Fold hex case without decoding separators.
+  const canonicalEscapes = path => path.replace(/%[\da-f]{2}/gi, escape => escape.toUpperCase());
+  // A query or fragment would truncate the configured path and could widen the mount.
+  const basePath = BASE.endsWith('/') && !/[?#]/.test(BASE)
+    ? canonicalEscapes(new URL(BASE, location.href).pathname) : null;
   /** The app's URLs are relative to the page (#106): a request under BASE answers as the server route at the root. */
   function routed(raw) {
     const url = new URL(raw, location.href);
-    if (url.origin === location.origin && url.pathname.startsWith(basePath)) {
+    if (basePath && url.origin === location.origin && canonicalEscapes(url.pathname.slice(0, basePath.length)) === basePath) {
       url.pathname = '/' + url.pathname.slice(basePath.length);
     }
     return url;
