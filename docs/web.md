@@ -230,11 +230,15 @@ behavior. Editable fields keep their own keys.
 Accepted sequences move into **Keyboard history** above the footer, with green
 keycaps and the applied command label. New entries push older ones upward, keeping
 each label with its sequence. Unrecognized sequences appear in red, flash once and
-quickly disappear. If the pending keys do not yet form a command, a new shortcut
-marks the unfinished sequence as **Cancelled**. Escape cancels pending input first.
+quickly disappear. If a key cannot continue an incomplete shortcut but starts
+another one, Reader marks the old shortcut as **Cancelled**. Escape cancels
+pending input first.
 
-Pending input stays visible without a timeout until you complete it, start
-another shortcut or press Escape. On the homepage, `]` goes to the next
+The footer also shows counts and registers. In normal mode, `"` starts a
+register selection. Follow it with a letter from `a` through `z` or another
+`"`. For example, `"3` is an invalid selection. The `3` does not start a count.
+
+A pending shortcut has no timeout. On the homepage, `]` goes to the next
 issue and `]q` goes to the next location when a location list is available.
 With both commands available, Reader offers **Enter** first. Press Enter to
 run `]` even if you highlighted `q`, or accept the highlighted `q` with Tab or

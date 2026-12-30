@@ -24,8 +24,12 @@ deadline also broke the habit the keymap is modelled on.
 ## Decision
 
 The keymap keeps no time. No deadline cancels an unfinished sequence, and no
-deadline runs one. When the pending keys do not yet name a command, the next
-key can extend the sequence or end it.
+deadline runs one. The table covers a mapped shortcut that does not yet name
+a command, such as the first `g` in `gg`.
+
+The footer can also show a count or register before a shortcut starts. The
+parser reads those separately. For example, in normal mode `"G` is an invalid
+register selection. It does not run the `G` shortcut.
 
 | Input | Result |
 | --- | --- |
