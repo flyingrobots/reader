@@ -164,7 +164,7 @@ export function createKeys({drawHelp=()=>{},guard=()=>false,escape=()=>{},change
     if(!event.shiftKey&&options.length&&(token==='<Tab>'||token==='<Right>')){
       if(options[choice]?.tokens.length){event.preventDefault();acceptCompletion(choice,event);return;}
     }
-    if(options.length>1&&(token==='<Down>'||token==='<Up>')){
+    if(options.length&&(token==='<Down>'||token==='<Up>')){
       event.preventDefault();choice=(choice+(token==='<Down>'?1:-1)+options.length)%options.length;activity++;emit();return;
     }
     if(token==='<Tab>'||token==='<Right>'&&!candidates([token],event).length)return;

@@ -219,25 +219,31 @@ On a phone without a keyboard, choose **Open the keyboard guide**.
 #### Keyboard feedback and completion
 
 The footer shows only the sequence you are entering. Faint keys beside it suggest
-the remaining input. When several commands match, a completion list opens above
-the active sequence; Up/Down selects a row. Tab or Right Arrow accepts its ghost
-keys, or click a row. A complete command runs immediately. Completion stops before
-an argument such as a mark letter, which you supply yourself. With no ghost, Tab
-and Right Arrow retain their ordinary behavior; editable fields keep their own keys.
+the remaining input. Up and Down leave a single suggestion in place. When several
+commands match, a completion list opens above the active sequence. Up and Down
+cycle through the rows without running a command. Press Tab or Right Arrow to
+accept the highlighted suggestion, or click a row. A complete command runs
+immediately. Completion stops before an argument such as a mark letter, which
+you supply yourself. With no ghost, Tab and Right Arrow retain their ordinary
+behavior. Editable fields keep their own keys.
 
 Accepted sequences move into **Keyboard history** above the footer, with green
 keycaps and the applied command label. New entries push older ones upward, keeping
 each label with its sequence. Unrecognized sequences appear in red, flash once and
-quickly disappear. A valid new shortcut cancels an unfinished sequence; the old
-sequence appears as **Cancelled**. Escape cancels pending input first.
+quickly disappear. If the pending keys do not yet form a command, a new shortcut
+marks the unfinished sequence as **Cancelled**. Escape cancels pending input first.
 
-Pending input waits, and stays visible, until you complete it, start another
-shortcut or press Escape; no timeout cancels or runs it. When the keys you have
-typed are already a command and also start a longer one, such as the homepage's
-`]` while `]q` is available, the completion offers **Enter** first: Enter (or Tab)
-runs the shorter command, and any key that cannot extend it runs it and then
-counts on its own. History holds up to five entries: accepted/cancelled
-entries start fading after 1.2 seconds of no shortcut input; rejected entries after
+Pending input stays visible without a timeout until you complete it, start
+another shortcut or press Escape. On the homepage, `]` goes to the next
+issue and `]q` goes to the next location when a location list is available.
+With both commands available, Reader offers **Enter** first. Press Enter to
+run `]` even if you highlighted `q`, or accept the highlighted `q` with Tab or
+Right Arrow to run `]q`. If only Enter remains, Up and Down still leave `]`
+pending. If you type an unrelated shortcut, Reader runs `]` first, then handles
+that shortcut.
+
+History holds up to five entries. Accepted and cancelled entries start fading
+after 1.2 seconds of no shortcut input. Rejected entries start fading after
 0.18 seconds. Fades last 0.4 seconds. Reduced-motion mode disables movement and
 flashing and removes entries when fading would start. Green confirms dispatch was accepted, not that an asynchronous operation
 has finished. No keyboard history is persisted. Shortcuts handled inside split

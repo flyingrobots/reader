@@ -121,6 +121,35 @@ test('a command the pending keys already spell is offered first and accepted lik
   assert.deepEqual(model().active,[]);
 });
 
+for(const [arrow,choices,ghost,accept,command] of [
+  ['ArrowUp',1,'Enter','Enter',']'],
+  ['ArrowDown',1,'Enter','Tab',']'],
+  ['ArrowUp',3,'x','Tab',']x'],
+  ['ArrowDown',3,'q','ArrowRight',']q'],
+  ['ArrowDown',3,'q','Enter',']'],
+]){
+  const offers=choices===1?'one completion':'multiple completions';
+  test(`${arrow} navigates ${offers} without running a command until ${accept}`,t=>{
+    const {keys,press,model,ran}=setup(t);
+    let longer=true;
+    keys.map({keys:']',run:()=>ran.push(']')},
+      {keys:']q',when:()=>longer,run:()=>ran.push(']q')},
+      {keys:']x',when:()=>longer,run:()=>ran.push(']x')});
+    press(']');
+    longer=choices>1; // The longer bindings can become unavailable while the command waits.
+    assert.equal(model().choices.length,choices);
+    const event=press(arrow);
+    assert.deepEqual(ran,[],'navigation must leave the shorter command pending');
+    assert.equal(event.defaultPrevented,true);
+    assert.deepEqual(model().active,[']']);
+    assert.deepEqual(model().history,[]);
+    assert.deepEqual(model().ghost,[ghost]);
+    press(accept);
+    assert.deepEqual(ran,[command]);
+    assert.deepEqual(model().active,[]);
+  });
+}
+
 test('completion navigation keeps the chord and records activity',t=>{
   const {press,model}=setup(t);press('g');const activity=model().activity;
   for(let i=0;i<3;i++){t.mock.timers.tick(PAUSE);press('ArrowDown');}
