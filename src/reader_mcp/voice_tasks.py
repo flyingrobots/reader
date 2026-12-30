@@ -28,7 +28,7 @@ MAX_JOBS = 5000
 TERMINAL = ('done', 'failed', 'cancelled', 'timeout')
 
 
-def strict_json(text):
+def strict_json(text: str, *, cli: str | None = None) -> dict[str, object]:
     def pairs(items):
         result = {}
         for key, value in items:
@@ -42,7 +42,13 @@ def strict_json(text):
 
     if not isinstance(text, str) or len(text.encode()) > 64 * 1024:
         raise ValueError('Generated JSON exceeds 64 KiB')
-    result = json.loads(text, object_pairs_hook=pairs, parse_constant=constant)
+    try:
+        result = json.loads(text, object_pairs_hook=pairs, parse_constant=constant)
+    except json.JSONDecodeError as exc:
+        if cli == 'demo-voice':
+            raise ValueError('Scripted demo voices can’t generate quizzes or writing prompts. '
+                             'To use a real AI voice, set cli and argv in voices.json for an installed, signed-in AI tool.') from exc
+        raise ValueError('The voice did not return valid JSON. Try again or choose another voice.') from exc
     if not isinstance(result, dict):
         raise ValueError('Generated JSON must be an object')
     return result
@@ -207,7 +213,8 @@ class VoiceTasks:
                 job['voice_commits'] = list(dict.fromkeys([*job.get('voice_commits', []), *commits]))
                 try:
                     if state == 'done':
-                        result = self.handlers[job['kind']].task_result(job, strict_json(body), runtime)
+                        output = strict_json(body, cli=(runtime or {}).get('cli'))
+                        result = self.handlers[job['kind']].task_result(job, output, runtime)
                         job.update(state='done', result=result)
                     else:
                         job.update(state=state, error=error or 'The voice task did not finish')

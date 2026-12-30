@@ -362,7 +362,7 @@ body.two-page .article .document-embed .document-embed{padding-left:12px}
 body.two-page .embed-pdf canvas{max-height:65vh;width:auto!important}
 
 /* Article learning controls share Read next's last-spread fit rule. */
-.article-learning{display:flex;gap:12px;align-items:center;margin:28px 0;break-inside:avoid}
+.article-learning{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:28px 0;break-inside:avoid}
 ::highlight(reader-quiz){background-color:var(--primary);color:var(--primary-foreground)}
 .vim-mode[data-mode=QUIZ]{background:color-mix(in oklab,var(--chart-7) 18%,var(--card))}.reader-quiz-dialog{max-width:min(42rem,calc(100vw - 2rem));max-height:calc(100dvh - 2rem);overflow-y:auto}
 .reader-quiz-score{font-size:2rem;font-variant-numeric:tabular-nums}
@@ -383,10 +383,11 @@ body.two-page .embed-pdf canvas{max-height:65vh;width:auto!important}
 @media(max-width:600px){.reader-quiz-dialog{inset:0;width:100%;max-width:100%;max-height:100dvh;min-height:100dvh;transform:none;translate:none;border-radius:0;align-content:start;padding:1rem}}
 
 /* Writing prompts use Scratch's existing editor and responsive layout. */
+.reader-writing-prompt [role=alert] [data-slot=trace-title]{white-space:normal;overflow-wrap:anywhere}
 /* A question sits at the top of the editor pane; the editor takes the rest of the pane. */
 .scratch-editor:has(>.scratch-prompt-context){display:flex;flex-direction:column}.scratch-editor:has(>.scratch-prompt-context) .cm-editor{flex:1;min-height:0;height:auto}
 .scratch-prompt-context{padding:.5rem .75rem .75rem;border-bottom:1px solid var(--border)}
-.reader-scratch-question{margin:0;padding:0 .5rem;font:400 1.0625rem/1.45 var(--font-serif);color:var(--foreground);text-wrap:pretty}.writing-pin{color:var(--primary)}.article-learning{flex-wrap:wrap}
+.reader-scratch-question{margin:0;padding:0 .5rem;font:400 1.0625rem/1.45 var(--font-serif);color:var(--foreground);text-wrap:pretty}.writing-pin{color:var(--primary)}
 /* Docked right panels (dock.mjs): at 1100 px and wider an open panel is a column beside the page, which gives up
    --dock-width on the right. No shadow or backdrop; narrower windows keep the overlay. */
 
