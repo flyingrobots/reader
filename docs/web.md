@@ -604,7 +604,7 @@ space the rail frees. The rail is 18 px high on desktop and 25 px at 700 px and
 narrower. The document keeps enough bottom padding to clear an open Find bar.
 On phones the Find input and its three buttons are 44 px targets.
 
-[ADR 0026](decisions/0026-footer-geometry.md) describes how the footer and rail
+[ADR 0027](decisions/0027-footer-geometry.md) describes how the footer and rail
 heights are shared. The file explorer, panel sheets, two-page view, scratch pad,
 narrow split pane and summon button keep their own spacing when the rail disappears.
 

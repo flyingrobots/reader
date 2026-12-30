@@ -1,4 +1,4 @@
-# ADR 0026 — Share the status line and progress rail sizes at build time
+# ADR 0027 — Share the status line and progress rail sizes at build time
 
 ## Context
 
