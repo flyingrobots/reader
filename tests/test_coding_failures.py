@@ -27,7 +27,7 @@ def world(tmp_path):
         made.append(World(folder, **options))
         return made[-1]
     yield build
-    for item in made:
+    for item in reversed(made):
         item.close()
 
 
