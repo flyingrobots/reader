@@ -63,9 +63,6 @@ def snapshot(folder):
             'branches': git('for-each-ref', '--format=%(refname) %(objectname)', 'refs/heads', cwd=folder)}
 
 
-REMOTE_URLS = repositories.remote_urls
-
-
 def configured_urls(checkout, remote, push=False):
     """The raw configured URLs, before insteadOf rewrites: the fixture's stand-in for repositories.remote_urls."""
     key = f'remote.{remote}.pushurl' if push else f'remote.{remote}.url'
@@ -78,7 +75,6 @@ def configured_urls(checkout, remote, push=False):
 class World:
     def __init__(self, tmp, issue=277, entry=None, scenario=None, verify_exit=0, git_locks=False, capacity=None, limits=False, vault=None):
         self.tmp = Path(tmp)
-        repositories.remote_urls = configured_urls  # Restored by close().
         self.bare = self.tmp / 'remote.git'
         git('init', '-q', '--bare', '-b', 'main', str(self.bare), cwd=self.tmp)
         seed = self.tmp / 'seed'
@@ -129,6 +125,9 @@ class World:
         self.github = FakeGitHub(REPO, self.bare)
         self.environ = dict(os.environ, FAKE_CODING_SCENARIO=str(self.scenario_file), **IDENTITY)
         self.jobs = self.make(git_locks=git_locks, capacity=capacity, limits=limits) if not vault else None
+        # Install last. A failed constructor leaves the caller no World to close.
+        self._previous_remote_urls = repositories.remote_urls
+        repositories.remote_urls = configured_urls
 
     def make(self, **options):
         defaults = {'git_locks': False, 'capacity': None, 'limits': False}
@@ -195,7 +194,7 @@ class World:
         """WebLibrary(coding_options=…) for a server that runs this fixture's jobs."""
         return {'github': self.github, 'environ': self.environ, 'git_locks': False, 'limits': False, 'capacity': lambda path: True}
 
-    def close(self):
-        repositories.remote_urls = REMOTE_URLS
+    def close(self) -> None:
+        repositories.remote_urls = self._previous_remote_urls
         if self.jobs:
             self.jobs.close()
