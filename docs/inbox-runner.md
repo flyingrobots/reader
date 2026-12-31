@@ -8,7 +8,7 @@ below describe the existing implementation.
 The `reader inbox` executable is the entry point. It starts the deterministic
 script without requiring a skill or an agent session. Reader's **You got mail**
 and Obsidian's **Process inbox** call the same supervisor; the optional
-`you-got-mail` skill is a convenience adapter. Delivery alone does not start filing.
+`you-got-mail` skill is a convenience adapter. By default filing starts manually.
 The workflow requires an existing Reader environment, an
 initialized vault Git repository with a configured commit identity, git-locks,
 and at least one usable model: see [the model order](#the-model-order). Install the pinned wide-md companion for
@@ -21,6 +21,40 @@ supplies bounded editorial decisions through a JSON schema. It runs without tool
 the operator's MCP/app configuration, subagents, web search or project instructions.
 Existing legacy permission arguments remain accepted for older clients, but do not
 grant the editorial model write access.
+
+## Automatic filing
+
+Set `READER_AUTOFILE=1` on the Reader web service and restart it to enable
+[automatic filing](decisions/0030-automatic-filing.md). For a managed Mac
+installation, include `--env READER_AUTOFILE=1` in the service install
+command. Set the value to `0` to disable it. Enable only one service per vault.
+
+The service checks every ten seconds, including after a restart. Existing
+eligible receipt bundles can start filing as soon as the service starts.
+Review the filing model order and privacy defaults **before** enabling it.
+This can invoke models and create local commits without another click.
+The [pending work step](#filing-and-verification) can also commit unfinished
+library writing and index changes separately before filing.
+Use **Backstage → Inbox** for progress and receipts. Manual processing
+remains available for loose drops and for deliveries that were deferred.
+A held delivery stays out of the batch until released.
+
+The watcher leaves the legacy drop box alone. Use manual intake for loose files,
+bundles still in the legacy folder, and uploads from delivery-only tokens.
+A scoped Publish start follows the latest automatic batch when it contains
+that receipt, even if already finished. Use **You got mail** or the CLI to
+retry a deferred receipt explicitly.
+Encrypting a waiting delivery and filing are mutually exclusive.
+
+The supervisor tracks manual and automatic attempts in the ignored
+`.reader/inbox-runner/auto-attempts.json`. It skips repeated automatic
+attempts for the same waiting delivery. After a failure or stop, inspect
+the run and resume with **You got mail**. Do not remove its checkpoint.
+If the service is offline, deliveries wait in the inbox.
+
+When local processing is enabled, Reader budgets the prompt including the
+response schema. Large inputs use multiple bounded requests and a synthesis
+step. The receipt and all attachments stay together.
 
 ## The model order
 

@@ -1,5 +1,10 @@
 # Delivery integration
 
+A successful submission returns a receipt. With [automatic filing](inbox-runner.md#automatic-filing)
+enabled on the web service, Reader can file the bundle before your next status
+check. Use the original receipt ID to check for `filed` and `integrity: intact`.
+Do not resubmit the same document with a new ID while waiting.
+
 Reader accepts reports from other local projects through a reusable skill, delivery MCP tools, or a command-line helper. All routes use the same ingestion implementation. Delivery puts material in the inbox; it does not classify it or wake a librarian agent.
 
 ## Use it
@@ -106,7 +111,7 @@ Because `.reader/` is ignored, waiting arrivals aren't in Git, the same as befor
 
 ## Upload from the web
 
-Reader Admin's **Publish** page uploads files into the inbox and files them, showing each step. "Publish" means filing into your private vault; nothing becomes public. Filing runs only on that upload (`POST /api/inbox` with `arrivals`), so anything else waiting stays put.
+Reader Admin's **Publish** page uploads files into the inbox and files them, showing each step. "Publish" means filing into your private vault; nothing becomes public. Publish requests filing for that upload alone (`POST /api/inbox` with `arrivals`). If automatic filing has already started for it, Publish follows that run.
 
 `POST /api/inbox/deliveries` takes the content type `application/vnd.reader.delivery`: one JSON header line, then each file's bytes in header order.
 

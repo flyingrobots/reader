@@ -1663,11 +1663,13 @@ class WebHandler(BaseHTTPRequestHandler):
         elif action == 'delete':
             self.json(store.delete(session, request.get('id')))
         elif action == 'encrypt-arrival':
-            inbox = library.inbox.status()
-            active = (inbox.get('runner') or {}).get('status') in ('starting', 'running', 'interrupted') or inbox.get('pending')
-            claimed = 'inbox/' + str(request.get('id')) in inbox.get('claims_held', [])
-            busy = 'A filing run is using the inbox. Wait for it to finish.' if active else 'An agent is assigned to file this.' if claimed else None
-            self.json(store.encrypt_arrival(session, library.root, request.get('id'), busy))
+            with library.inbox.encryption_guard():
+                inbox = library.inbox.status()
+                active = (inbox.get('runner') or {}).get('status') in ('starting', 'running', 'interrupted') or inbox.get('pending')
+                claimed = 'inbox/' + str(request.get('id')) in inbox.get('claims_held', [])
+                busy = 'A filing run is using the inbox. Wait for it to finish.' if active else 'An agent is assigned to file this.' if claimed else None
+                encrypted = store.encrypt_arrival(session, library.root, request.get('id'), busy)
+            self.json(encrypted)
         else:
             raise ValueError('Unknown encrypted storage action')
 
@@ -2193,7 +2195,9 @@ def serve_web(root, port=8766, participant='You', *, on_ready=None):
     try:
         if on_ready is not None:
             on_ready(url)
-        server.serve_forever()
+        from .autofile import watch
+        with watch(server.library.inbox):
+            server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:

@@ -166,7 +166,7 @@ def progress_counts(checkpoint):
     return None
 
 
-def run(root, codex, run_id=None, timeout=1800, workstation_lock_store=None, sandbox_mode='read-only', only=None):
+def run(root, codex, run_id=None, timeout=1800, workstation_lock_store=None, sandbox_mode='read-only', only=None, *, automatic=False):
     root = root.resolve(strict=True)
     runtime = root / '.reader/inbox-runner'
     from .intake_journal import local_path, MAX_PLAN
@@ -178,11 +178,19 @@ def run(root, codex, run_id=None, timeout=1800, workstation_lock_store=None, san
     for name in ('run.lock', 'state.json', 'state.next.json', 'cancel', 'pending.json', 'queue.json', 'selection.json', 'result.json',
                  'last-message.md', 'events.jsonl', 'stderr.log', 'tmp', 'editorial', 'prepared', 'progress.json', 'model-chain.json'):
         local_path(root, '.reader/inbox-runner/' + name)
-    with (runtime / 'run.lock').open('a') as lock:
+    from . import autofile
+    from .inbox_paths import submissions_only
+    from .inbox_view import InboxView
+    with (runtime / 'run.lock').open('a') as lock, submissions_only(automatic):
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return 2
+        if automatic:
+            pins = autofile.candidates(InboxView(root), only or set())
+            only = set(pins)
+            if not only:
+                return 2
         state = dict(run_id=run_id or str(uuid4()), status='starting', supervisor_pid=os.getpid(),
                      started_at=clock.now().isoformat(), message='Preparing inbox inventory')
         (runtime / 'cancel').unlink(missing_ok=True)
@@ -192,10 +200,14 @@ def run(root, codex, run_id=None, timeout=1800, workstation_lock_store=None, san
             fcntl.flock(coordination,fcntl.LOCK_EX)
             claims=root / '.reader/upkeep-claims.json'
             if claims.exists() and json.loads(claims.read_text()):
+                if automatic:
+                    return 2
                 state.update(status='failed',message='Upkeep intake workers hold arrivals; finish their batches before starting the inbox runner.')
                 write_state(runtime,state)
                 return 2
             if chat_turn_running(root):
+                if automatic:
+                    return 2
                 state.update(status='failed',message='A voice chat turn is running in this vault; start the inbox run when it finishes.')
                 write_state(runtime,state)
                 return 2
@@ -205,6 +217,8 @@ def run(root, codex, run_id=None, timeout=1800, workstation_lock_store=None, san
             if sandbox_mode not in ('read-only', 'workspace-write', 'danger-full-access'):
                 raise ValueError('Unsupported inbox sandbox mode')
             recovering = (runtime / 'pending.json').exists() or (runtime / 'queue.json').exists()
+            if automatic and recovering:
+                raise ValueError('Automatic filing cannot resume a checkpoint')
             paths = inventory(root, strict=not recovering)
             if only and not recovering:
                 # A run for chosen arrivals, so an upload's filing never sweeps up what else is waiting.
@@ -214,15 +228,22 @@ def run(root, codex, run_id=None, timeout=1800, workstation_lock_store=None, san
             nothing = 'Nothing to file: everything waiting is on hold.' if paths and not kept else 'The inbox is empty.'
             paths = kept
             arrivals = sorted({p.split('/')[1] for p in paths})
+            if automatic:
+                state['automatic_arrivals'] = arrivals
             state['arrivals'] = arrivals[:20]
             state['arrival_count'] = len(arrivals)
             state['file_count'] = len(paths)
             state['inventory'] = 'selection.json'
             if not paths and not recovering:
                 state.update(status='empty',message=nothing); return 0
+            if not recovering:
+                autofile.remember(InboxView(root), arrivals)
             for name in ('last-message.md','events.jsonl','stderr.log'):
                 (runtime / name).write_bytes(b'')
-            atomic(runtime / 'selection.json', {'run_id': state['run_id'], 'arrivals': ['inbox/' + name for name in arrivals], 'files': paths}, limit=MAX_PLAN)
+            selection = {'run_id': state['run_id'], 'arrivals': ['inbox/' + name for name in arrivals], 'files': paths}
+            if automatic:
+                selection['receipts'] = {name: pins[name] for name in arrivals}
+            atomic(runtime / 'selection.json', selection, limit=MAX_PLAN)
             (runtime / 'result.json').unlink(missing_ok=True)
             (runtime / 'progress.json').unlink(missing_ok=True)
             (runtime / 'model-chain.json').unlink(missing_ok=True)
@@ -246,6 +267,8 @@ def run(root, codex, run_id=None, timeout=1800, workstation_lock_store=None, san
             check_limits()
             args = [sys.executable, '-m', 'reader_mcp.intake', '--root', str(root), '--codex', codex,
                     '--run-id', state['run_id']]
+            if automatic:
+                args.append('--automatic')
             state['command'] = args
             state['sandbox_mode'] = 'read-only'
             state['workflow'] = 'deterministic-intake-v1'
@@ -353,12 +376,13 @@ def main():
     parser.add_argument('--root',required=True,type=Path)
     parser.add_argument('--codex',default='codex')
     parser.add_argument('--run-id')
+    parser.add_argument('--automatic', action='store_true', help='Recheck receipt eligibility and refuse retained work')
     parser.add_argument('--only', action='append', help='File only this arrival; repeatable')
     parser.add_argument('--workstation-lock-store', help='Existing Git lock store for shared host resources')
     parser.add_argument('--sandbox-mode', choices=['read-only', 'workspace-write', 'danger-full-access'], default='read-only',
                         help='Legacy permission arguments are accepted; editorial calls always use read-only')
     args=parser.parse_args()
-    raise SystemExit(run(args.root,args.codex,args.run_id,workstation_lock_store=args.workstation_lock_store,only=set(args.only or ()) or None,sandbox_mode=args.sandbox_mode))
+    raise SystemExit(run(args.root,args.codex,args.run_id,workstation_lock_store=args.workstation_lock_store,only=set(args.only or ()) or None,sandbox_mode=args.sandbox_mode,automatic=args.automatic))
 
 
 if __name__=='__main__':

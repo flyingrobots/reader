@@ -67,6 +67,17 @@ CLAUDE_MODEL = re.compile(r'[A-Za-z0-9][A-Za-z0-9._\[\]-]{0,99}')
 DIRECTORIES = ('~/.local/bin', '~/.cargo/bin', '/opt/homebrew/bin', '/usr/local/bin')
 
 
+def local_request(prompt: str, schema: dict) -> str:
+    """Format the full user message measured by the local character guard."""
+    return (prompt + '\n\nAnswer with one JSON object and nothing else, matching this JSON Schema. '
+            'Every field is required; use an empty string, never null, when one does not apply:\n' + json.dumps(schema))
+
+
+def local_intake_budget(prompt: str, schema: dict) -> int:
+    """Characters remaining for a librarian request after local stand-in and schema framing."""
+    return LOCAL_PROMPT_CHARS - len(local_request(STAND_IN + prompt, schema))
+
+
 class NoModelAnswered(ValueError):
     """Every permitted provider failed. The work is intact; only this decision has no answer yet."""
 
@@ -495,8 +506,7 @@ class Chain:
                 time.sleep(bounded(1))
 
     def call_local(self, schema, prompt, validate, log, *, local_only=False):
-        request = (prompt + '\n\nAnswer with one JSON object and nothing else, matching this JSON Schema. '
-                   'Every field is required; use an empty string, never null, when one does not apply:\n' + json.dumps(schema))
+        request = local_request(prompt, schema)
         if len(request) > LOCAL_PROMPT_CHARS:
             raise ModelFailure('too-large')
         from .local_model import Client, GPULock, ServerRejection, TokenCap
@@ -554,7 +564,7 @@ class Chain:
 
     # The walk ------------------------------------------------------------
 
-    def decide(self, prompt, schema, validate, work, role=None, only=None, *, task='filing'):
+    def decide(self, prompt, schema, validate, work, role=None, only=None, *, task='filing', before_attempt=None):
         """(validated value, provider). Raises ValueError, naming each provider's reason, when none can answer.
 
         With role='librarian', any other provider is told it is a stand-in and never handed the librarian's identity.
@@ -577,6 +587,13 @@ class Chain:
             if skipped := self.skip_reason(name):
                 failures.append(f'{label} {skipped}')
                 continue
+            if before_attempt is not None:
+                try:
+                    before_attempt(name)
+                except Exception:
+                    self.current = None
+                    self.close_log(log, 'stopped')
+                    raise
             self.current = name
             standing_in = role == 'librarian' and name != LIBRARIAN
             if standing_in:
