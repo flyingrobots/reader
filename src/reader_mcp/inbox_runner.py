@@ -193,8 +193,6 @@ def run(root, codex, run_id=None, timeout=1800, workstation_lock_store=None, san
                 return 2
         state = dict(run_id=run_id or str(uuid4()), status='starting', supervisor_pid=os.getpid(),
                      started_at=clock.now().isoformat(), message='Preparing inbox inventory')
-        if automatic:
-            state['automatic_arrivals'] = sorted(only)
         (runtime / 'cancel').unlink(missing_ok=True)
         # Serialize admission with turn-boundary intake claims. The running state
         # then excludes new claims while the long-lived run lock owns this job.
@@ -230,6 +228,8 @@ def run(root, codex, run_id=None, timeout=1800, workstation_lock_store=None, san
             nothing = 'Nothing to file: everything waiting is on hold.' if paths and not kept else 'The inbox is empty.'
             paths = kept
             arrivals = sorted({p.split('/')[1] for p in paths})
+            if automatic:
+                state['automatic_arrivals'] = arrivals
             state['arrivals'] = arrivals[:20]
             state['arrival_count'] = len(arrivals)
             state['file_count'] = len(paths)

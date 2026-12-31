@@ -286,7 +286,8 @@ def test_receipt_move_excludes_a_concurrent_status_scan(vault, monkeypatch):
     assert Store(vault).status(delivery)["integrity"] == "intact"
 
 
-def test_hold_during_inventory_excludes_receipt_from_automatic_run(vault, executable, monkeypatch):
+@pytest.mark.parametrize("neighbor", [False, True])
+def test_hold_during_inventory_excludes_receipt_from_automatic_run(vault, executable, monkeypatch, neighbor):
     own, held = submit(vault), submit(vault)
     original = inbox_runner.inventory
 
@@ -296,7 +297,14 @@ def test_hold_during_inventory_excludes_receipt_from_automatic_run(vault, execut
         return original(root, strict=strict)
 
     monkeypatch.setattr(inbox_runner, "inventory", hold_during_inventory)
-    assert inbox_runner.run(vault, str(executable()), only={own, held}, automatic=True) == 0
+    requested = {own, held} if neighbor else {held}
+    assert inbox_runner.run(vault, str(executable()), only=requested, automatic=True) == 0
     arrival_choices.choose(vault, held, None)
-    assert InboxView(vault).state()["automatic_arrivals"] == [own]
+    view = InboxView(vault)
+    state = view.state()
+    assert state["automatic_arrivals"] == ([own] if neighbor else [])
     assert Store(vault).status(held)["status"] == "awaiting_filing"
+    from test_inbox_view import wait_for
+    assert view.start(arrivals=[held])["run_id"] != state["run_id"]
+    assert wait_for(view, {"finished", "failed"})["status"] == "finished"
+    assert Store(vault).status(held)["status"] == "filed"
