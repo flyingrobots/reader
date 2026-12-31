@@ -67,7 +67,7 @@ export function VoicesPanel({context:c}:Props){
     <Notice title="Choose, start and test your LLM">These are the same saved provider and startup settings used in Models. Enable Local model in Filing models to include it in the fallback chain. A registered @llm article-chat voice uses the selected provider too.</Notice>
     {!c.localModel&&c.localModelError?<Unavailable what="The local-model status" error={c.localModelError}/>
       :c.localModel?<ModelConnection status={c.localModel} act={c.localModelAction}/>:<LoadingState>Loading local-model status…</LoadingState>}
-    {!c.local?<ModelOrderCard api={c.api}/>:null}
+    {!c.local?<ModelOrderCard api={c.api} status={c.localModel || null}/>:null}
     {!c.local&&c.localModel?<TaskModels checkOnly api={c.api} status={c.localModel}/>:null}
   </section>;
 }
@@ -79,7 +79,7 @@ export function ModelsPanel({context:c}:Props){
   return <div ref={ref} id="backstage-models" className="flex flex-col gap-6">
     {!c.localModel&&c.localModelError?<Unavailable id="local-model-unavailable" what="The local-model status" error={c.localModelError}/>
       :<LocalModelSection status={c.localModel} act={c.localModelAction}/>}
-    {!c.local?<ModelOrderCard api={c.api} onSettings={setFiling}/>:null}
+    {!c.local?<ModelOrderCard api={c.api} status={c.localModel || null} onSettings={setFiling}/>:null}
     {!c.local?<TaskModels api={c.api} status={c.localModel || null} filing={filing}/>:null}
   </div>;
 }

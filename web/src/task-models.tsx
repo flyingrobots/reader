@@ -3,6 +3,7 @@ import {useEffect, useState} from 'react';
 import {Button} from './components/ui/button';
 import {Field, FieldDescription, FieldGroup, FieldLabel} from './components/ui/field';
 import {Input} from './components/ui/input';
+import {LocalModelInput} from './local-model-input';
 import {Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue} from './components/ui/select';
 import {Tabs, TabsContent, TabsList, TabsTrigger} from './components/ui/tabs';
 import {Notice} from './theme/molecules/notice';
@@ -86,9 +87,6 @@ export function TaskModels({api,status,checkOnly=false,filing}:{
   const edit = (task:string,key:string,value:string)=>{
     setDraft(previous=>changed(previous,task,key,value));setSaved(false);
   };
-  const localIds = new Set(status?.server.available.filter(m=>m.type==='llm').map(m=>m.key));
-  for (const row of status?.server.loaded || []) localIds.add(row.id);
-  if (provider?.model) localIds.add(provider.model);
   const defaults:Record<string,string|undefined> = filing?{local:filing.local.model,claude:filing.claude?.model}:view.defaults;
   const order = filing?.order || view.order;
   const check = sanity && <LLMCheckCard key={sanity.base_url+'|'+sanity.model} api={api} provider={sanity}/>;
@@ -102,7 +100,6 @@ export function TaskModels({api,status,checkOnly=false,filing}:{
         <span role="status" className="text-sm text-muted-foreground">{dirty?'Unsaved changes':saved?'Saved':''}</span>
       </>}>
       {failure}
-      <datalist id="task-local-models">{[...localIds].map(id=><option value={id} key={id}/>)}</datalist>
       <Tabs orientation="vertical" defaultValue={groups[0]} className="flex-col gap-4 md:flex-row">
         <TabsList aria-label="Model tasks" className="w-full items-stretch md:w-44">
           {groups.map(group=><TabsTrigger key={group} value={group} className="justify-start">{group}</TabsTrigger>)}
@@ -141,9 +138,11 @@ export function TaskModels({api,status,checkOnly=false,filing}:{
                   const fallback = inbox?defaults[key]:(key==='local'?provider?.model:'');
                   return <Field key={key} data-model-slot={key}>
                     <FieldLabel htmlFor={id}>{label}</FieldLabel>
-                    <Input id={id} value={models[key]||''} list={key==='local'?'task-local-models':undefined}
-                      placeholder={fallback || 'Use default'} autoComplete="off" disabled={busy} spellCheck={false}
-                      onChange={e=>edit(task.name,key,e.target.value)}/>
+                    {key==='local'
+                      ? <LocalModelInput id={id} status={status} includeProvider value={models[key]||''} disabled={busy}
+                          placeholder={fallback || 'Use default'} onChange={value=>edit(task.name,key,value)}/>
+                      : <Input id={id} value={models[key]||''} placeholder={fallback || 'Use default'}
+                          autoComplete="off" disabled={busy} spellCheck={false} onChange={e=>edit(task.name,key,e.target.value)}/>}
                   </Field>;
                 })}
               </div>

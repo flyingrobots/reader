@@ -8,6 +8,12 @@ Models administers Reader’s language-model provider and explicit bulk tasks. I
 
 Choose the provider preset, endpoint and model configuration through the form, then save. A local OpenAI-compatible API shape does not imply the public OpenAI service. Endpoint identity, availability and model IDs are separate concerns. A model listed by the provider may not be loaded or capable of every task.
 
+Click a local model field or its arrow to see all suggested text models, even
+when the field already contains an ID. With the keyboard, press **↓** to open
+the list, use the arrow keys to highlight a model, then press **Enter** to
+choose it or **Esc** to dismiss the list. You can also type an exact ID
+when the server lists no models. Save in the section you edited.
+
 Remote endpoints require the explicit remote allowance exposed by the provider controls. When allowed, document passages/prompts can leave this machine. A loopback endpoint is local transport, but operators should still understand what the configured server itself does. Credentials are secrets; do not place them in source documents, article prompts or public logs.
 
 ## Server

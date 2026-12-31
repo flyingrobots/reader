@@ -15,6 +15,7 @@ import {Badge} from './components/ui/badge';
 import {Switch} from './components/ui/switch';
 import {Field, FieldGroup, FieldLabel, FieldDescription} from './components/ui/field';
 import {Input} from './components/ui/input';
+import {LocalModelInput} from './local-model-input';
 import {RunStateIcon, type RunState} from './theme/atoms/run-state-icon';
 import {StatusBadge, type Tone} from './theme/atoms/status-badge';
 import {FactList} from './theme/molecules/fact-list';
@@ -26,7 +27,7 @@ import {StatusCard} from './theme/organisms/status-card';
 import {CardGrid} from './theme/templates/card-grid';
 
 type Control={id:string;action:string;model:string|null;label:string;state:'running'|'succeeded'|'failed';error:string|null;started_at:string;finished_at:string|null};
-type Loaded={id:string;size_bytes?:number|null;loaded_by_reader?:boolean;context_length?:number|null};
+type Loaded={id:string;type?:string|null;size_bytes?:number|null;loaded_by_reader?:boolean;context_length?:number|null};
 type Available={key:string;type:'llm'|'embedding';name:string;size_bytes?:number|null;params?:string|null};
 export type Provider={preset:string;label:string;base_url:string;saved_base_url:string|null;model:string;allow_remote:boolean;loopback:boolean;host:string|null;remote_notice:string|null;api_key:{set:boolean;source:'file'|'environment'|null;env:string};start:string|null;hint:string;presets:Record<string,{label:string;base_url:string|null}>};
 type Server={state:'not-installed'|'off'|'starting'|'ready'|'busy'|'error';label:string;running:boolean;url:string;port:number|null;cli:{name:string;installed:boolean}|null;lms:boolean;loaded:Loaded[];available:Available[];available_error:string|null;control:Control|null;error:string|null;provider:Provider};
@@ -110,7 +111,6 @@ function ProviderCard({status,act}:{status:LocalModelStatus;act:Act}){
   const savedKey=JSON.stringify(saved)+provider.base_url+JSON.stringify(provider.api_key);useEffect(()=>{setDraft(initial());setError(null);},[savedKey]);
   const presets=PRESET_ORDER.filter(k=>provider.presets[k]).map(k=>({value:k,label:provider.presets[k].label==='OpenAI-compatible'?'Other OpenAI-compatible server':provider.presets[k].label}));
   const remoteDraft=(()=>{try{const host=new URL(draft.base_url).hostname.replace(/^\[|\]$/g,'');return !(host==='localhost'||host==='::1'||/^127\./.test(host));}catch{return false;}})();
-  const models=status.server.available.filter(m=>m.type==='llm').map(m=>m.key);
   const changed=draft.api_key!==''||JSON.stringify({...initial(),api_key:''})!==JSON.stringify({...draft,api_key:''});
   const save=async(extra:Record<string,unknown>={})=>{setBusy(true);setError(null);
     const preset=provider.presets[draft.preset]?.base_url;
@@ -124,8 +124,7 @@ function ProviderCard({status,act}:{status:LocalModelStatus;act:Act}){
       <FieldGroup>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field><FieldLabel htmlFor="lm-preset">Server</FieldLabel><Select items={presets} value={draft.preset} onValueChange={v=>{if(v)setDraft(d=>({...d,preset:v,base_url:provider.presets[v]?.base_url||(v==='custom'?d.base_url:'')}));}}><SelectTrigger id="lm-preset" className="w-full"><SelectValue/></SelectTrigger><SelectContent alignItemWithTrigger={false}><SelectGroup>{presets.map(o=><SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}</SelectGroup></SelectContent></Select></Field>
-          <Field><FieldLabel htmlFor="lm-model">Model</FieldLabel><Input id="lm-model" list="lm-model-options" value={draft.model} spellCheck={false} autoComplete="off" placeholder="e.g. llama3.2:3b" onChange={e=>setDraft(d=>({...d,model:e.target.value}))}/>
-            <datalist id="lm-model-options">{models.map(m=><option key={m} value={m}/>)}</datalist></Field>
+          <Field><FieldLabel htmlFor="lm-model">Model</FieldLabel><LocalModelInput id="lm-model" status={status} value={draft.model} placeholder="e.g. llama3.2:3b" onChange={model=>setDraft(d=>({...d,model}))}/></Field>
         </div>
         <Field><FieldLabel htmlFor="lm-base-url">Base URL</FieldLabel><Input id="lm-base-url" value={draft.base_url} spellCheck={false} autoComplete="off" inputMode="url" placeholder="http://127.0.0.1:1234/v1" onChange={e=>setDraft(d=>({...d,base_url:e.target.value}))}/>
           <FieldDescription>{provider.presets[draft.preset]?.base_url?`Default for ${provider.presets[draft.preset].label}: ${provider.presets[draft.preset].base_url}`:'The server’s OpenAI-compatible base URL, ending in /v1.'}</FieldDescription></Field>
@@ -225,7 +224,7 @@ function SettingsCard({status,act}:{status:LocalModelStatus;act:Act}){
         {Object.entries(draft.tasks).map(([task,t])=><FieldGroup key={task} className="gap-3 border-b pb-4" data-setting={task}>
           <Field orientation="horizontal"><FieldLabel htmlFor={'lm-enabled-'+task}>{status.tasks[task]?.label||task}</FieldLabel><Switch id={'lm-enabled-'+task} checked={t.enabled} onCheckedChange={v=>setTask(task,{enabled:v})}/></Field>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field><FieldLabel htmlFor={'lm-model-'+task}>Model</FieldLabel><Input id={'lm-model-'+task} list="lm-model-options" value={t.model} placeholder={fallback||'Provider default'} spellCheck={false} autoComplete="off" onChange={e=>setTask(task,{model:e.target.value})}/></Field>
+            <Field><FieldLabel htmlFor={'lm-model-'+task}>Model</FieldLabel><LocalModelInput id={'lm-model-'+task} status={status} value={t.model} placeholder={fallback||'Provider default'} onChange={model=>setTask(task,{model})}/></Field>
             <Field><FieldLabel htmlFor={'lm-trigger-'+task}>Trigger</FieldLabel><Select items={[{value:'manual',label:'On request'}]} value={t.trigger} onValueChange={v=>{if(v)setTask(task,{trigger:v});}}><SelectTrigger id={'lm-trigger-'+task} className="w-full"><SelectValue/></SelectTrigger><SelectContent alignItemWithTrigger={false}><SelectGroup><SelectItem value="manual">On request</SelectItem><SelectItem value="nightly" disabled>Nightly (not yet)</SelectItem><SelectItem value="idle" disabled>When idle (not yet)</SelectItem></SelectGroup></SelectContent></Select></Field>
           </div></FieldGroup>)}
         <Field><FieldLabel htmlFor="lm-embedding">Search embeddings</FieldLabel><Select items={embedItems} value={draft.embedding_backend} onValueChange={v=>{if(v)setDraft(d=>({...d,embedding_backend:v}));}}><SelectTrigger id="lm-embedding" className="w-full"><SelectValue/></SelectTrigger><SelectContent alignItemWithTrigger={false}><SelectGroup>{embedItems.map(o=><SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}</SelectGroup></SelectContent></Select>

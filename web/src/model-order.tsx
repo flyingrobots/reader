@@ -5,6 +5,8 @@ import {useEffect, useState} from 'react';
 import {Button} from './components/ui/button';
 import {Field, FieldDescription, FieldGroup, FieldLabel} from './components/ui/field';
 import {Input} from './components/ui/input';
+import type {LocalModelStatus} from './local-model';
+import {LocalModelInput} from './local-model-input';
 import {Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue} from './components/ui/select';
 import {Spinner} from './components/ui/spinner';
 import {Switch} from './components/ui/switch';
@@ -23,7 +25,7 @@ const START=[{value:'lmstudio',label:'Start LM Studio with lms'},{value:'command
 const mono='font-mono text-xs';
 const draftOf=(view:View):Draft=>({order:view.config.order,start:view.config.local.start,command:(view.config.local.command||[]).join(' '),model:view.config.local.model,claude:view.config.claude?.model||'opus'});
 
-export function ModelOrderCard({api,onSettings}:{api:Api;onSettings?:(config:FilingConfig)=>void}){
+export function ModelOrderCard({api,status,onSettings}:{api:Api;status:LocalModelStatus|null;onSettings?:(config:FilingConfig)=>void}){
   const [view,setView]=useState<View|null>(null),[draft,setDraft]=useState<Draft|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null);
   const accept=(next:View)=>{setView(next);onSettings?.(next.config);setDraft(draftOf(next));setError(null);};
   useEffect(()=>{api('api/model-chain').then(accept).catch((e:Error)=>setError(e.message));},[]);
@@ -46,7 +48,7 @@ export function ModelOrderCard({api,onSettings}:{api:Api;onSettings?:(config:Fil
             <Select items={START} value={draft.start} onValueChange={value=>{if(value)setDraft({...draft,start:value});}}><SelectTrigger id="model-order-start"><SelectValue/></SelectTrigger>
               <SelectContent><SelectGroup>{START.map(option=><SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectGroup></SelectContent></Select></Field>
           <Field><FieldLabel htmlFor="model-order-model">Local model for filing</FieldLabel>
-            <Input id="model-order-model" value={draft.model} spellCheck={false} autoComplete="off" placeholder="First text model listed" onChange={e=>setDraft({...draft,model:e.target.value})}/></Field>
+            <LocalModelInput id="model-order-model" status={status} value={draft.model} placeholder="First text model listed" onChange={model=>setDraft({...draft,model})}/></Field>
           <Field><FieldLabel htmlFor="model-order-claude-model">Claude Code model</FieldLabel>
             <Input id="model-order-claude-model" className={mono} value={draft.claude} spellCheck={false} autoComplete="off" placeholder="opus" onChange={e=>setDraft({...draft,claude:e.target.value})}/>
             <FieldDescription>Always passed as --model. If Claude Code doesn’t recognize it, filing retries once with opus.</FieldDescription></Field>
