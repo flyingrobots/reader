@@ -44,7 +44,7 @@
     "../docs/topics/jobs.md": "1890beda2added4976ee97b1ac07da6b6729ccc441c134e31a922ea2795e0ca9",
     "../docs/topics/library.md": "81ed9fe8db0587b087376b3ed78dd4c45ca9e62cf3f204d2d56dcc594db15b59",
     "../docs/topics/logs.md": "cf2d367a13620967bb12e811834c22f23a73ec11f33783bfb287bad858cdc579",
-    "../docs/topics/models.md": "9ec0824fdb7230b8debd8eb218a457d141976a5891592c9d56d93ae9b4ab5bc5",
+    "../docs/topics/models.md": "d78d6b658ca9dd2ead4c2d8edafab84a65ae2786ea8d82f931bc34b5a93a9b6f",
     "../docs/topics/overview.md": "57520a0f5beb71ee8c7440c8b2c23f33b8e05a11cbbc9cc682f6db9779f67dcf",
     "../docs/topics/publish.md": "d92c6c75b26cabf519bfe6d86b27521c0612a2d18c91de4fdd8b18e745207016",
     "../docs/topics/repositories.md": "7496d246523b7c94922c53d2d8cbaad9327d7d355b886ef4df767f3f97542757",
@@ -111,7 +111,7 @@
     "src/components/ui/checkbox.tsx": "fa4d2af29cdfb8af8f1e0c0d07c165dc1682f55d364930f27adcca0a0fc4e3c1",
     "src/components/ui/code-block.tsx": "2ae27e7a80f82bb4ece780c29e451f0fc76dcedbe566d7cb3ca12d44cc3be464",
     "src/components/ui/collapsible.tsx": "3de60b605e64c835588cecc189fbcf907eb602b0158f970d614b067e868b491e",
-    "src/components/ui/combobox.tsx": "89b18322e9b410f147db5de328b204fb4c5ab65b65697966e911cb7f1ce911ee",
+    "src/components/ui/combobox.tsx": "56766979de0ec36ad5ef9a4ca26239c76c9bc91e098ae90853750950b4e7959c",
     "src/components/ui/dialog.tsx": "65bee4d6ba2da896bdccfc258c7248940dfc74cafee74f777ed3d02ca309e207",
     "src/components/ui/dropdown-menu.tsx": "38eb2d79c390295e7038ed4c016543afdd5441611e9692f10c85f78434752a3f",
     "src/components/ui/empty.tsx": "e339e4d7659e7225968edc5c2cea047eb6946e723ea0591cde93877000bc1808",
@@ -166,8 +166,8 @@
     "src/library-sections.tsx": "0e3ed24a570afe8a95a6b1068995fbb6857561b1afa8495225886e3a13c8816c",
     "src/link-preview.tsx": "88af44ccac760a52abc419a82f9f3828c60b8cb15c641891c9632db8d5ec61f9",
     "src/llm-check.tsx": "a736998a2f09058808f145b54747d66e0749bf97389b0bda8bf4c49d24e7d1fc",
-    "src/local-model-input.tsx": "92c620048283b0d1ff8fcf7bc2978a4c640497f59e446fbe79de328033fd209e",
-    "src/local-model.tsx": "9b729543ba8d8af6f610c39ae9ea2f82d7c3f43f7a5abef053fd8e608d2c1680",
+    "src/local-model-input.tsx": "adb26411c8da71ede40408cf61db3d1722a32cf201351f8b3fc9d67e11807eae",
+    "src/local-model.tsx": "a41f57d9ecbab9682bcefde1e9d96b21d6db6d6ab871b9d21169b2731e8b23b7",
     "src/log-block.tsx": "514b773a5291e22a958b25a92ffc0e81f48d3caae3507cefefeda57bc0cd3b9a",
     "src/magazine/issue-makeup.tsx": "72d9193dc354c08abe23e9333856134336bd12dcd6279f2452561027063ace3c",
     "src/magazine/magazine.tsx": "95e2dddfb245e38689c60a02d5a392530bb659d5474d5ba8c3a7efa9e2e6eb7a",
@@ -1119,8 +1119,8 @@
       "sha256": "e7dcfb2eccb1bce179bb5e6b66cd66ddc3c52b477e69d968b3e02b7b7dffed12"
     },
     "reader-controls.js": {
-      "bytes": 1525636,
-      "sha256": "48542d78bf0a140182594fd278363ba3d5e0cfc437b43a136d615b385f55208f"
+      "bytes": 1526111,
+      "sha256": "cdc95fb5b9fbd5061663e7c0bbdc512ab95af287559bd4ef6a519cbe51c46a1e"
     },
     "reader-controls.js.LEGAL.txt": {
       "bytes": 7070,

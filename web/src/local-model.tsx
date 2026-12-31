@@ -111,6 +111,7 @@ function ProviderCard({status,act}:{status:LocalModelStatus;act:Act}){
   const savedKey=JSON.stringify(saved)+provider.base_url+JSON.stringify(provider.api_key);useEffect(()=>{setDraft(initial());setError(null);},[savedKey]);
   const presets=PRESET_ORDER.filter(k=>provider.presets[k]).map(k=>({value:k,label:provider.presets[k].label==='OpenAI-compatible'?'Other OpenAI-compatible server':provider.presets[k].label}));
   const remoteDraft=(()=>{try{const host=new URL(draft.base_url).hostname.replace(/^\[|\]$/g,'');return !(host==='localhost'||host==='::1'||/^127\./.test(host));}catch{return false;}})();
+  const pendingEndpoint=draft.preset!==saved.preset||draft.base_url!==initial().base_url;
   const changed=draft.api_key!==''||JSON.stringify({...initial(),api_key:''})!==JSON.stringify({...draft,api_key:''});
   const save=async(extra:Record<string,unknown>={})=>{setBusy(true);setError(null);
     const preset=provider.presets[draft.preset]?.base_url;
@@ -124,7 +125,7 @@ function ProviderCard({status,act}:{status:LocalModelStatus;act:Act}){
       <FieldGroup>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field><FieldLabel htmlFor="lm-preset">Server</FieldLabel><Select items={presets} value={draft.preset} onValueChange={v=>{if(v)setDraft(d=>({...d,preset:v,base_url:provider.presets[v]?.base_url||(v==='custom'?d.base_url:'')}));}}><SelectTrigger id="lm-preset" className="w-full"><SelectValue/></SelectTrigger><SelectContent alignItemWithTrigger={false}><SelectGroup>{presets.map(o=><SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}</SelectGroup></SelectContent></Select></Field>
-          <Field><FieldLabel htmlFor="lm-model">Model</FieldLabel><LocalModelInput id="lm-model" status={status} value={draft.model} placeholder="e.g. llama3.2:3b" onChange={model=>setDraft(d=>({...d,model}))}/></Field>
+          <Field><FieldLabel htmlFor="lm-model">Model</FieldLabel><LocalModelInput id="lm-model" status={status} pendingEndpoint={pendingEndpoint} value={draft.model} placeholder="e.g. llama3.2:3b" onChange={model=>setDraft(d=>({...d,model}))}/></Field>
         </div>
         <Field><FieldLabel htmlFor="lm-base-url">Base URL</FieldLabel><Input id="lm-base-url" value={draft.base_url} spellCheck={false} autoComplete="off" inputMode="url" placeholder="http://127.0.0.1:1234/v1" onChange={e=>setDraft(d=>({...d,base_url:e.target.value}))}/>
           <FieldDescription>{provider.presets[draft.preset]?.base_url?`Default for ${provider.presets[draft.preset].label}: ${provider.presets[draft.preset].base_url}`:'The server’s OpenAI-compatible base URL, ending in /v1.'}</FieldDescription></Field>

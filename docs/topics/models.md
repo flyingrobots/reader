@@ -13,6 +13,8 @@ when the field already contains an ID. With the keyboard, press **↓** to open
 the list, use the arrow keys to highlight a model, then press **Enter** to
 choose it or **Esc** to dismiss the list. You can also type an exact ID
 when the server lists no models. Save in the section you edited.
+If you change **Server** or **Base URL**, save the provider before choosing
+from its model list. Reader hides suggestions from the previous endpoint.
 
 Remote endpoints require the explicit remote allowance exposed by the provider controls. When allowed, document passages/prompts can leave this machine. A loopback endpoint is local transport, but operators should still understand what the configured server itself does. Credentials are secrets; do not place them in source documents, article prompts or public logs.
 

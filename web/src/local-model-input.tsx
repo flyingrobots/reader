@@ -9,22 +9,33 @@ type Props = {
   placeholder:string;
   disabled?:boolean;
   includeProvider?:boolean;
+  pendingEndpoint?:boolean;
   status:LocalModelStatus|null;
   onChange:(value:string)=>void;
 };
 
-export function LocalModelInput({id,value,placeholder,disabled,includeProvider,status,onChange}:Props) {
+function textModels(status:LocalModelStatus|null,includeProvider:boolean):string[] {
+  if (!status) return [];
+  const models = new Set<string>();
+  const embeddings = new Set<string>();
+  // LM Studio can report publisher/name on disk and just name when loaded.
+  const alias = (id:string)=>status.server.lms ? id.slice(id.lastIndexOf('/')+1).toLowerCase() : id;
+  const add = (id:string,type?:string|null)=>{
+    if (type==='embedding') embeddings.add(alias(id));
+    // Match model_chain.local_model_name when discovery returns only IDs.
+    else if (type==='llm' || !/embed|bge|minilm|e5-/i.test(id)) models.add(id);
+  };
+  for (const row of status.server.available) add(row.key,row.type);
+  for (const row of status.server.loaded) add(row.id,row.type);
+  if (includeProvider && status.provider.model) add(status.provider.model);
+  return [...models].filter(id=>!embeddings.has(alias(id)));
+}
+
+export function LocalModelInput({id,value,placeholder,disabled,includeProvider=false,pendingEndpoint,status,onChange}:Props) {
   const [open,setOpen] = useState(false);
-  const models = new Set(status?.server.available.filter(m=>m.type==='llm').map(m=>m.key));
-  for (const row of status?.server.loaded || []) {
-    if (row.type!=='embedding') models.add(row.id);
-  }
-  if (includeProvider && status?.provider.model) models.add(status.provider.model);
-  for (const row of status?.server.available || []) {
-    if (row.type==='embedding') models.delete(row.key);
-  }
+  const models = pendingEndpoint ? [] : textModels(status,includeProvider);
   // A saved or manually entered ID must never filter out its replacements.
-  return <Autocomplete.Root items={[...models]} mode="none" openOnInputClick disabled={disabled}
+  return <Autocomplete.Root items={models} mode="none" openOnInputClick disabled={disabled}
     open={open} onOpenChange={(next,event)=>{
       if (event.reason==='input-change') event.cancel();
       else setOpen(next);
@@ -34,9 +45,9 @@ export function LocalModelInput({id,value,placeholder,disabled,includeProvider,s
       if (event.reason==='input-change') setOpen(false);
       onChange(next);
     }}>
-    <ComboboxInput id={id} placeholder={placeholder} spellCheck={false} autoComplete="off" disabled={disabled}/>
+    <ComboboxInput triggerLabel="Show text models" id={id} placeholder={placeholder} spellCheck={false} autoComplete="off" disabled={disabled}/>
     <ComboboxContent>
-      <ComboboxEmpty>No text models listed. Type a model ID.</ComboboxEmpty>
+      <ComboboxEmpty>{pendingEndpoint?'Save the provider to see its text models.':'No text models listed. Type a model ID.'}</ComboboxEmpty>
       <ComboboxList>{(model:string)=><ComboboxItem value={model} key={model}>
         <span className="wrap-anywhere">{model}</span>
       </ComboboxItem>}</ComboboxList>
