@@ -235,3 +235,11 @@ def test_encryption_and_filing_exclude_each_other(vault, executable):
         fcntl.flock(handle, fcntl.LOCK_EX)
         with pytest.raises(ValueError, match="filing run"), view.encryption_guard():
             pytest.fail("Entered encryption during filing")
+
+
+def test_upload_only_token_cannot_trigger_automatic_model_usage(vault):
+    from reader_mcp.autofile import select
+    request_id = str(uuid4())
+    Store(vault).ingest(Submission(request_id=request_id, title="Token", filename="test.md",
+                                   markdown="Token delivery"), uploaded_by="token: fixture")
+    assert select(InboxView(vault)) == []
