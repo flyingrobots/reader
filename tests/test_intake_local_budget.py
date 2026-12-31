@@ -1,0 +1,100 @@
+"""Contract tests for partitioned inbox decisions at the local model boundary."""
+import json
+from pathlib import Path
+from uuid import UUID
+
+import pytest
+
+from reader_mcp import intake, model_chain
+from reader_mcp.store import Attachment, Provenance, Store, Submission
+from test_intake import decision, vault  # noqa: F401
+from test_model_chain import FakeClient, nullgpu
+
+
+# The 1,700-byte samples overflow only after adding the local request framing.
+@pytest.mark.parametrize('sample_size', [6500, 1700])
+def test_private_bundle_over_local_choice_budget_is_classified_intact(
+    vault: Path, monkeypatch: pytest.MonkeyPatch, sample_size: int,
+) -> None:
+    monkeypatch.setenv('READER_MODEL_CHAIN', 'codex,local')
+    runtime = vault / '.reader/inbox-runner'
+    sample = vault / 'sample.txt'
+    sample.write_text('A' * sample_size)
+    store = Store(vault)
+    request_id = UUID('00000000-0000-4000-8000-000000000001')
+    receipt = store.ingest(Submission(
+        request_id=request_id, title='Field notes', markdown='# Field notes\n\nA survey of coastal birds.\n',
+        attachments=[Attachment(source_path=str(sample), path=f'notes-{i:02}.txt') for i in range(50)],
+        provenance=Provenance(project='Ornithology', privacy='no-cloud'),
+    ))
+    entry = intake.snapshot(vault, receipt['bundle_path'])
+    context = intake.model_context(vault, entry)
+    assert len(entry['files']) == 52
+    assert len(json.dumps(context).encode()) < 192 * 1024
+    client = FakeClient(json.dumps(decision(entry)))
+    chain = model_chain.Chain(vault, runtime, 'fixture', client=client, gpu=nullgpu)
+    monkeypatch.setitem(intake.CHAINS, str(runtime), chain)
+
+    result = intake.classify(vault, runtime, entry, 'unused')
+
+    assert result['disposition'] == 'file', result['reason']
+    assert result['snapshot_sha256'] == entry['snapshot_sha256']
+    assert store.status(str(request_id))['integrity'] == 'intact'
+    assert {step['provider'] for step in chain.attempts} == {'local'}
+    requests = [messages[0]['content'] for _, messages, _ in client.asked]
+    assert len(requests) >= 3
+    assert max(map(len, requests)) <= 96_000
+    calls = [json.JSONDecoder().raw_decode(request[request.index('{'):])[0] for request in requests]
+    assert [row for call in calls for row in call.get('files', [])] == entry['files']
+    assert {r['path']: r for call in calls for r in call.get('reading', [])} == {
+        row['path']: row for row in context['reading']
+    }
+    assert all(call['provenance'] == context['provenance'] for call in calls)
+    assert len(calls[-1]['observations']) == len(calls) - 1
+    assert intake.classify(vault, runtime, entry, 'unused') == result
+    assert len(client.asked) == len(requests)
+
+
+def test_escaped_excerpt_too_large_for_one_request_keeps_every_character(
+    vault: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv('READER_MODEL_CHAIN', 'local')
+    runtime = vault / '.reader/inbox-runner'
+    text = 'A' + '\x01' * 15_998 + 'Z'
+    (vault / 'inbox/source.txt').write_text(text)
+    entry = intake.snapshot(vault, 'inbox/source.txt')
+    client = FakeClient(json.dumps(decision(entry)))
+    chain = model_chain.Chain(vault, runtime, 'fixture', client=client, gpu=nullgpu)
+    monkeypatch.setitem(intake.CHAINS, str(runtime), chain)
+
+    result = intake.classify(vault, runtime, entry, 'unused')
+
+    assert result['disposition'] == 'file', result['reason']
+    requests = [messages[0]['content'] for _, messages, _ in client.asked]
+    assert len(requests) >= 3
+    calls = [json.JSONDecoder().raw_decode(request[request.index('{'):])[0] for request in requests]
+    readings = [row for call in calls for row in call.get('reading', [])]
+    assert ''.join(row['excerpt'] for row in readings) == text
+    assert all(row['complete'] is False for row in readings)
+    assert 'observations' in calls[-1]
+
+
+def test_unmergeable_local_observations_defer_without_resubmitting_singletons(
+    vault: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv('READER_MODEL_CHAIN', 'local')
+    runtime = vault / '.reader/inbox-runner'
+    (vault / 'inbox/source.txt').write_text('\x01' * 16_000)
+    entry = intake.snapshot(vault, 'inbox/source.txt')
+    # A deferred response can contain an unused collection label of arbitrary size.
+    response = dict(decision(entry), disposition='defer', reason='Unsure', collection='x' * 50_000)
+    client = FakeClient(json.dumps(response))
+    chain = model_chain.Chain(vault, runtime, 'fixture', client=client, gpu=nullgpu)
+    monkeypatch.setitem(intake.CHAINS, str(runtime), chain)
+
+    result = intake.classify(vault, runtime, entry, 'unused')
+
+    assert result['disposition'] == 'defer'
+    assert 'cannot combine' in result['reason']
+    assert len(client.asked) >= 2
+    assert all('"observations":' not in messages[0]['content'] for _, messages, _ in client.asked)
