@@ -45,7 +45,7 @@ const {chromium} = require(process.env.READER_PLAYWRIGHT || 'playwright-core');
     await standfirst.click();
     await option(qwen).click();
     assert.equal(await standfirst.inputValue(), qwen);
-    await page.locator('[data-setting=keyterms]').getByRole('button').click();
+    await page.locator('[data-setting=keyterms]').getByRole('button',{name:'Show text models'}).click();
     await option(gemma).click();
     assert.equal(await page.locator('#lm-model-keyterms').inputValue(), gemma);
 
@@ -57,19 +57,56 @@ const {chromium} = require(process.env.READER_PLAYWRIGHT || 'playwright-core');
     const tasks = page.locator('[data-lm=task-models]');
     const local = tasks.locator('[data-model-slot=local] input[role=combobox]:visible');
     await local.fill('custom/offline-model');
-    await local.press('Escape');
-    assert.equal(await local.inputValue(), 'custom/offline-model', 'Escape retains a typed ID');
     await local.click();
     await option(gemma).waitFor();
-    const poll = await page.waitForResponse(response => response.url()===url+'/api/local-model' && response.request().method()==='GET');
-    assert.equal(poll.ok(), true);
-    await poll.finished();
+    await page.route('**/api/local-model', async route=>{
+      const response = await route.fetch();
+      const status = await response.json();
+      status.server.available.push({key:'new-on-disk',name:'New on disk',type:'llm'});
+      await route.fulfill({response,json:status});
+    }, {times:1});
+    await option('new-on-disk').waitFor();
+    assert.equal(await local.inputValue(), 'custom/offline-model', 'a catalog refresh retains typed text');
+    await local.press('Escape');
+    await page.getByRole('listbox').waitFor({state:'hidden'});
+    assert.equal(await local.inputValue(), 'custom/offline-model', 'Escape retains a typed ID');
+    await local.click();
     await option(gemma).click();
     assert.equal(await local.inputValue(), gemma, 'task model selection survives a provider status poll');
     await tasks.getByRole('button',{name:'Save task models'}).click();
     await tasks.getByRole('status').filter({hasText:'Saved'}).waitFor();
     await page.reload();
     assert.equal(await local.inputValue(), gemma, 'selected model is restored after saving');
+
+    // Replay both forms of local-model discovery. LM Studio can expose only IDs
+    // when its native metadata and CLI listing are unavailable.
+    const suggestions = async (model,loaded,available) => {
+      const status = await page.request.get(url+'/api/local-model').then(response=>response.json());
+      status.provider.model = status.settings.provider.model = model;
+      Object.assign(status.server,{state:'ready',running:true,loaded,available});
+      await page.route('**/api/local-model', route=>route.fulfill({json:status}));
+      await page.reload();
+      await page.locator('[data-lm=server][data-server-state=ready]').waitFor();
+      await local.click();
+      await option(qwen).waitFor();
+      const ids = await page.getByRole('option').allTextContents();
+      await local.press('Escape');
+      await page.unroute('**/api/local-model');
+      return ids;
+    };
+    const untyped = await suggestions('E5-small', [
+      {id:qwen}, {id:'text-embedding-nomic-embed-text-v1.5'}, {id:'BAAI/bge-m3'}, {id:'MiniLM-L6'}
+    ], []);
+    const typed = await suggestions('vector-only', [
+      {id:'vector-only',type:'embedding'}, {id:'other-vector'}, {id:qwen,type:'llm'}
+    ], [
+      {key:'vendor/other-vector',name:'Other vector',type:'embedding'},
+      {key:'e5-text',name:'Explicit text model',type:'llm'}
+    ]);
+    assert.deepEqual({untyped,typed},{untyped:[qwen],typed:['e5-text',qwen]},
+      'exclude embedding IDs from suggestions, including loaded aliases and the configured provider');
+    await local.fill('vendor/custom-embed');
+    assert.equal(await local.inputValue(), 'vendor/custom-embed', 'discovery heuristics never restrict a manually typed ID');
     assert.deepEqual(errors, []);
     console.log('Model dropdowns passed for provider, both queue tasks, filing and task overrides across a status poll.');
   } finally {
