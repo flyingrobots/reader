@@ -328,3 +328,15 @@ def test_tracked_deferral_survives_another_batch_and_status_sweep(vault, executa
     assert (vault / ".reader/inbox" / first).is_dir()
     assert autofile.select(InboxView(vault)) == []
     assert inbox_runner.run(vault, str(fake), only={first}) == 0
+
+
+def test_symlink_drop_box_does_not_disable_pruning(vault):
+    from reader_mcp import autofile
+    view = InboxView(vault)
+    old, new = str(uuid4()), str(uuid4())
+    autofile.remember(view, [old])
+    (vault / "inbox").rename(vault / "detached")
+    (vault / "inbox").symlink_to(vault / "detached", target_is_directory=True)
+    (vault / "detached" / old).mkdir()
+    autofile.remember(view, [new])
+    assert autofile._attempts(view) == {new}
