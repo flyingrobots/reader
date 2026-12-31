@@ -38,12 +38,17 @@ def _attempts(view):
 
 
 def _pin(view, row):
+    from .inbox_view import read_bounded
     folder = inbox_dir(view.root) / row["id"]
-    receipt, error = view.receipt(folder)
-    if error or not receipt or receipt.get("id") != row["id"]:
+    data = read_bounded(folder / "receipt.json", 128 * 1024)
+    if not data or data[1]:
         return None
-    # Legacy and hand-assembled deliveries remain available for manual review.
-    if (folder / "receipt.json").stat().st_size > 128 * 1024:
+    raw = data[0]
+    receipt = json.loads(raw)
+    # Compare the actual bytes that the worker will hash. Other formats remain manual.
+    if (not isinstance(receipt, dict) or receipt.get("reader_receipt") != 1
+            or receipt.get("id") != row["id"] or not isinstance(receipt.get("files"), list)
+            or raw != json_bytes(receipt)):
         return None
     provenance = receipt.get("provenance")
     if not isinstance(provenance, dict) or str(provenance.get("uploaded_by")).startswith("token: "):
@@ -61,7 +66,7 @@ def _pin(view, row):
     identity = {k: receipt.get(k) for k in ("title", "document", "provenance", "files")}
     if receipt.get("fingerprint") != digest(json_bytes(identity)):
         return None
-    return digest(json_bytes(receipt))
+    return digest(raw)
 
 
 @submissions_only()

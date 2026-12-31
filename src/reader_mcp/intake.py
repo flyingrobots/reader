@@ -867,7 +867,10 @@ def apply_plan(root, runtime, plan):
                 raise ValueError('Arrival changed after editorial classification')
             base.mkdir(parents=True, exist_ok=True)
             if entry['is_directory']:
-                selected.rename(original)
+                # A receipt lookup scans the inbox and then the library under this lock.
+                from .store import Store
+                with Store(root).locked():
+                    selected.rename(original)
             else:
                 original.mkdir(exist_ok=True)
                 selected.rename(current)
