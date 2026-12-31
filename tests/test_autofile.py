@@ -169,3 +169,69 @@ def test_shutdown_during_selection_aborts_start(vault, monkeypatch):
     monkeypatch.setattr(autofile, "INTERVAL", 0)
     autofile._watch(view, stop)
     assert not starts
+
+
+def test_publish_follows_an_automatic_run_for_its_own_delivery(vault):
+    from reader_mcp.inbox_view import RunConflict
+    own, other = submit(vault), submit(vault)
+    view = InboxView(vault)
+    state = dict(status="running", run_id=str(uuid4()), message="Busy", automatic_arrivals=[own])
+    (view.runtime / "state.json").write_text(json.dumps(state))
+    assert view.start(arrivals=[own])["run_id"] == state["run_id"]
+    with pytest.raises(RunConflict):
+        view.start(arrivals=[other])
+
+
+def test_manual_deferral_stays_deferred_on_automatic_restart(vault, executable):
+    from reader_mcp.autofile import select
+    delivery = submit(vault)
+    fake = executable(output=json.dumps({"choice": "defer", "reason": "No usable text"}))
+    assert inbox_runner.run(vault, str(fake), only={delivery}) == 0
+    assert Store(vault).status(delivery)["status"] == "awaiting_filing"
+    assert select(InboxView(vault)) == []
+    assert inbox_runner.run(vault, str(fake), only={delivery}) == 0
+
+
+def test_auto_check_and_filing_leave_a_later_legacy_drop_in_place(vault, executable):
+    from reader_mcp import autofile, intake
+    delivery = submit(vault)
+    arrival_choices.choose(vault, delivery, "hold")
+    path = vault / "inbox/tracked.md"
+    path.write_text("Separate manual arrival")
+    intake.run_git(vault, "add", "-f", "inbox/tracked.md")
+    intake.run_git(vault, "commit", "-qm", "Track a legacy drop")
+    autofile.check(InboxView(vault))
+    assert path.exists()
+    arrival_choices.choose(vault, delivery, None)
+    assert inbox_runner.run(vault, str(executable()), only={delivery}, automatic=True) == 0
+    assert path.exists()
+
+
+def test_cancel_while_status_is_loading_prevents_auto_spawn(vault, monkeypatch):
+    import threading
+    from reader_mcp import autofile
+    submit(vault)
+    view = InboxView(vault, spawn=lambda *a, **kw: pytest.fail("Started after shutdown"))
+    stop = threading.Event()
+    original = view.status
+
+    def cancel_during_admission():
+        if view.lock.locked():
+            stop.set()
+        return original()
+
+    monkeypatch.setattr(view, "status", cancel_during_admission)
+    autofile.check(view, stop)
+    assert stop.is_set()
+
+
+def test_encryption_and_filing_exclude_each_other(vault, executable):
+    import fcntl
+    view = InboxView(vault)
+    delivery = submit(vault)
+    with view.encryption_guard():
+        assert inbox_runner.run(vault, str(executable()), only={delivery}, automatic=True) == 2
+    with (view.runtime / "run.lock").open("a") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        with pytest.raises(ValueError, match="filing run"), view.encryption_guard():
+            pytest.fail("Entered encryption during filing")
