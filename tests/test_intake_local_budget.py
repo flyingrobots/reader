@@ -172,3 +172,58 @@ def test_private_inventory_failure_stops_before_synthesis(
     assert 'could not be accepted' in result['reason']
     assert len(client.asked) == failed_call
     assert len(entry['editorial_calls']) == failed_call - 1, 'Only validated observations may be cached'
+
+
+def test_legacy_private_failure_is_not_replayed_as_an_observation(
+    vault: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import hashlib
+    runtime = vault / '.reader/inbox-runner'
+    (vault / 'inbox/source.txt').write_text('Source')
+    entry = intake.snapshot(vault, 'inbox/source.txt')
+    context = intake.model_context(vault, entry)
+    context['provenance'] = {'source': 'M' * 205_000}
+    monkeypatch.setattr(intake, 'model_context', lambda *_: context)
+    observed = []
+
+    def answer(root, runtime, entry, codex, data):
+        observed.append(data)
+        return decision(entry)
+
+    monkeypatch.setattr(intake, 'model_call', answer)
+    intake.classify(vault, runtime, entry, 'unused')
+    first = observed[0]
+    assert 'metadata_fragment' in first
+    key = hashlib.sha256(json.dumps(first, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    failure = dict.fromkeys(intake.DECISION_FIELDS, '')
+    failure.update(source=entry['source'], snapshot_sha256=entry['snapshot_sha256'],
+                   disposition='defer', reason='No model could classify this arrival')
+    resumed = intake.snapshot(vault, 'inbox/source.txt')
+    resumed['editorial_calls'] = {key: failure}
+    observed.clear()
+    assert intake.classify(vault, runtime, resumed, 'unused')['disposition'] == 'file'
+    assert observed[0] == first
+
+
+def test_hold_during_local_request_prevents_cloud_fallback(
+    vault: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv('READER_MODEL_CHAIN', 'local,codex')
+    monkeypatch.setenv('READER_UNMARKED_PRIVACY', 'normal')
+    runtime = vault / '.reader/inbox-runner'
+    (vault / 'inbox/source.txt').write_text('Sample text')
+    entry = intake.snapshot(vault, 'inbox/source.txt')
+
+    class HoldDuringRequest(FakeClient):
+        def chat(self, model: str, messages: list[dict], **options: object) -> dict:
+            arrival_choices.choose(vault, 'source.txt', 'hold')
+            return {'text': '{}'}
+
+    calls = []
+    chain = model_chain.Chain(vault, runtime, 'fixture', client=HoldDuringRequest(), gpu=nullgpu)
+    monkeypatch.setitem(intake.CHAINS, str(runtime), chain)
+    monkeypatch.setattr(chain, 'skip_reason', lambda name: None)
+    monkeypatch.setattr(chain, 'call_cli', lambda name, *_: calls.append(name) or {'choice': 'defer', 'reason': 'Unreadable'})
+    result = intake.classify(vault, runtime, entry, 'unused')
+    assert calls == []
+    assert result['disposition'] == 'defer'
