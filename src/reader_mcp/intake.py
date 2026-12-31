@@ -1184,12 +1184,15 @@ def main():
     parser.add_argument('--root', required=True, type=Path)
     parser.add_argument('--codex', default='codex')
     parser.add_argument('--run-id', required=True)
+    parser.add_argument('--automatic', action='store_true')
     args = parser.parse_args()
     def stopped(signum, frame):
         raise SystemExit(1)
     signal.signal(signal.SIGTERM, stopped)
     try:
-        worker(args.root, args.codex, args.run_id)
+        from .inbox_paths import submissions_only
+        with submissions_only(args.automatic):
+            worker(args.root, args.codex, args.run_id)
     except Exception as exc:
         print('Reader intake: ' + str(exc), file=sys.stderr)
         raise SystemExit(1)

@@ -39,7 +39,12 @@ Use **Backstage → Inbox** for progress and receipts. Manual processing
 remains available for loose drops and for deliveries that were deferred.
 A held delivery stays out of the batch until released.
 
-The supervisor tracks attempts in the ignored
+The watcher leaves the legacy drop box alone. Use manual intake for loose files,
+bundles still in the legacy folder, and uploads from delivery-only tokens.
+Publish follows a running automatic batch when it already contains that receipt.
+Encrypting a waiting delivery and filing are mutually exclusive.
+
+The supervisor tracks manual and automatic attempts in the ignored
 `.reader/inbox-runner/auto-attempts.json`. It skips repeated automatic
 attempts for the same waiting delivery. After a failure or stop, inspect
 the run and resume with **You got mail**. Do not remove its checkpoint.

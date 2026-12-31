@@ -1,11 +1,12 @@
 """Read-only inbox listing and the web launcher for the existing librarian inbox runner.
 
-The web server never edits the runner's state, locks or Upkeep claims. It reads
+The web server holds the run lock when encrypting a waiting delivery. It reads
 `inbox/` through `inbox_runner.inventory`, joins delivery receipts, reads
 `.reader/inbox-runner/state.json` and its report, and starts or stops the same
 supervisor the Obsidian plugin starts: `python -m reader_mcp.inbox_runner` with
 explicit argv, no shell, as a detached process group. The supervisor's own lock
 and claim check decide admission."""
+from contextlib import contextmanager
 from datetime import datetime, timezone
 import errno
 import hashlib
@@ -629,7 +630,21 @@ class InboxView:
             argv += ['--workstation-lock-store', store]
         return argv
 
-    def start(self, sandbox_mode='read-only', wait=3.0, arrivals=(), *, automatic=False):
+    @contextmanager
+    def encryption_guard(self):
+        """Serialize the status check and the entire encrypted move with filing."""
+        import fcntl
+        runtime = self.safe_runtime()
+        runtime.mkdir(parents=True, exist_ok=True)
+        fd = os.open(runtime / 'run.lock', os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, 'a') as handle:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError as exc:
+                raise ValueError('A filing run is using the inbox. Wait for it to finish.') from exc
+            yield
+
+    def start(self, sandbox_mode='read-only', wait=3.0, arrivals=(), *, automatic=False, stop=None):
         if sandbox_mode not in SANDBOX_MODES:
             raise ValueError('Unsupported inbox sandbox mode')
         if not isinstance(arrivals, (list, tuple)) or len(arrivals) > 64:
@@ -639,6 +654,12 @@ class InboxView:
             raise ValueError('The inbox runner currently requires macOS or Linux.')
         with self.lock:
             status = self.status()
+            if only and not automatic:
+                # Publish may have just delivered a bundle that the service already picked up.
+                existing = self.state()
+                if (existing and existing['status'] in ACTIVE
+                        and set(only).issubset(existing.get('automatic_arrivals', []))):
+                    return {'run_id': existing['run_id'], 'state': existing}
             if status['blocked']:
                 error = RunConflict if status['blocked']['reason'] == 'active' else ValueError
                 raise error(status['blocked']['message'])
@@ -651,6 +672,8 @@ class InboxView:
             # The supervisor imports the same reader_mcp package as this server, whatever its working directory.
             package_root = str(Path(__file__).resolve().parents[1])
             env = dict(os.environ, PYTHONPATH=os.pathsep.join(p for p in (package_root, os.environ.get('PYTHONPATH', '')) if p))
+            if stop is not None and stop.is_set():
+                return None
             process = self.spawn(argv, cwd=str(self.root), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                  stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True, shell=False)
             # Reap the detached supervisor so it never lingers as a zombie that looks alive.

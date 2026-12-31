@@ -9,7 +9,7 @@ import logging
 import threading
 from uuid import UUID
 
-from .inbox_paths import inbox_dir
+from .inbox_paths import inbox_dir, submissions_only
 from .portable_links import atomic
 from .store import digest, json_bytes
 
@@ -45,6 +45,9 @@ def _pin(view, row):
     # Legacy and hand-assembled deliveries remain available for manual review.
     if (folder / "receipt.json").stat().st_size > 128 * 1024:
         return None
+    provenance = receipt.get("provenance")
+    if not isinstance(provenance, dict) or str(provenance.get("uploaded_by")).startswith("token: "):
+        return None
     files = receipt["files"]
     if not files or len(files) + 1 != row["files"]:
         return None
@@ -61,6 +64,7 @@ def _pin(view, row):
     return digest(json_bytes(receipt))
 
 
+@submissions_only()
 def candidates(view, requested=None):
     """Bind each eligible delivery to the canonical receipt published by Store."""
     status = view.status()
@@ -104,11 +108,15 @@ def verify(entry, pins):
 
 def remember(view, selected):
     """Bound the retry guard to arrivals still present. Explicit starts ignore it."""
+    selected = set(filter(_canonical, selected))
+    if not selected:
+        return
     folder = inbox_dir(view.root)
     ids = {key for key in _attempts(view) if (folder / key).exists()}
-    atomic(view.safe_runtime() / "auto-attempts.json", sorted(ids | set(selected)), limit=LIMIT)
+    atomic(view.safe_runtime() / "auto-attempts.json", sorted(ids | selected), limit=LIMIT)
 
 
+@submissions_only()
 def check(view, stop=None):
     folder = inbox_dir(view.root)
     if not folder.is_dir() or folder.is_symlink():
@@ -117,7 +125,7 @@ def check(view, stop=None):
         return
     chosen = select(view)
     if chosen and (stop is None or not stop.is_set()):
-        view.start(arrivals=chosen, automatic=True)
+        view.start(arrivals=chosen, automatic=True, stop=stop)
 
 
 def _watch(view, stop):

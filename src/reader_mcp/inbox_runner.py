@@ -178,21 +178,23 @@ def run(root, codex, run_id=None, timeout=1800, workstation_lock_store=None, san
     for name in ('run.lock', 'state.json', 'state.next.json', 'cancel', 'pending.json', 'queue.json', 'selection.json', 'result.json',
                  'last-message.md', 'events.jsonl', 'stderr.log', 'tmp', 'editorial', 'prepared', 'progress.json', 'model-chain.json'):
         local_path(root, '.reader/inbox-runner/' + name)
-    with (runtime / 'run.lock').open('a') as lock:
+    from . import autofile
+    from .inbox_paths import submissions_only
+    from .inbox_view import InboxView
+    with (runtime / 'run.lock').open('a') as lock, submissions_only(automatic):
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return 2
         if automatic:
-            from . import autofile
-            from .inbox_view import InboxView
-            view = InboxView(root)
-            pins = autofile.candidates(view, only or set())
+            pins = autofile.candidates(InboxView(root), only or set())
             only = set(pins)
             if not only:
                 return 2
         state = dict(run_id=run_id or str(uuid4()), status='starting', supervisor_pid=os.getpid(),
                      started_at=clock.now().isoformat(), message='Preparing inbox inventory')
+        if automatic:
+            state['automatic_arrivals'] = sorted(only)
         (runtime / 'cancel').unlink(missing_ok=True)
         # Serialize admission with turn-boundary intake claims. The running state
         # then excludes new claims while the long-lived run lock owns this job.
@@ -234,8 +236,8 @@ def run(root, codex, run_id=None, timeout=1800, workstation_lock_store=None, san
             state['inventory'] = 'selection.json'
             if not paths and not recovering:
                 state.update(status='empty',message=nothing); return 0
-            if automatic:
-                autofile.remember(view, arrivals)
+            if not recovering:
+                autofile.remember(InboxView(root), arrivals)
             for name in ('last-message.md','events.jsonl','stderr.log'):
                 (runtime / name).write_bytes(b'')
             selection = {'run_id': state['run_id'], 'arrivals': ['inbox/' + name for name in arrivals], 'files': paths}
@@ -265,6 +267,8 @@ def run(root, codex, run_id=None, timeout=1800, workstation_lock_store=None, san
             check_limits()
             args = [sys.executable, '-m', 'reader_mcp.intake', '--root', str(root), '--codex', codex,
                     '--run-id', state['run_id']]
+            if automatic:
+                args.append('--automatic')
             state['command'] = args
             state['sandbox_mode'] = 'read-only'
             state['workflow'] = 'deterministic-intake-v1'

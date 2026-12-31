@@ -111,7 +111,7 @@ Because `.reader/` is ignored, waiting arrivals aren't in Git, the same as befor
 
 ## Upload from the web
 
-Reader Admin's **Publish** page uploads files into the inbox and files them, showing each step. "Publish" means filing into your private vault; nothing becomes public. Filing runs only on that upload (`POST /api/inbox` with `arrivals`), so anything else waiting stays put.
+Reader Admin's **Publish** page uploads files into the inbox and files them, showing each step. "Publish" means filing into your private vault; nothing becomes public. Publish requests filing for that upload alone (`POST /api/inbox` with `arrivals`). If automatic filing has already started for it, Publish follows that run.
 
 `POST /api/inbox/deliveries` takes the content type `application/vnd.reader.delivery`: one JSON header line, then each file's bytes in header order.
 

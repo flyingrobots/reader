@@ -8,9 +8,9 @@ Autonomous reading and source acquisition have separate authorization. A default
 
 Reader is a plain-file Markdown library intended for Obsidian. Its [catalog](../library/index.md) links documents, original attachments, and librarian-authored reading material. Reading requires no plugin, database, or running service.
 
-Classification, cataloging, connection discovery, and editorial reading happen during librarian sessions. Depositing a file or delivering a bundle does not start that work automatically. The librarian preserves distinct source versions and uses catalog notes for metadata when originals must remain unchanged. See [design and conventions](design.md) and [operations](operations.md).
+The web service can [automatically file eligible deliveries](inbox-runner.md#automatic-filing). Connection discovery and editorial reading remain separate librarian work. The librarian preserves distinct source versions and uses catalog notes for metadata when originals must remain unchanged. See [design and conventions](design.md) and [operations](operations.md).
 
-The explicitly invoked [inbox workflow](inbox-runner.md) runs deterministic preservation, filing, validation and commits, with bounded LLM editorial decisions and automatic context/batch partitioning. [Portable link records](portable-links.md) let Reader render local references in unchanged originals. Missing targets retain explicit dispositions.
+The [inbox workflow](inbox-runner.md) runs deterministic preservation, filing, validation and commits, with bounded LLM editorial decisions and automatic context/batch partitioning. [Portable link records](portable-links.md) let Reader render local references in unchanged originals. Missing targets retain explicit dispositions.
 
 Inbox editorial context includes bounded PDF text excerpts and untrusted embedded
 title/author metadata. Extraction preserves originals and states its coverage and
@@ -398,7 +398,7 @@ The versioned metadata catalog provides a full-file inventory and `reader catalo
 
 ## Operational limits
 
-There is no automatic classifier, file watcher, scheduled librarian, or unattended curation service. The local embedding model supports retrieval, not generation or unattended curation. Search requires explicit index refresh; it does not infer edition/correction relationships or move-stable document identities.
+Automatic filing requires an enabled web service. Loose files and upload-only token deliveries require explicit processing. The local embedding model supports retrieval, not generation or unattended curation. Search requires explicit index refresh; it does not infer edition/correction relationships or move-stable document identities.
 
 The delivery server is local to its caller and has no hosted endpoint. Other machines can deliver, and with a broader key scope search and read, only through a restricted SSH key whose forced command is the helper's gate; see [remote delivery](delivery.md#remote-delivery-over-ssh). Its publication protocol handles cooperating local writers and process interruption; it does not provide a power-loss durability guarantee or protection against hostile filesystem mutation.
 
