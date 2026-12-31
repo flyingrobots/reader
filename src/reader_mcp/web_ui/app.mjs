@@ -159,7 +159,9 @@ async function api(path, payload, extra={}) {
     if (EMBEDDED && !payload && response.status === 429) { await new Promise(resolve => setTimeout(resolve, 400)); response = await fetchRequest(path, {...options,...sent}); } }
   catch (cause) {
     if (cause?.name === 'AbortError') throw cause;
-    unreachable(!!payload);
+    // A lost reply can follow a stored upload or a started filing run.
+    const uncertain = path === 'api/inbox/deliveries' || (path === 'api/inbox' && payload?.action === 'start');
+    unreachable(!!payload && !uncertain);
     const error = new Error('Reader isn’t reachable.'); error.offline = true; error.cause = cause;
     throw error;
   }

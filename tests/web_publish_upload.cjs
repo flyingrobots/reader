@@ -44,10 +44,13 @@ const {chromium} = require(process.env.READER_PLAYWRIGHT || 'playwright-core');
     assert.doesNotMatch(await steps.textContent(),/failed|receipt checked/i);
     await note.getByRole('link',{name:'Check Inbox'}).waitFor();
     assert.equal(await submit.isEnabled(),true);
-    assert.doesNotMatch(await page.locator('body').innerText(),/Your last change wasn’t saved/);
+    const toast = page.locator('[data-sonner-toast]').filter({hasText:/Reader isn’t reachable|Reader is reachable again/});
+    await toast.waitFor();
+    assert.doesNotMatch(await toast.textContent(),/Your last change wasn’t saved/);
 
     await send('refused.md',route=>route.fulfill({status:429,json:{error:'Too many uploads'}}));
     assert.equal(await error.textContent(),'Too many uploads');
+    assert.match(await steps.textContent(),/The upload failed/);
 
     await page.locator('[data-publish-level=machine-only] [data-slot=radio-group-item]').click();
     await send('local.md',route=>route.abort('failed'));
