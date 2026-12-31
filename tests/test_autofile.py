@@ -252,3 +252,35 @@ def test_delayed_publish_reuses_its_last_automatic_attempt(vault, status):
     state = dict(status=status, run_id=str(uuid4()), message="Done", automatic_arrivals=[delivery])
     (view.runtime / "state.json").write_text(json.dumps(state))
     assert view.start(arrivals=[delivery])["run_id"] == state["run_id"]
+
+
+def test_reformatted_receipt_cannot_stall_a_valid_neighbor(vault):
+    from reader_mcp.autofile import select
+    changed, good = submit(vault), submit(vault)
+    path = vault / ".reader/inbox" / changed / "receipt.json"
+    path.write_text(json.dumps(json.loads(path.read_bytes())))
+    assert select(InboxView(vault)) == [good]
+
+
+def test_receipt_move_excludes_a_concurrent_status_scan(vault, monkeypatch):
+    import fcntl
+    from pathlib import Path
+    from reader_mcp import intake
+    from test_intake import plan_for
+    delivery = submit(vault)
+    plan = plan_for(vault, "inbox/" + delivery)
+    original = Path.rename
+    moves = []
+
+    def observe(path, dest):
+        if path.name == delivery:
+            with (vault / ".reader/ingest.lock").open("a") as reader:
+                with pytest.raises(BlockingIOError):
+                    fcntl.flock(reader, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            moves.append(path)
+        return original(path, dest)
+
+    monkeypatch.setattr(Path, "rename", observe)
+    intake.apply_plan(vault, vault / ".reader/inbox-runner", plan)
+    assert len(moves) == 1
+    assert Store(vault).status(delivery)["integrity"] == "intact"
