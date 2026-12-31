@@ -102,8 +102,8 @@ export function PublishPage({api}:{api:Api}){
       try{await api('api/inbox/deliveries',{},{contentType:CONTENT_TYPE,body});}
       catch(cause){
         setError(cause instanceof Error?cause.message:String(cause));
-        // Token and rate-limit refusals happen before Reader stores the body.
-        if(cause instanceof Error&&'status' in cause&&typeof cause.status==='number'&&[401,403,429].includes(cause.status)){
+        // Only 401 proves token rejection here. Storage errors can also return 403 or 429.
+        if(cause instanceof Error&&'status' in cause&&cause.status===401){
           setStage('stopped');
         }else{
           setStage('upload-unconfirmed');
