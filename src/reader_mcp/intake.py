@@ -378,11 +378,11 @@ def model_call(root, runtime, entry, codex, context):
     (work / 'context.txt').write_text(prompt)
     chain = model_chain_for(root, runtime, codex)
     local_only = arrival_choices.local_only(root, arrival_choices.name_of(entry['source']), entry.get('receipt', {}).get('provenance'))
-    def before_attempt(provider):
+    def before_attempt(_provider):
         name = arrival_choices.name_of(entry['source'])
         if name in arrival_choices.held(root):
             raise _DeferArrival('On hold.')
-        if provider != 'local' and arrival_choices.local_only(root, name, entry.get('receipt', {}).get('provenance')):
+        if not local_only and arrival_choices.local_only(root, name, entry.get('receipt', {}).get('provenance')):
             raise _DeferArrival('The privacy choice changed before this call.')
 
     try:
