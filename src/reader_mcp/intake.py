@@ -378,9 +378,16 @@ def model_call(root, runtime, entry, codex, context):
     (work / 'context.txt').write_text(prompt)
     chain = model_chain_for(root, runtime, codex)
     local_only = arrival_choices.local_only(root, arrival_choices.name_of(entry['source']), entry.get('receipt', {}).get('provenance'))
+    def before_attempt(provider):
+        name = arrival_choices.name_of(entry['source'])
+        if name in arrival_choices.held(root):
+            raise _DeferArrival('On hold.')
+        if provider != 'local' and arrival_choices.local_only(root, name, entry.get('receipt', {}).get('provenance')):
+            raise _DeferArrival('The privacy choice changed before this call.')
+
     try:
         decision, provider = chain.decide(prompt, schema, validate, work, role='librarian', task=task,
-                                          only=('local',) if local_only else None)
+                                          only=('local',) if local_only else None, before_attempt=before_attempt)
     except NoModelAnswered as exc:
         if not local_only:
             raise
@@ -443,7 +450,14 @@ def _classify(root: Path, runtime: Path, entry: dict, codex: str | None, checkpo
         decision.update(source=entry['source'], snapshot_sha256=entry['snapshot_sha256'], disposition='defer',
                         reason='No readable evidence was extracted. ' + ' '.join(reasons))
         return validate_decision(decision, entry)
+    # Older checkpoints could cache a failed provider as a provisional defer.
+    # Keep successful readings, but require fresh evidence for ambiguous entries.
     cache = entry.setdefault('editorial_calls', {})
+    if 'editorial_cache_version' not in entry:
+        for key in list(cache):
+            if cache[key].get('disposition') == 'defer':
+                del cache[key]
+        entry['editorial_cache_version'] = 2
     def check_hold() -> None:
         if arrival_choices.name_of(entry['source']) in arrival_choices.held(root):
             raise _DeferArrival('On hold.')

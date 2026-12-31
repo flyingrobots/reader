@@ -564,7 +564,7 @@ class Chain:
 
     # The walk ------------------------------------------------------------
 
-    def decide(self, prompt, schema, validate, work, role=None, only=None, *, task='filing'):
+    def decide(self, prompt, schema, validate, work, role=None, only=None, *, task='filing', before_attempt=None):
         """(validated value, provider). Raises ValueError, naming each provider's reason, when none can answer.
 
         With role='librarian', any other provider is told it is a stand-in and never handed the librarian's identity.
@@ -587,6 +587,8 @@ class Chain:
             if skipped := self.skip_reason(name):
                 failures.append(f'{label} {skipped}')
                 continue
+            if before_attempt is not None:
+                before_attempt(name)
             self.current = name
             standing_in = role == 'librarian' and name != LIBRARIAN
             if standing_in:
