@@ -284,3 +284,19 @@ def test_receipt_move_excludes_a_concurrent_status_scan(vault, monkeypatch):
     intake.apply_plan(vault, vault / ".reader/inbox-runner", plan)
     assert len(moves) == 1
     assert Store(vault).status(delivery)["integrity"] == "intact"
+
+
+def test_hold_during_inventory_excludes_receipt_from_automatic_run(vault, executable, monkeypatch):
+    own, held = submit(vault), submit(vault)
+    original = inbox_runner.inventory
+
+    def hold_during_inventory(root, *, strict=True):
+        if strict:
+            arrival_choices.choose(root, held, "hold")
+        return original(root, strict=strict)
+
+    monkeypatch.setattr(inbox_runner, "inventory", hold_during_inventory)
+    assert inbox_runner.run(vault, str(executable()), only={own, held}, automatic=True) == 0
+    arrival_choices.choose(vault, held, None)
+    assert InboxView(vault).state()["automatic_arrivals"] == [own]
+    assert Store(vault).status(held)["status"] == "awaiting_filing"
