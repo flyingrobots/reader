@@ -234,3 +234,28 @@ def test_hold_during_local_request_prevents_cloud_fallback(
     assert metadata['status'] == 'stopped'
     assert 'steps.json' in metadata['files']
     assert not list(archived.glob('*.partial'))
+
+
+def test_revoked_cloud_permission_stops_non_loopback_fallback(
+    vault: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv('READER_MODEL_CHAIN', 'codex,local')
+    monkeypatch.setenv('READER_UNMARKED_PRIVACY', 'no-cloud')
+    runtime = vault / '.reader/inbox-runner'
+    (vault / 'inbox/source.txt').write_text('Sample text')
+    entry = intake.snapshot(vault, 'inbox/source.txt')
+    arrival_choices.choose(vault, 'source.txt', 'cloud')
+    client = FakeClient(json.dumps({'choice': 'defer', 'reason': 'No usable text'}))
+    client.loopback = False
+    chain = model_chain.Chain(vault, runtime, 'fixture', client=client, gpu=nullgpu)
+    monkeypatch.setitem(intake.CHAINS, str(runtime), chain)
+    monkeypatch.setattr(chain, 'skip_reason', lambda name: None)
+
+    def revoke(*args):
+        arrival_choices.choose(vault, 'source.txt', None)
+        raise ValueError('Invalid provider reply')
+
+    monkeypatch.setattr(chain, 'call_cli', revoke)
+    result = intake.classify(vault, runtime, entry, 'unused')
+    assert not client.asked
+    assert result['disposition'] == 'defer' and 'privacy' in result['reason']
