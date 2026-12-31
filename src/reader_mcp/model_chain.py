@@ -588,7 +588,12 @@ class Chain:
                 failures.append(f'{label} {skipped}')
                 continue
             if before_attempt is not None:
-                before_attempt(name)
+                try:
+                    before_attempt(name)
+                except Exception:
+                    self.current = None
+                    self.close_log(log, 'stopped')
+                    raise
             self.current = name
             standing_in = role == 'librarian' and name != LIBRARIAN
             if standing_in:
