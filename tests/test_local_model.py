@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 import json
 from pathlib import Path
+import subprocess
 import sys
 import threading
 import time
@@ -99,6 +100,18 @@ def start_server(model):
     done = control(model, 'server-start')
     assert done['state'] == 'succeeded', done
     model.cli_cache.clear()
+
+
+def test_lms_listing_normalizes_both_embedding_types() -> None:
+    def listing(args: list[str], **_options: object) -> subprocess.CompletedProcess[str]:
+        rows = [{'modelKey': 'vectors/a', 'type': 'embedding'}, {'modelKey': 'vectors/b', 'type': 'embeddings'},
+                {'modelKey': 'chat/b', 'type': 'llm'}]
+        return subprocess.CompletedProcess(args, 0, stdout=json.dumps(rows))
+
+    available = lm.CLI(sys.executable, runner=listing).ls()
+    assert {row['key']: row['type'] for row in available} == {
+        'vectors/a': 'embedding', 'vectors/b': 'embedding', 'chat/b': 'llm',
+    }
 
 
 def test_status_off_then_on_after_start_and_cli_argv(setup):

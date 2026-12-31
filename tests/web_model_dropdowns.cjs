@@ -105,6 +105,16 @@ const {chromium} = require(process.env.READER_PLAYWRIGHT || 'playwright-core');
     ]);
     assert.deepEqual({untyped,typed},{untyped:[qwen],typed:['e5-text',qwen]},
       'exclude embedding IDs from suggestions, including loaded aliases and the configured provider');
+    const qualified = await suggestions('vectors/common', [
+      {id:qwen,type:'llm'}, {id:'legacy-vector',type:'embeddings'}, {id:'other',type:'embedding'}
+    ], [
+      {key:'chat/common',name:'Chat',type:'llm'},
+      {key:'vectors/common',name:'Vectors',type:'embedding'},
+      {key:'vectors/another',name:'Another vector',type:'embeddings'},
+      {key:'vendor/other',name:'Alias for a loaded vector',type:'llm'}
+    ]);
+    assert.deepEqual(qualified,['chat/common',qwen],
+      'retain distinct qualified text IDs and exclude both embedding types and unqualified aliases');
     await local.fill('vendor/custom-embed');
     assert.equal(await local.inputValue(), 'vendor/custom-embed', 'discovery heuristics never restrict a manually typed ID');
     // The save API accepts at most 200 characters, including the leading letter, digit or slash.

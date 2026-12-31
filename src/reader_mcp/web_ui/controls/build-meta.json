@@ -166,8 +166,8 @@
     "src/library-sections.tsx": "0e3ed24a570afe8a95a6b1068995fbb6857561b1afa8495225886e3a13c8816c",
     "src/link-preview.tsx": "88af44ccac760a52abc419a82f9f3828c60b8cb15c641891c9632db8d5ec61f9",
     "src/llm-check.tsx": "a736998a2f09058808f145b54747d66e0749bf97389b0bda8bf4c49d24e7d1fc",
-    "src/local-model-input.tsx": "29777ed6abeab8d9bfc619c7515bab82deb4b81ceb5c9f13f636dfe013adec63",
-    "src/local-model.tsx": "a41f57d9ecbab9682bcefde1e9d96b21d6db6d6ab871b9d21169b2731e8b23b7",
+    "src/local-model-input.tsx": "095a0f896dfe37eb040dd0c070c65c5ca6a08e79e40d53f6918d30f12fe919cd",
+    "src/local-model.tsx": "65086c41ca062f361e1434efab6546421a25d00890d0f26c98ec77cf31acd885",
     "src/log-block.tsx": "514b773a5291e22a958b25a92ffc0e81f48d3caae3507cefefeda57bc0cd3b9a",
     "src/magazine/issue-makeup.tsx": "72d9193dc354c08abe23e9333856134336bd12dcd6279f2452561027063ace3c",
     "src/magazine/magazine.tsx": "95e2dddfb245e38689c60a02d5a392530bb659d5474d5ba8c3a7efa9e2e6eb7a",
@@ -1119,8 +1119,8 @@
       "sha256": "e7dcfb2eccb1bce179bb5e6b66cd66ddc3c52b477e69d968b3e02b7b7dffed12"
     },
     "reader-controls.js": {
-      "bytes": 1527332,
-      "sha256": "98119d84153681496518c3c158ffcf56d504560237180e40b3132228617fe460"
+      "bytes": 1527483,
+      "sha256": "59c1d988e65e04792dfabdd36c886c646befde5bf0e3aac58388228831d213fb"
     },
     "reader-controls.js.LEGAL.txt": {
       "bytes": 7070,
