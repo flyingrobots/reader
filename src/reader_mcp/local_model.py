@@ -510,7 +510,7 @@ class CLI:
         for m in self.parse_json(self.run('ls', '--json')):
             key = m.get('modelKey') or m.get('path')
             if isinstance(key, str) and MODEL_ID.fullmatch(key):
-                rows.append({'key': key, 'type': 'embedding' if m.get('type') == 'embedding' else 'llm',
+                rows.append({'key': key, 'type': 'embedding' if m.get('type') in ('embedding', 'embeddings') else 'llm',
                              'name': m.get('displayName') or key, 'size_bytes': m.get('sizeBytes'),
                              'params': m.get('paramsString'), 'format': m.get('format')})
         return rows[:200]

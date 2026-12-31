@@ -27,7 +27,14 @@ const {chromium}=require(process.env.READER_PLAYWRIGHT||'playwright-core');
   assert.match(await page.locator('[data-lm=server] [data-slot=card-title]').textContent(),/^LM Studio server$/);
   assert.equal(await page.locator('#lm-remote-notice').count(),0);
   // Ollama preset: its default URL fills in; with nothing on that port the server card says to start it yourself (no Start button).
+  const checkPendingEndpoint = async () => {
+    await page.locator('#lm-model').click();
+    await page.getByText('Save the provider to see its text models.',{exact:true}).waitFor({timeout:5000});
+    assert.deepEqual(await page.getByRole('option').allTextContents(), [], 'unsaved endpoint hides stale suggestions');
+    await page.keyboard.press('Escape');
+  };
   await choosePreset('Ollama');
+  await checkPendingEndpoint();
   assert.equal(await page.locator('#lm-base-url').inputValue(),'http://127.0.0.1:11434/v1');
   await page.locator('#lm-model').fill('llama3.2:3b');
   await saveProvider();await toast('Local-model settings saved.').waitFor();
@@ -37,12 +44,17 @@ const {chromium}=require(process.env.READER_PLAYWRIGHT||'playwright-core');
   assert.equal(await page.locator('#lm-server-start').count(),0,'no Start button for a server Reader does not control');
   assert.equal(await page.locator('[data-lm=server] [data-slot=card-title]').textContent(),'Ollama server');
   // Point it at the fake Ollama: discovery through GET /v1/models, no Load buttons.
-  await page.locator('#lm-base-url').fill(providers.ollama);await saveProvider();
+  await page.locator('#lm-base-url').fill(providers.ollama);
+  await checkPendingEndpoint();
+  await saveProvider();
   await page.locator('[data-lm=server][data-server-state=ready]').waitFor({timeout:10000});
   assert.equal(await page.locator('#lm-server-state').textContent(),'Ready · 2 models');
   assert.deepEqual(await page.locator('[data-lm=models] [data-model]').evaluateAll(els=>els.map(e=>e.dataset.model)),['llama3.2:3b','nomic-embed-text:latest']);
   assert.equal(await page.locator('[data-load],[data-unload]').count(),0);
-  assert.deepEqual(await page.locator('#lm-model-options option').evaluateAll(els=>els.map(e=>e.value)),['llama3.2:3b'],'model suggestions from discovery');
+  await page.locator('#lm-model').click();
+  await page.getByRole('option',{name:'llama3.2:3b',exact:true}).waitFor({timeout:5000});
+  assert.deepEqual(await page.getByRole('option').allTextContents(),['llama3.2:3b'],'only text models are suggested after discovery');
+  await page.keyboard.press('Escape');
   // The provider's embedding models are offered for search, named by provider.
   await page.locator('#lm-embedding').click();
   await page.getByRole('option',{name:'nomic-embed-text:latest (Ollama)'}).waitFor();

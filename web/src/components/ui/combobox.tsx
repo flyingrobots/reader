@@ -52,10 +52,12 @@ function ComboboxInput({
   children,
   disabled = false,
   showTrigger = true,
+  triggerLabel,
   showClear = false,
   ...props
 }: ComboboxPrimitive.Input.Props & {
   showTrigger?: boolean
+  triggerLabel?: string
   showClear?: boolean
 }) {
   return (
@@ -69,7 +71,7 @@ function ComboboxInput({
           <InputGroupButton
             size="icon-xs"
             variant="ghost"
-            render={<ComboboxTrigger />}
+            render={<ComboboxTrigger aria-label={triggerLabel} />}
             data-slot="input-group-button"
             className="group-has-data-[slot=combobox-clear]/input-group:hidden data-pressed:bg-transparent"
             disabled={disabled}
