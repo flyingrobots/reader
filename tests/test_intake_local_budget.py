@@ -98,3 +98,28 @@ def test_unmergeable_local_observations_defer_without_resubmitting_singletons(
     assert 'cannot combine' in result['reason']
     assert len(client.asked) >= 2
     assert all('"observations":' not in messages[0]['content'] for _, messages, _ in client.asked)
+
+
+def test_large_collection_enum_cannot_turn_a_provisional_inventory_into_a_filing(
+    vault: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv('READER_MODEL_CHAIN', 'local')
+    runtime = vault / '.reader/inbox-runner'
+    # Collection names occur twice in a choice request (payload and schema).
+    # A single inventory call can therefore fit a bundle whose choice cannot.
+    for index in range(290):
+        (vault / 'library' / (f'notes-{index:03}-' + 'x' * 68)).mkdir()
+    bundle = vault / 'inbox/notes'
+    bundle.mkdir()
+    (bundle / '0-primary.md').write_text('# Notes\n\nShort text.\n')
+    for index in range(4):
+        (bundle / f'{index}.md').write_text('B' * 14_000)
+    entry = intake.snapshot(vault, 'inbox/notes')
+    client = FakeClient(json.dumps(decision(entry)))
+    chain = model_chain.Chain(vault, runtime, 'fixture', client=client, gpu=nullgpu)
+    monkeypatch.setitem(intake.CHAINS, str(runtime), chain)
+
+    result = intake.classify(vault, runtime, entry, 'unused')
+
+    assert result['disposition'] == 'file'
+    assert '"observations":' in client.asked[-1][1][0]['content'], 'Filing needs synthesis of the provisional inventory'
