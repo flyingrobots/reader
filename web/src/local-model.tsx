@@ -15,7 +15,7 @@ import {Badge} from './components/ui/badge';
 import {Switch} from './components/ui/switch';
 import {Field, FieldGroup, FieldLabel, FieldDescription} from './components/ui/field';
 import {Input} from './components/ui/input';
-import {LocalModelInput} from './local-model-input';
+import {isEmbeddingType, LocalModelInput} from './local-model-input';
 import {RunStateIcon, type RunState} from './theme/atoms/run-state-icon';
 import {StatusBadge, type Tone} from './theme/atoms/status-badge';
 import {FactList} from './theme/molecules/fact-list';
@@ -28,7 +28,7 @@ import {CardGrid} from './theme/templates/card-grid';
 
 type Control={id:string;action:string;model:string|null;label:string;state:'running'|'succeeded'|'failed';error:string|null;started_at:string;finished_at:string|null};
 type Loaded={id:string;type?:string|null;size_bytes?:number|null;loaded_by_reader?:boolean;context_length?:number|null};
-type Available={key:string;type:'llm'|'embedding';name:string;size_bytes?:number|null;params?:string|null};
+type Available={key:string;type:'llm'|'embedding'|'embeddings';name:string;size_bytes?:number|null;params?:string|null};
 export type Provider={preset:string;label:string;base_url:string;saved_base_url:string|null;model:string;allow_remote:boolean;loopback:boolean;host:string|null;remote_notice:string|null;api_key:{set:boolean;source:'file'|'environment'|null;env:string};start:string|null;hint:string;presets:Record<string,{label:string;base_url:string|null}>};
 type Server={state:'not-installed'|'off'|'starting'|'ready'|'busy'|'error';label:string;running:boolean;url:string;port:number|null;cli:{name:string;installed:boolean}|null;lms:boolean;loaded:Loaded[];available:Available[];available_error:string|null;control:Control|null;error:string|null;provider:Provider};
 type Now={id:string;task:string;task_label:string;path:string;title:string;model:string;started_at:string;preview:string;thinking:string;tokens:number;tokens_per_second:number|null};
@@ -95,7 +95,7 @@ function ServerCard({server,act}:{server:Server;act:Act}){
     {server.available.length?<ItemGroup data-lm="models" aria-label={lms?'Models on disk':'Models the server lists'} className="gap-0">{server.available.map((m,index)=>{const on=lms?loaded(m.key):undefined;return <Fragment key={m.key}>{index?<ItemSeparator role="presentation" className="my-0"/>:null}
       <UiItem size="xs" role="listitem" className="px-0" data-model={m.key} data-loaded={on?'true':'false'}>
         <ItemContent className="min-w-0"><ItemTitle className="[overflow-wrap:anywhere]">{m.name}{on?<StatusBadge tone="ok" className="ml-1">{on.loaded_by_reader?'Loaded by Reader':'Loaded'}</StatusBadge>:null}</ItemTitle>
-          <ItemDescription className="text-xs">{[m.type==='embedding'?'Embedding':m.params,bytes(m.size_bytes),lms?null:'served'].filter(Boolean).join(' · ')}</ItemDescription></ItemContent>
+          <ItemDescription className="text-xs">{[isEmbeddingType(m.type)?'Embedding':m.params,bytes(m.size_bytes),lms?null:'served'].filter(Boolean).join(' · ')}</ItemDescription></ItemContent>
         {!lms?null:<ItemActions>{on?<Button size="xs" variant="outline" data-unload={m.key} disabled={!server.running||controlling||working} onClick={()=>act('unload',{model:on.id})}>Unload</Button>
           :<Button size="xs" variant="outline" data-load={m.key} disabled={!server.running||controlling} onClick={()=>act('load',{model:m.key})}>Load</Button>}</ItemActions>}
       </UiItem></Fragment>;})}</ItemGroup>
@@ -212,7 +212,7 @@ function OutputsCard({outputs,act}:{outputs:Outputs;act:Act}){
 function SettingsCard({status,act}:{status:LocalModelStatus;act:Act}){
   const [draft,setDraft]=useState<Settings>(status.settings),[busy,setBusy]=useState(false);
   const saved=JSON.stringify(status.settings);useEffect(()=>{setDraft(JSON.parse(saved));},[saved]);
-  const embeds=status.server.available.filter(m=>m.type==='embedding').map(m=>m.key);
+  const embeds=status.server.available.filter(m=>isEmbeddingType(m.type)).map(m=>m.key);
   const fallback=status.settings.provider.model,providerLabel=status.provider.label;
   const setTask=(task:string,patch:Partial<TaskSetting>)=>setDraft(d=>({...d,tasks:{...d.tasks,[task]:{...d.tasks[task],...patch}}}));
   const legacy=draft.embedding_backend.startsWith('lmstudio:')?[{value:draft.embedding_backend,label:shortModel(draft.embedding_backend.slice(9))+' (provider, older setting)'}]:[];
