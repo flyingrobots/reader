@@ -227,3 +227,10 @@ def test_hold_during_local_request_prevents_cloud_fallback(
     result = intake.classify(vault, runtime, entry, 'unused')
     assert calls == []
     assert result['disposition'] == 'defer'
+    assert chain.current is None
+    assert len(chain.logs) == 1
+    archived = vault / chain.logs[0]
+    metadata = json.loads((archived / 'meta.json').read_bytes())
+    assert metadata['status'] == 'stopped'
+    assert 'steps.json' in metadata['files']
+    assert not list(archived.glob('*.partial'))
