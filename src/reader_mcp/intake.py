@@ -322,6 +322,10 @@ def _resolve_arrival_fields(root, entry, context):
     return fields, deterministic, fm_coll
 
 
+class _DeferArrival(Exception):
+    """Stop the entire classification without creating a provisional observation."""
+
+
 class _PartitionRequired(ValueError):
     """The rendered request needs smaller parts before any provider is called."""
 
@@ -380,9 +384,8 @@ def model_call(root, runtime, entry, codex, context):
     except NoModelAnswered as exc:
         if not local_only:
             raise
-        # Defer, not fail: a failed run pins its queue, and this arrival may wait a long time for a local model.
-        return validate_decision({**dict.fromkeys(DECISION_FIELDS, ''), 'source': entry['source'], 'snapshot_sha256': entry['snapshot_sha256'],
-                                  'disposition': 'defer', 'reason': str(exc)[:2000]}, entry)
+        # The missing answer cannot be cached or synthesized as a model observation.
+        raise _DeferArrival(str(exc)) from exc
     # Which model decided stays with the batch evidence, since the answer's quality depends on it.
     used = entry.setdefault('editorial_models', {})
     used[provider] = used.get(provider, 0) + 1
@@ -420,6 +423,18 @@ def _inventory_units(files: list[dict], reading: dict, budget: int) -> Iterator[
 
 
 def classify(root, runtime, entry, codex, checkpoint=lambda: None):
+    try:
+        return _classify(root, runtime, entry, codex, checkpoint)
+    except _DeferArrival as exc:
+        reason = str(exc)[:2000]
+    except _PartitionRequired:
+        reason = 'Reader cannot combine the editorial observations within the request budget.'
+    decision = dict.fromkeys(DECISION_FIELDS, '')
+    decision.update(source=entry['source'], snapshot_sha256=entry['snapshot_sha256'], disposition='defer', reason=reason)
+    return validate_decision(decision, entry)
+
+
+def _classify(root: Path, runtime: Path, entry: dict, codex: str | None, checkpoint: Callable[[], None]) -> dict:
     context = model_context(root, entry)
     if (any(Path(row['path']).suffix.lower() == '.pdf' for row in context['files'])
             and not any(row['excerpt'].strip() for row in context['reading'])):
@@ -429,11 +444,17 @@ def classify(root, runtime, entry, codex, checkpoint=lambda: None):
                         reason='No readable evidence was extracted. ' + ' '.join(reasons))
         return validate_decision(decision, entry)
     cache = entry.setdefault('editorial_calls', {})
-    def call(data):
+    def check_hold() -> None:
+        if arrival_choices.name_of(entry['source']) in arrival_choices.held(root):
+            raise _DeferArrival('On hold.')
+
+    def call(data: dict) -> dict:
+        check_hold()
         key = digest(json.dumps(data, sort_keys=True, ensure_ascii=False).encode())
         if key not in cache:
             cache[key] = model_call(root, runtime, entry, codex, data)
             checkpoint()
+            check_hold()
         return validate_decision(cache[key], entry)
     if len(json.dumps(context, ensure_ascii=False).encode()) < 192 * 1024:
         _, deterministic, _ = _resolve_arrival_fields(root, entry, context)
@@ -443,13 +464,7 @@ def classify(root, runtime, entry, codex, checkpoint=lambda: None):
             return call(context)
         except _PartitionRequired:
             pass  # The choice schema or prompt framing can overflow even a smaller context.
-    try:
-        return _classify_parts(root, context, call)
-    except _PartitionRequired:
-        decision = dict.fromkeys(DECISION_FIELDS, '')
-        decision.update(source=entry['source'], snapshot_sha256=entry['snapshot_sha256'], disposition='defer',
-                        reason='Reader cannot combine the editorial observations within the request budget.')
-        return validate_decision(decision, entry)
+    return _classify_parts(root, context, call)
 
 
 def _classify_parts(root: Path, context: dict, call: Callable[[dict], dict]) -> dict:
