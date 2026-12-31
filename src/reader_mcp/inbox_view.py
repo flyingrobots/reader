@@ -629,7 +629,7 @@ class InboxView:
             argv += ['--workstation-lock-store', store]
         return argv
 
-    def start(self, sandbox_mode='read-only', wait=3.0, arrivals=()):
+    def start(self, sandbox_mode='read-only', wait=3.0, arrivals=(), *, automatic=False):
         if sandbox_mode not in SANDBOX_MODES:
             raise ValueError('Unsupported inbox sandbox mode')
         if not isinstance(arrivals, (list, tuple)) or len(arrivals) > 64:
@@ -646,6 +646,8 @@ class InboxView:
             codex = find_codex(self.environ) or 'codex'
             run_id = str(uuid4())
             argv = self.command(codex, run_id, sandbox_mode, only)
+            if automatic:
+                argv.append('--automatic')
             # The supervisor imports the same reader_mcp package as this server, whatever its working directory.
             package_root = str(Path(__file__).resolve().parents[1])
             env = dict(os.environ, PYTHONPATH=os.pathsep.join(p for p in (package_root, os.environ.get('PYTHONPATH', '')) if p))

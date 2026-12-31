@@ -1,5 +1,10 @@
 # Delivery integration
 
+A successful submission returns a receipt. With [automatic filing](inbox-runner.md#automatic-filing)
+enabled on the web service, Reader can file the bundle before your next status
+check. Use the original receipt ID to check for `filed` and `integrity: intact`.
+Do not resubmit the same document with a new ID while waiting.
+
 Reader accepts reports from other local projects through a reusable skill, delivery MCP tools, or a command-line helper. All routes use the same ingestion implementation. Delivery puts material in the inbox; it does not classify it or wake a librarian agent.
 
 ## Use it

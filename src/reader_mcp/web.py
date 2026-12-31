@@ -2193,7 +2193,9 @@ def serve_web(root, port=8766, participant='You', *, on_ready=None):
     try:
         if on_ready is not None:
             on_ready(url)
-        server.serve_forever()
+        from .autofile import watch
+        with watch(server.library.inbox):
+            server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:

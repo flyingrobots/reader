@@ -11,6 +11,12 @@ from test_inbox_runner import executable
 from test_intake import vault
 
 
+@pytest.fixture(autouse=True)
+def installed_reader(monkeypatch, executable):
+    monkeypatch.delenv("READER_INBOX", raising=False)
+    monkeypatch.setenv("READER_CODEX", str(executable()))
+
+
 def submit(root):
     request_id = str(uuid4())
     receipt = Store(root).ingest(Submission(request_id=request_id, title="Garden", filename="garden.md",
@@ -56,3 +62,54 @@ def test_auto_start_selects_once_and_preserves_receipts(vault, executable):
     assert (vault / ".reader/inbox/test.md").exists()
     result = json.loads((vault / ".reader/inbox-runner/result.json").read_text())
     assert result["commit"] and result["status"] == "verified"
+
+
+def test_deferred_bundle_does_not_loop_after_restart(vault):
+    from reader_mcp.autofile import remember, select
+    first = submit(vault)
+    remember(InboxView(vault), [first])
+    later = submit(vault)
+    assert select(InboxView(vault)) == [later]
+    remember(InboxView(vault), [later])
+    assert select(InboxView(vault)) == []
+    assert InboxView(vault).status()["blocked"] is None  # a manual retry is still possible
+
+
+def test_unlisted_attachment_and_incomplete_receipt_are_not_submissions(vault):
+    from reader_mcp.autofile import select
+    extra, invalid = submit(vault), submit(vault)
+    (vault / ".reader/inbox" / extra / "new.txt").write_text("still copying")
+    (vault / ".reader/inbox" / invalid / "receipt.json").write_text(json.dumps({
+        "id": invalid, "reader_receipt": 1, "files": [], "document": "missing.md",
+    }))
+    assert select(InboxView(vault)) == []
+
+
+def test_background_consumer_is_opt_in_and_cancellable(vault, monkeypatch):
+    from reader_mcp import autofile
+    import threading
+    checked = threading.Event()
+    view = InboxView(vault, environ={})
+    monkeypatch.setattr(autofile, "check", lambda inbox: checked.set())
+    monkeypatch.setattr(autofile, "INTERVAL", 0.01)
+    with autofile.watch(view):
+        assert not checked.is_set()
+    view.environ["READER_AUTOFILE"] = "1"
+    with autofile.watch(view):
+        assert checked.wait(timeout=5)
+    assert not any(t.name == "reader-autofile" for t in threading.enumerate())
+
+
+def test_web_check_starts_the_actual_supervisor_and_verifies_delivery(vault):
+    from reader_mcp.autofile import check
+    from test_inbox_view import wait_for
+    view = InboxView(vault)
+    delivery = submit(vault)
+    check(view)
+    state = wait_for(view, {"finished", "failed"})
+    assert state["status"] == "finished", state["message"]
+    assert state["result"]["filed_count"] == 1
+    assert state["result"]["commit"]
+    assert Store(vault).status(delivery)["status"] == "filed"
+    check(view)
+    assert view.state()["run_id"] == state["run_id"]

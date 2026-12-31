@@ -166,7 +166,7 @@ def progress_counts(checkpoint):
     return None
 
 
-def run(root, codex, run_id=None, timeout=1800, workstation_lock_store=None, sandbox_mode='read-only', only=None):
+def run(root, codex, run_id=None, timeout=1800, workstation_lock_store=None, sandbox_mode='read-only', only=None, *, automatic=False):
     root = root.resolve(strict=True)
     runtime = root / '.reader/inbox-runner'
     from .intake_journal import local_path, MAX_PLAN
@@ -183,6 +183,13 @@ def run(root, codex, run_id=None, timeout=1800, workstation_lock_store=None, san
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return 2
+        if automatic:
+            from . import autofile
+            from .inbox_view import InboxView
+            view = InboxView(root)
+            only = set(autofile.select(view, only or set()))
+            if not only:
+                return 2
         state = dict(run_id=run_id or str(uuid4()), status='starting', supervisor_pid=os.getpid(),
                      started_at=clock.now().isoformat(), message='Preparing inbox inventory')
         (runtime / 'cancel').unlink(missing_ok=True)
@@ -192,10 +199,14 @@ def run(root, codex, run_id=None, timeout=1800, workstation_lock_store=None, san
             fcntl.flock(coordination,fcntl.LOCK_EX)
             claims=root / '.reader/upkeep-claims.json'
             if claims.exists() and json.loads(claims.read_text()):
+                if automatic:
+                    return 2
                 state.update(status='failed',message='Upkeep intake workers hold arrivals; finish their batches before starting the inbox runner.')
                 write_state(runtime,state)
                 return 2
             if chat_turn_running(root):
+                if automatic:
+                    return 2
                 state.update(status='failed',message='A voice chat turn is running in this vault; start the inbox run when it finishes.')
                 write_state(runtime,state)
                 return 2
@@ -220,6 +231,8 @@ def run(root, codex, run_id=None, timeout=1800, workstation_lock_store=None, san
             state['inventory'] = 'selection.json'
             if not paths and not recovering:
                 state.update(status='empty',message=nothing); return 0
+            if automatic:
+                autofile.remember(view, arrivals)
             for name in ('last-message.md','events.jsonl','stderr.log'):
                 (runtime / name).write_bytes(b'')
             atomic(runtime / 'selection.json', {'run_id': state['run_id'], 'arrivals': ['inbox/' + name for name in arrivals], 'files': paths}, limit=MAX_PLAN)
@@ -353,12 +366,13 @@ def main():
     parser.add_argument('--root',required=True,type=Path)
     parser.add_argument('--codex',default='codex')
     parser.add_argument('--run-id')
+    parser.add_argument('--automatic', action='store_true', help='Recheck receipt eligibility and refuse retained work')
     parser.add_argument('--only', action='append', help='File only this arrival; repeatable')
     parser.add_argument('--workstation-lock-store', help='Existing Git lock store for shared host resources')
     parser.add_argument('--sandbox-mode', choices=['read-only', 'workspace-write', 'danger-full-access'], default='read-only',
                         help='Legacy permission arguments are accepted; editorial calls always use read-only')
     args=parser.parse_args()
-    raise SystemExit(run(args.root,args.codex,args.run_id,workstation_lock_store=args.workstation_lock_store,only=set(args.only or ()) or None,sandbox_mode=args.sandbox_mode))
+    raise SystemExit(run(args.root,args.codex,args.run_id,workstation_lock_store=args.workstation_lock_store,only=set(args.only or ()) or None,sandbox_mode=args.sandbox_mode,automatic=args.automatic))
 
 
 if __name__=='__main__':

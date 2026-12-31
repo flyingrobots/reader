@@ -42,6 +42,7 @@ ENV_PURPOSE = {
     'READER_INDEX_WORKER': 'Set by search_guard for the bounded index child process.',
     'READER_INDEX_DEADLINE': 'Deadline (epoch seconds) the index worker must finish by.',
     'READER_CODEX': 'Codex CLI used by the inbox runner (web Inbox page).',
+    'READER_AUTOFILE': 'Set to 1 on the web service to file eligible delivery bundles automatically.',
     'READER_WORKSTATION_LOCK_STORE': 'git-locks store for shared host resources during inbox runs.',
     'READER_DEBUG': 'Keeps extra diagnostics (stderr tails) in runner/maintenance errors.',
     'READER_LMS': 'LM Studio `lms` CLI path.',
