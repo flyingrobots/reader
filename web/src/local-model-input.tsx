@@ -21,6 +21,8 @@ function textModels(status:LocalModelStatus|null,includeProvider:boolean):string
   // LM Studio can report publisher/name on disk and just name when loaded.
   const alias = (id:string)=>status.server.lms ? id.slice(id.lastIndexOf('/')+1).toLowerCase() : id;
   const add = (id:string,type?:string|null)=>{
+    // Mirror local_model.model_id for suggestions only. Save still validates manual input.
+    if (!/^[A-Za-z0-9/][A-Za-z0-9._@:/+-]{0,199}$/.test(id) || id.includes('..')) return;
     if (type==='embedding') embeddings.add(alias(id));
     // Match model_chain.local_model_name when discovery returns only IDs.
     else if (type==='llm' || !/embed|bge|minilm|e5-/i.test(id)) models.add(id);
