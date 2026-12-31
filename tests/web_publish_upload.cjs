@@ -48,8 +48,19 @@ const {chromium} = require(process.env.READER_PLAYWRIGHT || 'playwright-core');
     await toast.waitFor();
     assert.doesNotMatch(await toast.textContent(),/Your last change wasn’t saved/);
 
-    await send('refused.md',route=>route.fulfill({status:429,json:{error:'Too many uploads'}}));
-    assert.equal(await error.textContent(),'Too many uploads');
+    // Both status codes also cover I/O errors while reading back an accepted upload.
+    const ambiguous = async (status,message) => {
+      await send('report-'+status+'.md',route=>route.fulfill({status,json:{error:message}}));
+      assert.equal(await error.textContent(),message);
+      return {badge:await badge.textContent(),recovery:await note.getByRole('link',{name:'Check Inbox'}).count()};
+    };
+    const denied = await ambiguous(403,'Permission denied');
+    const busy = await ambiguous(429,'Storage busy');
+    const unknown = {badge:'Upload unconfirmed',recovery:1};
+    assert.deepEqual({denied,busy},{denied:unknown,busy:unknown},'403 and 429 do not prove rejection before storage');
+
+    await send('refused.md',route=>route.fulfill({status:401,json:{error:'Invalid delivery token'}}));
+    assert.equal(await error.textContent(),'Invalid delivery token');
     assert.match(await steps.textContent(),/The upload failed/);
 
     await page.locator('[data-publish-level=machine-only] [data-slot=radio-group-item]').click();
