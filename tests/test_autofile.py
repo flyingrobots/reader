@@ -243,3 +243,12 @@ def test_upload_only_token_cannot_trigger_automatic_model_usage(vault):
     Store(vault).ingest(Submission(request_id=request_id, title="Token", filename="test.md",
                                    markdown="Token delivery"), uploaded_by="token: fixture")
     assert select(InboxView(vault)) == []
+
+
+@pytest.mark.parametrize("status", ["finished", "failed", "stopped"])
+def test_delayed_publish_reuses_its_last_automatic_attempt(vault, status):
+    delivery = submit(vault)
+    view = InboxView(vault, spawn=lambda *a, **kw: pytest.fail("Retried after automatic processing"))
+    state = dict(status=status, run_id=str(uuid4()), message="Done", automatic_arrivals=[delivery])
+    (view.runtime / "state.json").write_text(json.dumps(state))
+    assert view.start(arrivals=[delivery])["run_id"] == state["run_id"]
