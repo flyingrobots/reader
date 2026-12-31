@@ -33,6 +33,8 @@ The service checks every ten seconds, including after a restart. Existing
 eligible receipt bundles can start filing as soon as the service starts.
 Review the filing model order and privacy defaults **before** enabling it.
 This can invoke models and create local commits without another click.
+The [pending work step](#filing-and-verification) can also commit unfinished
+library writing and index changes separately before filing.
 Use **Backstage → Inbox** for progress and receipts. Manual processing
 remains available for loose drops and for deliveries that were deferred.
 A held delivery stays out of the batch until released.

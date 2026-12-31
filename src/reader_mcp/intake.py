@@ -1070,7 +1070,11 @@ def worker(root, codex, run_id):
         entries = []
         for source in paths:
             try:
-                entries.append(snapshot(root, source))
+                entry = snapshot(root, source)
+                if 'receipts' in selected:
+                    from . import autofile
+                    autofile.verify(entry, selected['receipts'])
+                entries.append(entry)
             except (ValueError, OSError, KeyError, TypeError, AttributeError) as exc:
                 raise ValueError(source + ': ' + str(exc)) from exc
             progress(runtime, 'snapshot', len(entries), len(paths))

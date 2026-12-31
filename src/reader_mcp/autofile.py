@@ -37,37 +37,69 @@ def _attempts(view):
     return set(ids)
 
 
-def _complete(view, row):
+def _pin(view, row):
     folder = inbox_dir(view.root) / row["id"]
     receipt, error = view.receipt(folder)
     if error or not receipt or receipt.get("id") != row["id"]:
-        return False
+        return None
     # Legacy and hand-assembled deliveries remain available for manual review.
     if (folder / "receipt.json").stat().st_size > 128 * 1024:
-        return False
+        return None
     files = receipt["files"]
     if not files or len(files) + 1 != row["files"]:
-        return False
+        return None
+    if not isinstance(receipt.get("document"), str) or not all(
+        isinstance(item, dict) and isinstance(item.get("path"), str) for item in files
+    ):
+        return None
     paths = {item["path"] for item in files}
     if "receipt.json" in paths or len(paths) != len(files) or receipt.get("document") not in paths:
-        return False
+        return None
     identity = {k: receipt.get(k) for k in ("title", "document", "provenance", "files")}
-    return receipt.get("fingerprint") == digest(json_bytes(identity))
+    if receipt.get("fingerprint") != digest(json_bytes(identity)):
+        return None
+    return digest(json_bytes(receipt))
+
+
+def candidates(view, requested=None):
+    """Bind each eligible delivery to the canonical receipt published by Store."""
+    status = view.status()
+    if status["blocked"] or status["pending"]:
+        return {}
+    if (status["runner"] or {}).get("status") not in (None, "finished", "empty"):
+        return {}
+    attempted = _attempts(view)
+    pins = {}
+    for row in status["arrivals"]:
+        key = row["id"]
+        if (not _canonical(key) or key in attempted or (requested is not None and key not in requested)
+                or row["request_id"] != key or row["integrity"] != "intact"
+                or row["eligibility"]["state"] != "eligible"):
+            continue
+        try:
+            pin = _pin(view, row)
+        except (OSError, ValueError):
+            continue
+        if pin:
+            pins[key] = pin
+            if len(pins) == 64:
+                break
+    return pins
 
 
 def select(view, requested=None):
-    """Recheck eligibility under the supervisor lock before starting a new batch."""
-    status = view.status()
-    if status["blocked"] or status["pending"]:
-        return []
-    if (status["runner"] or {}).get("status") not in (None, "finished", "empty"):
-        return []
-    attempted = _attempts(view)
-    return [row["id"] for row in status["arrivals"]
-            if (requested is None or row["id"] in requested)
-            and row["id"] not in attempted and _canonical(row["id"])
-            and row["request_id"] == row["id"] and row["integrity"] == "intact"
-            and row["eligibility"]["state"] == "eligible" and _complete(view, row)][:64]
+    return list(candidates(view, requested))
+
+
+def verify(entry, pins):
+    """snapshot already verified listed hashes. Reject extras and changed receipts."""
+    receipt = entry.get("receipt")
+    actual = {row["path"]: row["sha256"] for row in entry["files"]}
+    pin = pins.get(entry["source"].removeprefix("inbox/"))
+    if (not receipt or not pin or actual.pop("receipt.json", None) != pin
+            or digest(json_bytes(receipt)) != pin
+            or set(actual) != {row["path"] for row in receipt["files"]}):
+        raise ValueError("Automatic delivery changed after selection")
 
 
 def remember(view, selected):
@@ -77,21 +109,21 @@ def remember(view, selected):
     atomic(view.safe_runtime() / "auto-attempts.json", sorted(ids | set(selected)), limit=LIMIT)
 
 
-def check(view):
+def check(view, stop=None):
     folder = inbox_dir(view.root)
     if not folder.is_dir() or folder.is_symlink():
         return
     if not any(_canonical(item.name) for item in folder.iterdir()):
         return
     chosen = select(view)
-    if chosen:
+    if chosen and (stop is None or not stop.is_set()):
         view.start(arrivals=chosen, automatic=True)
 
 
 def _watch(view, stop):
     while not stop.wait(INTERVAL):
         try:
-            check(view)
+            check(view, stop)
         except Exception as exc:
             # No source data or credential-bearing exception text in the service log.
             LOG.warning("Automatic filing check failed (%s). Inspect Reader Inbox.", type(exc).__name__)

@@ -90,7 +90,7 @@ def test_background_consumer_is_opt_in_and_cancellable(vault, monkeypatch):
     import threading
     checked = threading.Event()
     view = InboxView(vault, environ={})
-    monkeypatch.setattr(autofile, "check", lambda inbox: checked.set())
+    monkeypatch.setattr(autofile, "check", lambda inbox, stop: checked.set())
     monkeypatch.setattr(autofile, "INTERVAL", 0.01)
     with autofile.watch(view):
         assert not checked.is_set()

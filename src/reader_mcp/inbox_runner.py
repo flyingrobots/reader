@@ -187,7 +187,8 @@ def run(root, codex, run_id=None, timeout=1800, workstation_lock_store=None, san
             from . import autofile
             from .inbox_view import InboxView
             view = InboxView(root)
-            only = set(autofile.select(view, only or set()))
+            pins = autofile.candidates(view, only or set())
+            only = set(pins)
             if not only:
                 return 2
         state = dict(run_id=run_id or str(uuid4()), status='starting', supervisor_pid=os.getpid(),
@@ -216,6 +217,8 @@ def run(root, codex, run_id=None, timeout=1800, workstation_lock_store=None, san
             if sandbox_mode not in ('read-only', 'workspace-write', 'danger-full-access'):
                 raise ValueError('Unsupported inbox sandbox mode')
             recovering = (runtime / 'pending.json').exists() or (runtime / 'queue.json').exists()
+            if automatic and recovering:
+                raise ValueError('Automatic filing cannot resume a checkpoint')
             paths = inventory(root, strict=not recovering)
             if only and not recovering:
                 # A run for chosen arrivals, so an upload's filing never sweeps up what else is waiting.
@@ -235,7 +238,10 @@ def run(root, codex, run_id=None, timeout=1800, workstation_lock_store=None, san
                 autofile.remember(view, arrivals)
             for name in ('last-message.md','events.jsonl','stderr.log'):
                 (runtime / name).write_bytes(b'')
-            atomic(runtime / 'selection.json', {'run_id': state['run_id'], 'arrivals': ['inbox/' + name for name in arrivals], 'files': paths}, limit=MAX_PLAN)
+            selection = {'run_id': state['run_id'], 'arrivals': ['inbox/' + name for name in arrivals], 'files': paths}
+            if automatic:
+                selection['receipts'] = {name: pins[name] for name in arrivals}
+            atomic(runtime / 'selection.json', selection, limit=MAX_PLAN)
             (runtime / 'result.json').unlink(missing_ok=True)
             (runtime / 'progress.json').unlink(missing_ok=True)
             (runtime / 'model-chain.json').unlink(missing_ok=True)
