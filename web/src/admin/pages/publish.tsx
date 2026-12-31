@@ -51,8 +51,8 @@ export function PublishPage({api}:{api:Api}){
   const problem=files.length>MAX_FILES?`An upload has at most ${MAX_FILES} files.`:files.some(file=>file.size>MAX_FILE)?'Each file can be at most 32 MB.':total>MAX_TOTAL?'An upload can be at most 64 MB.':null;
   const choose=(chosen:FileList|null)=>{if(!chosen?.length)return;const list=Array.from(chosen);setFiles(list);setStage('idle');setSteps([]);setError(null);setNote(null);if(!title.trim())setTitle(titleOf(list[0].name));};
 
+  const unconfirmed=(reason:string)=>{setStage('unconfirmed');setNote(reason);};
   const watch=(id:string,run:string|null)=>{
-    const unconfirmed=(reason:string)=>{setStage('unconfirmed');setNote(reason);};
     const tick=async()=>{
       try{
         const inbox=await api('api/inbox');
@@ -68,7 +68,12 @@ export function PublishPage({api}:{api:Api}){
         }
         // A receipt moves before commit. Read it after this run ends, never from an earlier snapshot.
         const delivery=await api('api/inbox/deliveries?id='+encodeURIComponent(id));
-        if(delivery.id!==id||delivery.integrity!=='intact'){
+        // A retry can move a deferred upload while we read the receipt. Its move
+        // cannot be attributed to the earlier batch's commit.
+        const latest:InboxRun|null=(await api('api/inbox')).runner;
+        if(latest?.run_id!==run||latest.status!==runner.status||latest.commit?.hash!==runner.commit?.hash){
+          unconfirmed('The filing run changed while Reader checked this upload.');
+        }else if(delivery.id!==id||delivery.integrity!=='intact'){
           unconfirmed('Reader couldn’t verify this upload’s receipt.');
         }else if(delivery.status==='awaiting_filing'){
           setStage('stopped');
@@ -98,7 +103,11 @@ export function PublishPage({api}:{api:Api}){
       setStage('waiting');
       let run:string|null=null;
       try{run=(await api('api/inbox',{action:'start',arrivals:[id]})).run_id;setStage('filing');}
-      catch(cause){setStage('stopped');setNote(`It’s safely in the inbox, but filing didn’t start: ${(cause as Error).message}`);return;}
+      catch(cause){
+        unconfirmed('Reader couldn’t confirm whether filing started.');
+        setError(cause instanceof Error?cause.message:String(cause));
+        return;
+      }
       watch(id,run);
     }catch(cause){setStage('stopped');setError((cause as Error).message);}
   };

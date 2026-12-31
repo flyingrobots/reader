@@ -23,8 +23,8 @@ Normal is the initial default. Choose a level and select **Use this choice as th
 Publish asks Reader to file this upload. When automatic filing has already picked it up, Publish follows that run. The page lists each model it tries and why it moved on. Keep the page open to follow this upload.
 
 - **Filed** means the run finished with a verified commit and Reader found the intact delivery in the library. Moving the files can happen while the page still shows **Filing**.
-- **Not filed** means it stays safely in the inbox with its receipt, and the page says why. For example, a No cloud models upload waits if no local model can answer, and another run, an unfinished failed run or a voice chat can keep this one from starting. Retry from the [Inbox](#admin/inbox) page, which files everything waiting.
-- **Filing unconfirmed** means Reader could not verify the outcome. For example, a new run may have replaced the one the page was following, or filing may have stopped after moving the files. Select **Check Inbox** and review the run details before uploading again.
+- **Not filed** means it stays safely in the inbox with its receipt, and the page says why. For example, a No cloud models upload waits if no local model can answer. Retry from the [Inbox](#admin/inbox) page, which files everything waiting.
+- **Filing unconfirmed** means Reader could not verify the outcome. The browser may have lost the start response, a newer run may have taken over, or filing may have stopped after moving the files. Select **Check Inbox** and review the run details before uploading again.
 
 ## On this machine only
 
