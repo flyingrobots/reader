@@ -42,7 +42,10 @@ const {chromium}=require(process.env.READER_PLAYWRIGHT||'playwright-core');
   assert.equal(await page.locator('#lm-server-state').textContent(),'Ready · 2 models');
   assert.deepEqual(await page.locator('[data-lm=models] [data-model]').evaluateAll(els=>els.map(e=>e.dataset.model)),['llama3.2:3b','nomic-embed-text:latest']);
   assert.equal(await page.locator('[data-load],[data-unload]').count(),0);
-  assert.deepEqual(await page.locator('#lm-model-options option').evaluateAll(els=>els.map(e=>e.value)),['llama3.2:3b'],'model suggestions from discovery');
+  await page.locator('#lm-model').click();
+  await page.getByRole('option',{name:'llama3.2:3b',exact:true}).waitFor({timeout:5000});
+  assert.deepEqual(await page.getByRole('option').allTextContents(),['llama3.2:3b'],'only text models are suggested after discovery');
+  await page.keyboard.press('Escape');
   // The provider's embedding models are offered for search, named by provider.
   await page.locator('#lm-embedding').click();
   await page.getByRole('option',{name:'nomic-embed-text:latest (Ollama)'}).waitFor();
