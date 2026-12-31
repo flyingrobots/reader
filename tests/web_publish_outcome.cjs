@@ -60,6 +60,8 @@ const {chromium} = require(process.env.READER_PLAYWRIGHT || 'playwright-core');
       assert.equal(await files.isEnabled(),true);
     };
     await unconfirmed({...finished,commit:null},'filed');
+    await unconfirmed({...finished,filed:0},'filed');
+    await unconfirmed(finished,'not_found');
     await unconfirmed({...active,status:'failed',message:'Commit failed.'},'filed');
     assert.match(await note.textContent(),/failed/i);
     await unconfirmed({...active,status:'stopped',message:'Filing stopped.'},'filed');
@@ -76,6 +78,8 @@ const {chromium} = require(process.env.READER_PLAYWRIGHT || 'playwright-core');
     assert.doesNotMatch(await steps.textContent(),/replacement/);
     assert.equal(await submit.isEnabled(),true,'a newer run releases the form even for a still-waiting upload');
     await unconfirmed(runner,'filed');
+    await note.getByRole('link',{name:'Check Inbox'}).click();
+    await page.locator('#inbox').waitFor();
     assert.deepEqual(errors,[]);
     console.log('Publish outcomes passed: move before commit, missing commit, failure, stop and supersession.');
   } finally {

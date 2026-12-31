@@ -1,6 +1,6 @@
 /* Admin › Publish: upload documents into the private vault and watch them get filed. Publishing here means filing, and
-   nothing becomes public. Uploads go to /api/inbox/deliveries; filing is a run scoped to this upload, so whatever else
-   is waiting stays put. Each privacy level says plainly where its text can go. */
+   nothing becomes public. After delivery, request filing for this upload and follow the run Reader identifies.
+   Each privacy level says plainly where its text can go. */
 import {useEffect, useRef, useState} from 'react';
 import {FileUpIcon} from 'lucide-react';
 import {Button} from '@/components/ui/button';
@@ -11,13 +11,14 @@ import {Spinner} from '@/components/ui/spinner';
 import {StatusBadge, type Tone} from '@/theme/atoms/status-badge';
 import {Notice} from '@/theme/molecules/notice';
 import {StatusCard} from '@/theme/organisms/status-card';
+import type {InboxRun} from '../../backstage';
 import {plural} from '../../plural';
 import {size} from './inbox';
 import {DeliveryTokens} from './delivery-tokens';
 import {PrivateShelf, usePrivateStatus} from './private-shelf';
 
 type Api=(path:string,payload?:unknown,extra?:Record<string,unknown>)=>Promise<any>;
-type Stage='idle'|'uploading'|'waiting'|'filing'|'filed'|'encrypted'|'stopped';
+type Stage='idle'|'uploading'|'waiting'|'filing'|'filed'|'encrypted'|'stopped'|'unconfirmed';
 type Step={message:string;state?:string};
 
 const CONTENT_TYPE='application/vnd.reader.delivery',MAX_FILE=32*1024**2,MAX_TOTAL=64*1024**2,MAX_FILES=64;
@@ -26,7 +27,8 @@ const levels=(available:boolean)=>[
   {value:'normal',label:'Normal',detail:'Codex, Claude Code, agy or a local model may read excerpts, in that order. Committed and pushed with your vault.'},
   {value:'machine-only',label:'This machine only',detail:'Encrypted with a passphrase only you know. Never pushed, and no model or agent can find it. If you lose the passphrase, it’s gone.',disabled:!available}].filter(option=>option.value!=='machine-only'||available);
 const STAGES:Record<Stage,{label:string;tone:Tone}>={idle:{label:'Ready',tone:'neutral'},uploading:{label:'Uploading',tone:'active'},waiting:{label:'Uploaded',tone:'active'},
-  filing:{label:'Filing',tone:'active'},filed:{label:'Filed',tone:'ok'},encrypted:{label:'Encrypted',tone:'ok'},stopped:{label:'Not filed',tone:'error'}};
+  filing:{label:'Filing',tone:'active'},filed:{label:'Filed',tone:'ok'},encrypted:{label:'Encrypted',tone:'ok'},stopped:{label:'Not filed',tone:'error'},
+  unconfirmed:{label:'Filing unconfirmed',tone:'attention'}};
 
 async function digest(file:File){
   const hash=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
@@ -50,15 +52,37 @@ export function PublishPage({api}:{api:Api}){
   const choose=(chosen:FileList|null)=>{if(!chosen?.length)return;const list=Array.from(chosen);setFiles(list);setStage('idle');setSteps([]);setError(null);setNote(null);if(!title.trim())setTitle(titleOf(list[0].name));};
 
   const watch=(id:string,run:string|null)=>{
+    const unconfirmed=(reason:string)=>{setStage('unconfirmed');setNote(reason);};
     const tick=async()=>{
       try{
-        const [delivery,inbox]=await Promise.all([api('api/inbox/deliveries?id='+encodeURIComponent(id)),api('api/inbox')]);
-        const ours=!!run&&inbox.runner?.run_id===run;
-        if(ours&&inbox.model_chain?.run_id===run)setSteps(inbox.model_chain.steps||[]);
-        if(delivery.status==='filed'){setStage('filed');setNote(`Filed and committed to ${delivery.bundle_path}.`);return;}
-        if(ours&&!['starting','running'].includes(inbox.runner.status)){setStage('stopped');setNote(inbox.runner.status==='finished'?'It wasn’t filed, and it stays safely in the inbox with its receipt.':inbox.runner.message);return;}
-      }catch(cause){setError((cause as Error).message);setStage('stopped');return;}
-      timer.current=setTimeout(tick,1000);
+        const inbox=await api('api/inbox');
+        const runner:InboxRun|null=inbox.runner;
+        if(!run||runner?.run_id!==run){
+          unconfirmed(runner?.run_id?'Inbox now shows a different filing run.':'Reader can’t find this filing run.');
+          return;
+        }
+        if(inbox.model_chain?.run_id===run)setSteps(inbox.model_chain.steps||[]);
+        if(['starting','running'].includes(runner.status)){
+          timer.current=setTimeout(tick,1000);
+          return;
+        }
+        // A receipt moves before commit. Read it after this run ends, never from an earlier snapshot.
+        const delivery=await api('api/inbox/deliveries?id='+encodeURIComponent(id));
+        if(delivery.id!==id||delivery.integrity!=='intact'){
+          unconfirmed('Reader couldn’t verify this upload’s receipt.');
+        }else if(delivery.status==='awaiting_filing'){
+          setStage('stopped');
+          setNote(runner.status==='finished'?'It wasn’t filed, and it stays safely in the inbox with its receipt.':runner.message);
+        }else if(delivery.status==='filed'&&runner.status==='finished'&&(runner.filed??0)>0&&runner.commit?.hash){
+          setStage('filed');setNote(`Filed and committed to ${delivery.bundle_path}.`);
+        }else{
+          const reason=runner.status==='finished'?'':runner.message||`Filing ${runner.status}.`;
+          unconfirmed([reason,'Reader couldn’t verify a commit for this upload.'].filter(Boolean).join(' '));
+        }
+      }catch(cause){
+        unconfirmed('Reader couldn’t confirm the filing outcome.');
+        setError(cause instanceof Error?cause.message:String(cause));
+      }
     };
     timer.current=setTimeout(tick,300);
   };
@@ -122,7 +146,9 @@ export function PublishPage({api}:{api:Api}){
         {steps.map((step,index)=><li key={index} data-step-state={step.state}>{step.message}</li>)}
       </ol>
       {error?<Notice id="publish-error" tone="error" role="alert">{error}</Notice>:null}
-      {note?<Notice id="publish-note" tone={['filed','encrypted'].includes(stage)?'info':'error'}>{note}</Notice>:null}
+      {note?<Notice id="publish-note" tone={['filed','encrypted'].includes(stage)?'info':'error'}>
+        {note}{stage==='unconfirmed'?<> <a className="underline" href="#admin/inbox">Check Inbox</a> before uploading again.</>:null}
+      </Notice>:null}
     </StatusCard>:null}
     <PrivateShelf api={api} privacy={privacy}/>
     <DeliveryTokens api={api}/>
