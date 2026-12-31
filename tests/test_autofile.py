@@ -308,3 +308,22 @@ def test_hold_during_inventory_excludes_receipt_from_automatic_run(vault, execut
     assert view.start(arrivals=[held])["run_id"] != state["run_id"]
     assert wait_for(view, {"finished", "failed"})["status"] == "finished"
     assert Store(vault).status(held)["status"] == "filed"
+
+
+def test_tracked_deferral_survives_another_batch_and_status_sweep(vault, executable):
+    from reader_mcp import autofile, intake
+    first, later = submit(vault), submit(vault)
+    tracked = vault / "inbox" / first
+    (vault / ".reader/inbox" / first).rename(tracked)
+    intake.run_git(vault, "add", "-f", f"inbox/{first}")
+    intake.run_git(vault, "commit", "-qm", "Track a receipt in the legacy inbox")
+    view = InboxView(vault)
+    view.status()
+    fake = executable(output=json.dumps({"choice": "defer", "reason": "No usable text"}))
+    assert inbox_runner.run(vault, str(fake), only={first}, automatic=True) == 0
+    assert tracked.is_dir()
+    assert autofile.select(view) == [later]
+    assert inbox_runner.run(vault, str(executable()), only={later}, automatic=True) == 0
+    view.status()
+    assert (vault / ".reader/inbox" / first).is_dir()
+    assert autofile.select(view) == []
