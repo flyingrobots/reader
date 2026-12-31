@@ -78,6 +78,28 @@ const {chromium} = require(process.env.READER_PLAYWRIGHT || 'playwright-core');
     assert.doesNotMatch(await steps.textContent(),/replacement/);
     assert.equal(await submit.isEnabled(),true,'a newer run releases the form even for a still-waiting upload');
     await unconfirmed(runner,'filed');
+    // Our batch committed another file and deferred this upload. A retry moves
+    // this receipt between the first terminal run read and the delivery read.
+    runner = {...finished,deferred:1};
+    await page.route(target=>target.pathname==='/api/inbox/deliveries' && target.searchParams.has('id'), route=>{
+      runner = {...active,run_id:'retry'};
+      return route.fallback();
+    }, {times:1});
+    await submit.click();
+    await note.waitFor();
+    const crossed = {badge:await badge.textContent(),note:await note.textContent()};
+    assert.equal(runner.run_id,'retry','the receipt read actually crossed into the retry');
+
+    // A start request can be accepted even if the reply never reaches the browser.
+    await page.route('**/api/inbox',route=>route.request().method()==='POST' ? route.abort('failed') : route.fallback());
+    await submit.click();
+    await note.waitFor();
+    const lost = {badge:await badge.textContent(),note:await note.textContent()};
+    assert.deepEqual([crossed.badge,lost.badge],['Filing unconfirmed','Filing unconfirmed'],
+      'neither a previous batch commit nor a lost start response establishes the outcome');
+    assert.match(crossed.note,/Check Inbox/);
+    assert.doesNotMatch(lost.note,/safely in the inbox|didn’t start/);
+    assert.equal(await submit.isEnabled(),true);
     await note.getByRole('link',{name:'Check Inbox'}).click();
     await page.locator('#inbox').waitFor();
     assert.deepEqual(errors,[]);
