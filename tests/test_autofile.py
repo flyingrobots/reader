@@ -113,3 +113,59 @@ def test_web_check_starts_the_actual_supervisor_and_verifies_delivery(vault):
     assert Store(vault).status(delivery)["status"] == "filed"
     check(view)
     assert view.state()["run_id"] == state["run_id"]
+
+
+@pytest.mark.parametrize("change", ["extra", "missing", "replaced"])
+def test_automatic_selection_is_bound_through_worker_snapshot(vault, executable, monkeypatch, change):
+    from reader_mcp.store import digest, json_bytes
+    request_id = submit(vault)
+    folder = vault / ".reader/inbox" / request_id
+    original = inbox_runner.inventory
+
+    def change_before_inventory(*args, **kwargs):
+        receipt = folder / "receipt.json"
+        if change == "extra":
+            (folder / "late.txt").write_text("outside the delivery")
+        elif change == "missing":
+            receipt.unlink()
+        else:
+            data = json.loads(receipt.read_bytes())
+            data["provenance"]["project"] = "Replacement"
+            data["fingerprint"] = digest(json_bytes({key: data[key] for key in
+                                                     ("title", "document", "provenance", "files")}))
+            receipt.write_bytes(json_bytes(data))
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(inbox_runner, "inventory", change_before_inventory)
+    code = inbox_runner.run(vault, str(executable()), only={request_id}, automatic=True)
+    assert code != 0
+    assert folder.exists()
+    assert not (vault / ".reader/arguments.json").exists()
+    assert not (vault / ".reader/inbox-runner/queue.json").exists()
+
+
+def test_bad_document_field_cannot_block_other_deliveries(vault):
+    from reader_mcp.autofile import select
+    malformed, good = submit(vault), submit(vault)
+    path = vault / ".reader/inbox" / malformed / "receipt.json"
+    path.write_text(json.dumps(json.loads(path.read_bytes()) | {"document": []}))
+    assert select(InboxView(vault)) == [good]
+
+
+def test_shutdown_during_selection_aborts_start(vault, monkeypatch):
+    import threading
+    from reader_mcp import autofile
+    own = submit(vault)
+    stop = threading.Event()
+    view = InboxView(vault)
+    starts = []
+
+    def finish_selection(view):
+        stop.set()
+        return [own]
+
+    monkeypatch.setattr(autofile, "select", finish_selection)
+    monkeypatch.setattr(view, "start", lambda **kwargs: starts.append(kwargs))
+    monkeypatch.setattr(autofile, "INTERVAL", 0)
+    autofile._watch(view, stop)
+    assert not starts
