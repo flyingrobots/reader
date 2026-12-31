@@ -107,6 +107,17 @@ const {chromium} = require(process.env.READER_PLAYWRIGHT || 'playwright-core');
       'exclude embedding IDs from suggestions, including loaded aliases and the configured provider');
     await local.fill('vendor/custom-embed');
     assert.equal(await local.inputValue(), 'vendor/custom-embed', 'discovery heuristics never restrict a manually typed ID');
+    // The save API accepts at most 200 characters, including the leading letter, digit or slash.
+    const longest = '/'+'a'.repeat(199);
+    const valid = await suggestions('invalid..provider', [
+      {id:qwen}, {id:'-invalid-prefix'}, {id:longest}, {id:longest+'x'}
+    ], [
+      {key:'My Model',name:'Invalid ID',type:'llm'},
+      {key:'vendor/a._@:+-1',name:'Valid punctuation',type:'llm'}
+    ]);
+    assert.deepEqual(valid,['vendor/a._@:+-1',qwen,longest], 'suggest only IDs accepted by local_model.model_id');
+    await local.fill('My Model');
+    assert.equal(await local.inputValue(), 'My Model', 'manual edits remain unrestricted until save');
     assert.deepEqual(errors, []);
     console.log('Model dropdowns passed for provider, both queue tasks, filing and task overrides across a status poll.');
   } finally {
