@@ -5,7 +5,7 @@ from uuid import UUID
 
 import pytest
 
-from reader_mcp import intake, model_chain
+from reader_mcp import arrival_choices, intake, model_chain
 from reader_mcp.store import Attachment, Provenance, Store, Submission
 from test_intake import decision, vault  # noqa: F401
 from test_model_chain import FakeClient, nullgpu
@@ -123,3 +123,52 @@ def test_large_collection_enum_cannot_turn_a_provisional_inventory_into_a_filing
 
     assert result['disposition'] == 'file'
     assert '"observations":' in client.asked[-1][1][0]['content'], 'Filing needs synthesis of the provisional inventory'
+
+
+def test_hold_after_first_inventory_stops_the_entire_arrival(
+    vault: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv('READER_MODEL_CHAIN', 'local')
+    runtime = vault / '.reader/inbox-runner'
+    (vault / 'inbox/source.txt').write_text('\x01' * 16_000)
+    entry = intake.snapshot(vault, 'inbox/source.txt')
+    client = FakeClient(json.dumps(decision(entry)))
+    chain = model_chain.Chain(vault, runtime, 'fixture', client=client, gpu=nullgpu)
+    monkeypatch.setitem(intake.CHAINS, str(runtime), chain)
+
+    def hold() -> None:
+        arrival_choices.choose(vault, 'source.txt', arrival_choices.HOLD)
+
+    result = intake.classify(vault, runtime, entry, 'unused', checkpoint=hold)
+
+    assert len(client.asked) == 1, 'A hold after inventory forbids further model calls'
+    assert '"files":' in client.asked[0][1][0]['content']
+    assert result['disposition'] == 'defer'
+    assert result['reason'] == 'On hold.'
+
+
+@pytest.mark.parametrize('failed_call', [1, 2])
+def test_private_inventory_failure_stops_before_synthesis(
+    vault: Path, monkeypatch: pytest.MonkeyPatch, failed_call: int,
+) -> None:
+    monkeypatch.setenv('READER_MODEL_CHAIN', 'local')
+    monkeypatch.setenv('READER_UNMARKED_PRIVACY', 'no-cloud')
+    runtime = vault / '.reader/inbox-runner'
+    (vault / 'inbox/source.txt').write_text('\x01' * 16_000)
+    entry = intake.snapshot(vault, 'inbox/source.txt')
+
+    class InvalidOnce(FakeClient):
+        def chat(self, model: str, messages: list[dict], **options: object) -> dict:
+            reply = super().chat(model, messages, **options)
+            return {'text': '{}'} if len(self.asked) == failed_call else reply
+
+    client = InvalidOnce(json.dumps(decision(entry)))
+    chain = model_chain.Chain(vault, runtime, 'fixture', client=client, gpu=nullgpu)
+    monkeypatch.setitem(intake.CHAINS, str(runtime), chain)
+
+    result = intake.classify(vault, runtime, entry, 'unused')
+
+    assert result['disposition'] == 'defer', 'A missing observation cannot authorize filing'
+    assert 'could not be accepted' in result['reason']
+    assert len(client.asked) == failed_call
+    assert len(entry['editorial_calls']) == failed_call - 1, 'Only validated observations may be cached'
