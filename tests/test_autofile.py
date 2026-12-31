@@ -326,4 +326,5 @@ def test_tracked_deferral_survives_another_batch_and_status_sweep(vault, executa
     assert inbox_runner.run(vault, str(executable()), only={later}, automatic=True) == 0
     view.status()
     assert (vault / ".reader/inbox" / first).is_dir()
-    assert autofile.select(view) == []
+    assert autofile.select(InboxView(vault)) == []
+    assert inbox_runner.run(vault, str(fake), only={first}) == 0

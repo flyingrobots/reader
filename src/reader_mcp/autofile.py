@@ -9,7 +9,7 @@ import logging
 import threading
 from uuid import UUID
 
-from .inbox_paths import inbox_dir, submissions_only
+from .inbox_paths import LEGACY, inbox_dir, submissions_only
 from .portable_links import atomic
 from .store import digest, json_bytes
 
@@ -117,7 +117,12 @@ def remember(view, selected):
     if not selected:
         return
     folder = inbox_dir(view.root)
-    ids = {key for key in _attempts(view) if (folder / key).exists()}
+    # Intake restores tracked deferrals to the legacy drop box. Check it
+    # first because an ordinary status read can sweep them into folder.
+    legacy = view.root / LEGACY
+    ids = _attempts(view)
+    if not legacy.is_symlink():
+        ids = {key for key in ids if (legacy / key).exists() or (folder / key).exists()}
     atomic(view.safe_runtime() / "auto-attempts.json", sorted(ids | selected), limit=LIMIT)
 
 
