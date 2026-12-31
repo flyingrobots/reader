@@ -657,8 +657,7 @@ class InboxView:
             if only and not automatic:
                 # Publish may have just delivered a bundle that the service already picked up.
                 existing = self.state()
-                if (existing and existing['status'] in ACTIVE
-                        and set(only).issubset(existing.get('automatic_arrivals', []))):
+                if existing and set(only).issubset(existing.get('automatic_arrivals', [])):
                     return {'run_id': existing['run_id'], 'state': existing}
             if status['blocked']:
                 error = RunConflict if status['blocked']['reason'] == 'active' else ValueError

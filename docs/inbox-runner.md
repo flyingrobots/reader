@@ -41,7 +41,9 @@ A held delivery stays out of the batch until released.
 
 The watcher leaves the legacy drop box alone. Use manual intake for loose files,
 bundles still in the legacy folder, and uploads from delivery-only tokens.
-Publish follows a running automatic batch when it already contains that receipt.
+A scoped Publish start follows the latest automatic batch when it contains
+that receipt, even if already finished. Use **You got mail** or the CLI to
+retry a deferred receipt explicitly.
 Encrypting a waiting delivery and filing are mutually exclusive.
 
 The supervisor tracks manual and automatic attempts in the ignored
